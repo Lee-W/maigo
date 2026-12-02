@@ -119,6 +119,8 @@ summary 說明「board 不存在（只有 `.migrated` 殘檔），本次未回�
    別的 session 動過那一行時 `Edit` 會失敗——**會吵**；`Write` 則會安靜輾過對方的寫入。
    `Write` 只保留給「board 檔不存在、要建骨架」那一次。
 2. **寫入前立即重讀。** 不可拿幾輪之前讀到的內容當現況——中間可能已經有別的 session 寫過。
+   重讀要用 `Read` 工具，board 與 `i/` 細節檔都一樣：`.maigo` 通常是指向集中 state 目錄的 symlink，
+   檔案在工作目錄之外，只用 Bash（`sed`／`grep`）看過的檔 `Edit` 會被拒絕（`File has not been read yet`）。
 3. **`Edit` 失敗 → 重讀、重算那一行、再試；不要改用 `Write` 硬寫。** 失敗是訊號不是障礙。
 
 **(b) `board_sync.py refresh --apply`（script，整檔寫回）**：先取得同一 state 目錄共用的
