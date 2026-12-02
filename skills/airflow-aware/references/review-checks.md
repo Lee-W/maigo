@@ -1,63 +1,53 @@
 # Airflow review-time checks (strict-review items 10+)
 
-Loaded on demand by `skills/airflow-aware/SKILL.md` §10 and its index table. The
-10.x sub-checks are **review tasks only** (🟡 Soyo running `strict-review` on an
-Airflow diff). Each sub-check below becomes an item 10+ in the checklist output,
-with the stated Block / Request-changes severity. Outside of a review context
-(quick-fix / refactor), do not gate tasks on the 10.x sub-checks; the unnumbered
-release-tag check and DB portability sections are likewise review-only. The file's other
-sections (e.g. uv.lock drift diagnostic, `uv` version pin churn, example-Dag policy,
-migration PR conventions, secrets-masker tests) are read on demand when the task
-matches them.
+`skills/airflow-aware/SKILL.md` §10 uses the index below to select review checks.
+Screen the diff, changed paths, and available PR description and commit metadata.
+A diff can match multiple rows. Read each matching section and apply its stated
+scope and severity. Resolve uncertain matches by reading the relevant section.
 
 ## Contents
 
-Sub-checks in this file (the item numbers below are the 10.x numbers `SKILL.md` §10 refers to):
+| Signal | Section to read |
+|---|---|
+| Execution API payload models, SDK generated models or comms payloads, or new Execution API routes | 10.1 |
+| Sibling PR references, split rollout, or a dependency on another PR's symbols | 10.2 |
+| New top-level Unix-only imports (`fcntl`, `pwd`, `grp`, `resource`) or heavy type-only imports in scheduler, Dag File Processor, triggerer, or worker code | 10.3, 10.4 |
+| Possible security finding relative to Airflow's documented security model | 10.5 |
+| User-visible Core, chart, or `dev/mypy/` changes, newsfragments, or a claim about migration immutability | 10.6; 10.11 for newsfragment content |
+| Provider breaking or notable behavior change, or provider changelog edits | 10.7 |
+| Revert of a recent fix, or a self-discovered bugfix or CI-red fix | 10.8, 10.9 respectively |
+| Deferred work or forward-looking wording in a comment, PR, commit, log, audit entry, or error message | 10.10 |
+| Direct `BaseOperator` subclass edits or operator template-field value handling | 10.12, 10.29 respectively |
+| Edits to `registry/src/*.njk` or its data sources, or other `dev/registry/` or `registry/` changes | 10.13 for templates and data sources, 10.23 for module category/label |
+| New provider or new major capability | 10.14 |
+| Cross-timetable `partition_date` comparisons, sorting, or bound validation | 10.15 |
+| New or changed log/audit fields, or scheduler-written audit `Log(...)` rows | 10.16, 10.35 respectively |
+| Capped row-locked query, repeated queries over the same rows, or dialect-specific dispatch | 10.17, 10.20, 10.22 respectively |
+| `providers/common/ai` hook or hook-created object gains a capability, or changes to code, tests, or docs about supported vendors | 10.18, 10.26 respectively |
+| Added or removed `DAGResponse`-family fields | 10.19 |
+| Provider `docs/index.rst` cross-provider table, `airflow-ctl/RELEASE_NOTES.rst`, or generated files after a `provider.yaml` edit | 10.21, including its `provider.yaml` subsection when applicable |
+| Operator pushes extra XCom keys, or `common.ai` pushes Pydantic outputs to XCom or changes a released operator's output/serialization path | 10.24, 10.36, 10.37 respectively |
+| SDK/Core capability gap presented as a bugfix or feature | 10.25 |
+| Metric ratios, counters used to derive a ratio, or new metric names | 10.27, including its registry subsection when applicable |
+| New schema-validated fields or edits to provider metadata schemas | 10.28, 10.30 respectively |
+| Cross-provider dependency floor or optional extra | 10.31 for `# use next version`, 10.33 for optional-extra version floors, 10.39 for new or widened extras |
+| Zero-argument method that returns derived state | 10.32 |
+| Provider hook connection-field parsing or validation | 10.34 |
+| Deferrable path, trigger class, or `execute_complete` edits | 10.38 |
+| New or changed exception path in task execution, a hook, or trigger-resume code | 10.40 |
+| Agent `Co-Authored-By` trailer on another contributor's PR | 10.41 |
+| Added or changed `asyncio` use or supervisor comms calls | 10.42 |
+| Claim that a symbol is released, a change is breaking, or docs promise support on Airflow X and later | Before calling a symbol “already released” or a change “breaking”, check the release tags |
+| Scheduler timer callback, `DELETE` built from a subquery, Postgres error-code handling, or unique-constraint get-or-create | DB portability and concurrency |
 
-- **10.1** Execution API wire-format gate (Block)
-- **10.2** Multi-PR split: wire-format symbol cross-check (Block)
-- **10.3** Top-level imports of Unix-only modules (Block)
-- **10.4** `TYPE_CHECKING` guards for heavy type-only imports (Request changes)
-- **10.5** Security finding classification (3-way triage before reporting)
-- **10.6** Newsfragment file presence (Request changes)
-- **10.7** Provider changelog: breaking/important behavior changes must be hand-edited into `docs/changelog.rst` (Request changes, scope-gated to `providers/`)
-- **10.8** Revert of a recent fix: check for a tracking issue first (judgment gate, scope-gated to revert PRs)
-- **10.9** Self-discovered bugfix: verify upstream doesn't already have it (Request changes, scope-gated)
-- **10.10** Forward-looking code comments need a tracking-issue URL or neutral rewrite (Request changes, scope-gated)
-- **10.11** Newsfragment content must reflect a genuine capability delta vs upstream (Request changes)
-- **10.12** Operator `__init__` vs `execute()` check placement, and rendered-guard symmetry (Request changes, scope-gated to direct `BaseOperator` subclasses)
-- **10.13** registry `slice`/`first` cutoffs need a sort key (Request changes, scope-gated to `registry/src/*.njk` and its data source)
-- **10.14** New provider, or new major capability surface, needs a governance-gate check (informational, scope-gated)
-- **10.15** Cross-timetable `partition_date` comparisons must normalize via `localize_partition_datetime` (Request changes, scope-gated)
-- **10.16** Logging/audit field review: cap+sort unbounded collections; reject fields redundant with a sibling (Request changes)
-- **10.17** A capped, row-locked query must not use a `LIMIT cap + 1` probe row (Request changes)
-- **10.18** `providers/common/ai` hook capability additions: check three parity axes (Request changes, scope-gated)
-- **10.19** A `DAGResponse` (or derived-model) field addition must exist on `DagModel` (Block, scope-gated)
-- **10.20** Two queries scanning the same rows under the same `WHERE` predicate should merge (Request changes)
-- **10.21** Don't flag release-manager/CI-generated docs as scope creep, and don't require a per-PR edit to them (judgment gate, scope-gated to `providers/*/docs/index.rst` and `airflow-ctl/RELEASE_NOTES.rst`)
-- **10.22** Dialect-dispatch catch-all `else` branch defaulting to sqlite is a footgun — reuse the canonical upsert helper or fail loud (Request changes)
-- **10.23** registry class-level module `category` string is not user-visible — don't confuse it with the type `label` (Request changes, scope-gated to `dev/registry/` and `registry/`)
-- **10.24** Operator's own `xcom_push()` calls for extra keys need their own `do_xcom_push` guard (Request changes)
-- **10.25** Frame an SDK/Core capability gap as feature completion, not a bugfix — but check release state first (judgment gate)
-- **10.26** `common.ai` vendor enumeration must come from `infer_provider_class`, not `known_model_names()` (Request changes, scope-gated to `providers/common/ai`)
-- **10.27** Metric ratio three-question check: denominator must increment before the op, a per-call ratio unbounded by 1 isn't a "rate", the two counters must share a population (Request changes)
-- **10.28** A schema-validated new field needs an authoring-schema cross-check (Request changes, scope-gated to new schema-validated fields such as a `provider.yaml` sub-key)
-- **10.29** Template-field value-path check: coercion belongs at the top of `execute()`, every entry point sharing the coercion, native and rendered-string paths must accept the same values (Request changes, scope-gated to operators with a template field)
-- **10.30** Two checks before touching a provider metadata schema: a single-provider concept stays out of the shared schema/directive; only the authoring schema (`provider.yaml.schema.json`) may be tightened, never the runtime one (`provider_info.schema.json`) (Request changes, scope-gated to those two schema files)
-- **10.31** `# use next version` on a cross-provider floor is the documented release-prep mechanism; zero hits in today's `pyproject.toml` files is not "no precedent". Only ask whether every API used is already released (judgment gate, scope-gated to cross-provider floors carrying the marker)
-- **10.32** A zero-argument method that returns derived state should be a `@property` (nit)
-- **10.33** Setting a cross-provider optional-extra floor: check every API used against released tags, don't copy a sibling's floor (Request changes, scope-gated to cross-provider extra floors)
-- **10.34** A provider hook's connection-field parsing: rejected credentials fail closed (no env-var fallback), nullable form strings accept `null` and JSON, validation errors never echo the value (Request changes, scope-gated to provider hook connection-field parsing)
-- **10.35** Scheduler-written audit `Log(...)` rows must set `owner="scheduler"` / `owner_display_name="Scheduler"`, and `dag_id` when the event belongs to a Dag (a row without it is invisible on every Dag's audit page; a scheduler-level event with no single culprit gets one capped row per affected Dag) (Request changes, scope-gated to scheduler-side `Log(...)` additions)
-- **10.36** `common.ai` model output pushed to XCom: route every path through the shared dump check, python-mode by default, JSON-mode only where python-mode cannot work (Request changes, scope-gated to `providers/common/ai` XCom output paths; helpers come from #74695)
-- **10.37** Before changing or unifying the output / serialization paths of a released, stable-listed `common.ai` operator, read each path's behavior in the last release tag (Request changes, scope-gated to such diffs)
-- **10.38** Deferrable path: validate hook support on the worker before deferring, and prove parity with the synchronous path through real serialization (Request changes, scope-gated to diffs that touch `deferrable`, a trigger, or `execute_complete`)
-- **10.39** A cross-provider extra that pulls in another provider's extra can collide with root `[tool.uv] conflicts` and block users from installing a conflicting extra alongside it; check the conflicts table, prefer docs or a dedicated extra over widening (Request changes, scope-gated to a diff that adds or widens a cross-provider extra)
-- **10.40** An error that retrying cannot fix (corrupt data, configuration error) should raise a skip-retry exception from the `AirflowFailException` family; transient failures stay retryable (Request changes, scope-gated to a diff that adds or changes an exception path in task execution, hook or trigger-resume code)
-- **10.41** Someone else's PR with an agent `Co-Authored-By` trailer: a non-blocking one-line reminder, once per author per batch, never a must-fix (judgment gate, scope-gated to reviews of another contributor's PR)
-- **10.42** Lazy supervisor comms must not make their first call inside a coroutine: resolve the value at a synchronous point before user code runs, since a blocking `SUPERVISOR_COMMS.send()` on the loop thread stalls every coroutine (and could raise `DeadlockImminentError` before #76545) (Request changes, scope-gated to diffs that add or change `asyncio` use or `SUPERVISOR_COMMS` calls)
-- **Release-tag check** (unnumbered section): before calling a symbol "already released" or a change "breaking", find the release tags that contain it with `git tag --contains` / `git ls-tree <tag>` (judgment gate, scope-gated to reviews resting on a compatibility claim; includes a variant for provider docs that say "on Airflow X and later"). The author-side counterpart is sweep (c) in [`strict-review/references/pre-pr-sweeps.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pre-pr-sweeps.md)
-- **DB portability and concurrency** (unnumbered section): scheduler timer `non_fatal=True`, `DELETE` source as `.subquery()` not CTE, psycopg3 `sqlstate` vs psycopg2 `pgcode`, unique-race retry of the whole get-or-create (Request changes, scope-gated to scheduler timers, DELETE-from-subquery, Postgres error-code handling, unique-constraint get-or-create)
+Stop the initial read here. Locate section boundaries with `rg -n '^## ' <file>`
+and read the selected line ranges up to the next heading. Honor each section's
+scope before assigning severity. Keep the corresponding trigger here when adding
+a numbered check.
+
+For any task, look up only the named section when working on secrets-masker
+tests, example Dags, lockfile drift or `uv` pin churn, provider metadata, or
+migrations, or when a worked case study helps.
 
 ## Secrets masker tests: `@pytest.mark.enable_redact` + reset before use
 
