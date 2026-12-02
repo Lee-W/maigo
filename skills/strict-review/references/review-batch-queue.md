@@ -162,6 +162,16 @@ review 報告寫得多完整都不算交付——**貼上 GitHub 才算**。apac
 - **審之前先查 PR state**：`gh pr view <canonical-PR-url> --json state,mergedAt,headRefOid`。避免審
   已 merged 的 PR，也避免審過期的 head。
 - 若同一 PR 上已有其他人提出同樣的點，**改成接話而非重述**，否則就是 reviewer noise。
+- **收尾提醒：已驗證、仍「待送出」的 finding，主動提醒先以 comment 送出已成立的部分。** `/maigo:review`
+  收尾與 `/maigo:board` 輸出時，對有驗證證據、卻還沒送出的 finding 說一句可以先送；重審發現上一輪草稿
+  仍未送出，在結論開頭明說。送出本身仍由使用者決定，agent 不代送。例外：只有使用者明說刻意不送的草稿
+  不提醒。
+
+  案例：#75751 在 2026-11 的本地重審就找到兩個測試缺口，草稿歷經三輪都沒送；之後另一位 reviewer
+  貼出同樣兩點，作者補測試後合併，這位使用者在該 PR 上沒有送出任何 review。#76917 的本地草稿有兩個
+  blocking（對 `caplog.text` 做字串斷言、一個用 `or` 的斷言沒驗證結果），沒送出就合併，那兩點在合併後的
+  main 上還在不在沒有查。刷新 board 時 👀 區的「待送出」占比兩次分別是 42 件中 34 件、39 件中 32 件。
+  「找到就先送」這個措辭是 Claude 的詮釋，使用者確認存入。
 
 實證：一次 session 產出 28 份草稿、一份都沒送出，其間有 PR 帶著未送出的 must-fix
 merged（例如 CLI 每次呼叫都分頁抓完整歷史、reject 路徑零測試），也有一份三輪修訂磨到

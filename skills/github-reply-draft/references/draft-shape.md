@@ -151,3 +151,13 @@ When drafting an outward technical assessment (a reply to a colleague or a commu
 Why: once a label or a process name is in an outward reply it reads as a commitment the user must then own; in one thread the user corrected the draft three times on exactly these points.
 
 How to apply: before handing the draft over, scan for effort labels, process names and value judgments, and rewrite each as a statement of fact.
+
+---
+
+## Outward replies: match the channel's length and keep to what the reader needs
+
+Three channel-specific shapes for a reply the user will post under their own name.
+
+- **A Slack reply is one sentence that answers what was asked.** Do not add test scope, limitations or details nobody asked about. Example: asked "how are you testing", the reply is a single line such as "I ran it with a PAT against an open-weight model on a hosted platform." Evidence: one Slack case.
+- **A reply on a dev mailing list states a position, the reason, and any factual correction needed; that is all.** Questions such as "what should happen when evaluation fails" or "has this scenario been measured" are implementation-level and belong to PR review, not the mail. Before drafting, split the points into two piles: what the list should discuss (direction, whether it goes into a given release, design trade-offs) and what the PR should discuss (how one function handles one case). Only the first pile goes in the mail; the second can be offered separately as a draft of PR review comments if the user wants it. Give the short version first; points the user might want go in a separate list outside the draft for them to pick, rather than being put in and then cut. The user rewrites in their own voice, so the draft does not need to be complete, only factually right. A mail comparing two proposed approaches takes one paragraph per approach (position and reason) plus at most one sentence promising a closer look later. Evidence strength: one thread; the user did not state this as a rule, it is generalized from the edits that thread needed, so treat it as medium confidence.
+- **A PR demo reply focuses on the Dag name, the tool calls actually made and the result.** Leave out login and environment details that do not change how the result is read. When what ran is a modified example Dag, say so briefly ("a demo based on ...") so a reviewer does not read it as the shipped example having been verified directly. Evidence: one demo reply for a new agent-runtime example, where what ran was a demo modified from the PR's new example.

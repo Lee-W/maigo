@@ -863,39 +863,92 @@ status field (a check list, a decision field, a compare range, a job
 conclusion) answers a narrower question than it appears to, and the actual
 head SHA / actual job log is the only thing that answers the real one.
 
-## §32. Reviewing someone else's PR: evidence-backed must-fix is Request changes; nits need evidence
+## §32. Reviewing someone else's PR: an evidence-backed must-fix is Request changes unless a maintainer has already approved, then a COMMENT; nits need evidence
 
 When the reviewer is not the PR author, the verdict gate in
 [`/maigo:review` §4.5](https://github.com/Lee-W/maigo/blob/main/commands/review.md)
 decides what goes into the submitted review. Default ordering for the
 recommended option:
 
-1. **A must-fix with evidence is submitted as Request changes — even if
-   someone has already approved.** An approval pinned to a commit that no
-   longer exists, or posted before the concern was raised, does not lower the
-   bar.
+1. **A must-fix with evidence is submitted as Request changes — unless a
+   maintainer has already approved the PR, in which case it is drafted as a
+   COMMENT.** Check the PR's reviews before drafting (for example
+   `gh api repos/<owner>/<repo>/pulls/<n>/reviews`).
+   - *No maintainer approval*: Request changes. An approval pinned to a
+     commit that no longer exists does not count as an approval for this
+     purpose and does not lower the bar.
+   - *A maintainer has already approved* (an approval posted before the
+     concern was raised counts too): the local report keeps the real
+     verdict (NEEDS_CHANGES) and its "suggested send form" says comment. The
+     draft body is empty or one short sentence, with no request-changes
+     explanation; the must-fix appears only as an inline comment.
+   - *A maintainer has already approved, and the only must-fix is that one
+     failure path has no test*: downgrade it to a non-blocking comment (the
+     local verdict becomes APPROVE_WITH_NITS) and still list the gap with its
+     evidence. The approver must be a committer. This does not apply to a
+     behaviour error, data loss or a compatibility break, which keep the
+     standard above.
 2. **A nit goes in only with run or read-the-code evidence.** Skip points
    that another reviewer already marked "acceptable / non-blocking / pure
    suggestion" and that carry no evidence of their own. This is the order for
-   nits that are sent at all; in a round whose local report has a must-fix,
-   the sent inline comments carry only the must-fix items (see
+   nits that are sent at all. The sent inline comments carry the must-fix
+   items (if any) plus at most two or three nits, in a round with or without a
+   must-fix; the rest stay in the local report (see
    [`review-templates.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md),
-   "When the local report has a must-fix").
+   "Keep the inline nits to two or three").
+3. **A concern that is only inference, with no run or read-the-code evidence,
+   is not a must-fix.** In a docs or build-tooling PR, a worry such as "the
+   upstream will change and this copy will fall behind" or "a screen reader
+   might read out the source" is sent as APPROVE with a non-blocking inline,
+   not listed as must-fix. When the PR copies or vendors an upstream
+   implementation, compare it with the matching upstream version step by step
+   first and write down the version and the differences; if they agree, the
+   maintenance risk is a nit and does not justify asking for a pinned version
+   or an upper bound. Behaviour errors, data loss and compatibility breaks are
+   not covered by this item. The comparison with upstream is work for 🟣 Taki
+   or 🐱 Raana to do first. Case: in #77257 (docs diagram zoom) the local
+   review listed "copies upstream's SVG visitor, dependency unbounded" and
+   "pointer-events may affect accessibility (inference)" as two must-fix; the
+   maintainer ruled them down to suggestions with an approving tone, and they
+   were deliberately not sent. Another reviewer compared against upstream
+   2.1.1 step by step and approved, two more approved, nobody asked for an
+   upper bound, and the PR merged. #77668 (a docs example fix) was the same:
+   the local REQUEST_CHANGES was sent as an APPROVE. Separately, the drafts for
+   #77257, #77197 and #77668 were deliberately left unsent by the user
+   (other reviewers had already approved or the PR had merged); that is a
+   delivery decision, not part of this item (see the delivery note in
+   [`review-batch-queue.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-batch-queue.md)).
 
-Why: in an apache/airflow batch review (#74272, #74334, #74355, #74296,
-#68517) the maintainer picked this default for every gate option — all
-must-fix into the review, evidence-only nits (among the nits that are sent at all), and Request changes kept even
-where an approval existed (#68517's approval was on a commit that was gone;
-#74334's approval came after the offload concern).
+Why: the earlier default was Request changes even when an approval existed. In
+an apache/airflow batch review (#74272, #74334, #74355, #74296, #68517) the
+maintainer picked it for every gate option — all must-fix into the review,
+evidence-only nits (among the nits that are sent at all), and Request changes
+kept even where an approval existed (#68517's approval was on a commit that was
+gone; #74334's approval came after the offload concern; both are history
+under the earlier default, not conditions of the current rule). Two later samples
+replaced it for the already-approved case, and the maintainer ruled to follow
+them. In #77015 the local verdict was NEEDS_CHANGES and the draft proposed
+Request changes with a blocking body; after two maintainers approved, the
+review that was actually sent was a COMMENT with an empty body, and the
+must-fix (which Databricks terminal states a retry will repair) appeared only
+as one inline comment. In #75751 the only must-fix was "the unknown-ref failure
+path in `_prepare()` has no test"; the PR merged after two approvals, and a
+single grep of one file afterwards found no matching test (one file and one set
+of search terms do not establish that none exists). Each of the two is one PR;
+the reason was not given for #77015 and is an inference for both: when
+approvals already exist, a request-changes review costs more than the concern is
+worth, and the community's real merge bar did not treat a single missing
+failure-path test as blocking, so a verdict stricter than that bar mostly
+leaves the draft unsent. A case with no maintainer approval is unchanged.
 
-How to apply: when listing the gate's options, mark this as Recommended
-first; for the nits that are sent (a round with no must-fix, see item 2),
+How to apply: when listing the gate's options, mark the form that item 1 gives
+for this PR's approval state as Recommended first; for the nits that are sent (see item 2),
 collapse a PR with many nits (e.g. 14 on #68517) to the few with evidence. This coexists with "a missing changelog/newsfragment is not a
 blocker" (airflow-aware `review-checks.md` 10.6): the missing file alone is
 not a blocker, but a newsfragment whose *content* would mislead users can
 still be a must-fix.
 
-Calibration (someone else's PR; this narrows §32 item 1, it does not replace it): in a round with no must-fix, every **evidenced** finding goes into the review (item 2 still applies to nits, and the "collapse nits" rule above still holds); in a round whose local report has a must-fix, only the must-fix items are sent and the exception in item 2 applies. Request changes is reserved for an error the PR **newly introduces**. A pre-existing problem the PR merely exposes, a rare risk, or a convention-style improvement is submitted as a comment / suggestion and does not block, because gradual improvement is worth having. The severity in your report and the submitted verdict can differ; in a round with no must-fix, do not drop an evidenced suggestion just because the verdict is Approve.
+Calibration (someone else's PR; this narrows §32 item 1, it does not replace it): in a round with no must-fix, the evidenced findings go into the review, with the nits held to the two-or-three cap in item 2 (item 2 still applies to nits, and the "collapse nits" rule above still holds); in a round whose local report has a must-fix, the must-fix items are sent plus at most two or three nits under the same cap. Request changes is reserved for an error the PR **newly introduces**, and only where item 1 gives Request changes (no maintainer approval). A pre-existing problem the PR merely exposes, a rare risk, or a convention-style improvement is submitted as a comment / suggestion and does not block, because gradual improvement is worth having. The severity in your report and the submitted verdict can differ; in a round with no must-fix, do not drop an evidenced suggestion just because the verdict is Approve (within the cap in item 2).
 
 ---
 

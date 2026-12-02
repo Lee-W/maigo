@@ -338,6 +338,50 @@ would say is that boilerplate line, drop the docstring entirely. A one-line
 purpose summary is still fine on a **class**-level docstring (right after
 `class Foo:`) since there's no `def __init__` name on screen there to restate.
 
+### Comments and log messages follow the implementation, and carry the reason, not the action
+
+Two halves of the same discipline for comments, docstrings and log text.
+
+**Rewrite the text when the design changes.** When the implementation changes
+shape (one record becomes N, a single scheduler becomes HA, a synchronous step
+becomes a periodic callback), every comment and log message in the touched block
+changes with it. Case (apache/airflow #71072, several rounds from a core
+reviewer): after an audit write changed from one row to up to 20, comments and
+several log messages still said "the audit row" in the singular; after the
+same code became a periodic callback, the comment explaining why it did not
+de-duplicate no longer held and was not rewritten; a comment that only
+explained the next line (`# No SQL-side ORDER BY` above `sorted()`) was called
+"very AI-toned" and the author deleted it because the paragraph below already
+explained; a hunk that only re-wrapped lines was asked to be reverted; a comment
+was flagged as out of date to "revisit". A comment says why, not what the line
+does. How to apply: before finishing a PR, for each block touched by a design
+change, grep its old name (the singular, the old mechanism name) and read every
+comment and log line again; before pushing, scan `git diff` for hunks that
+change only wrapping or indentation and revert them. It pairs with the
+enumeration flow in `maigo:change-site-enumeration`. Evidence strength: one PR
+(#71072); medium confidence, to be raised if the same shows up on other PRs or
+other reviewers.
+
+**Keep the comments that record a reason through a rewrite or move.** When
+code is rewritten or moved, the comments and docstrings that explain why it is
+written that way stay: why a function-level import is not at the top, why a
+special prefix is needed, why a function is split in two steps. A comment that
+only describes what the code does may go; one that records a constraint, a
+compatibility concern or a trade-off may not. Case (apache/airflow #74536): a
+reviewer pointed out four times on one PR that a reason had been dropped (an
+explanation in `example_source.py`, the docstrings of two markdown-doctree
+helpers, the `..` prefix in `redirects.py`, the comment on a function-level
+import); the author restored the import comment with only half the reason.
+These comments are the only record of the limit for the next editor and are
+the easiest to delete as "part of the old code", because the diff looks like a
+few comment lines removed. How to apply: when refactoring, list each comment and
+docstring in the touched block and sort them into "describes the how" and
+"records the reason", then move the latter to the new place one by one. When
+reviewing, for each comment on a deleted line ask "does this reason still hold
+in the new code, and can it still be found?"; if it holds but is gone, raise it.
+It agrees with the comment rule in Airflow's `AGENTS.md` (a comment records only
+a constraint, an invariant, a compatibility quirk or a trade-off).
+
 ### Document all sibling params in the same pass
 
 When adding a `:param` entry for a new parameter, document **all**

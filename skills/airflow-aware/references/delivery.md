@@ -177,6 +177,32 @@ shrink the check to stop noticing the gap.
   `env UV_PROJECT_ENVIRONMENT=<scratch dir> uv run --frozen --python 3.12 --project airflow-ctl pytest <paths>`
   and pin `--python`; a fresh env otherwise picks a Python without pydantic-core wheels.
 
+**Lighter fix when you reused the checkout instead of a fresh env: repair only the provider that
+errors.** Scope: provider tests in any older-branch checkout (for example a v3-x-test backport) that
+reused the `.venv` built on `main`; this is separate from the `airflow-ctl` list above. After
+switching the same checkout from `main` to an older branch, `.venv` keeps `main`'s editable provider
+metadata, and `uv run --frozen` neither removes extra packages nor refreshes the entry points of an
+existing editable install. Tests then fail at collection or plugin load with
+`ModuleNotFoundError: No module named 'airflow.providers.<x>...'`. It is an environment/branch
+mismatch, not broken code, so do not edit code and do not rebuild the whole env. Check which branch
+HEAD is on, then compare
+`.venv/lib/python*/site-packages/apache_airflow_providers_<x>*.dist-info/entry_points.txt` with the
+provider's `pyproject.toml`:
+
+- provider absent on this branch: `uv pip uninstall --python .venv/bin/python apache-airflow-providers-<x>`
+  (case: the huggingface provider, `No module named 'airflow.providers.huggingface.get_provider_info'`).
+- provider present but its registered entry point differs from the branch's source: `uv pip install
+  --python .venv/bin/python --no-deps --reinstall -e providers/<path>` (case: common.ai registered
+  at a newer version than a v3-x-test backport worktree's source,
+  `No module named 'airflow.providers.common.ai.plugins.model_panel'`).
+
+Touch only the provider named in the error and run the same test command at least twice after the
+fix: the second error surfaced intermittently, one run went green after the first fix and the next
+run exposed it. Both fixes took the same test file to a full pass on two consecutive runs. Back on
+`main`, `uv run` reinstalls the removed providers; whether a provider reinstalled at an old version
+is updated back automatically was not verified. The root fix is still a dedicated worktree and venv
+(the dedicated-environment bullet above).
+
 ## Bot-opened CI-upgrade backport PRs: find the main follow-up, and push only with explicit say-so
 
 Applies to a bot-opened `[v3-x-test] Upgrade important CI environment` backport PR whose checks are widely red while the release branch itself is green. The bot regenerates such PRs on its own schedule.

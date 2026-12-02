@@ -246,6 +246,27 @@ new file. To run it locally, add the framework for that run only with
 taking the constraint from what the file's `importorskip` and the provider's
 extras expect.
 
+A host run of such a file does not prove it ran. Case: `strands-agents` is
+declared in neither the provider's `pyproject.toml` nor `uv.lock` (the script's
+comment says it caps `mcp`), so `uv run --frozen --project providers/common/ai
+pytest` on the host behaves like this:
+
+- the single file `durable/test_strands.py` is skipped whole and pytest exits 5
+  (no tests collected);
+- the whole `durable/` directory exits 0 while that file sits silently in the
+  skipped count, so the new tests never ran. Read the skipped count in the
+  summary line; exit 0 is not evidence.
+
+There are two ways to run it for real, and either will do: the `uv run --with` form above installs the framework on the host for that one run; the container script below runs the CI-style setup inside `breeze`. No evidence in hand ranks one over the other, and neither was run end to end by an agent in the case this comes from. The container script:
+`breeze shell --backend none --skip-db-tests "bash /opt/airflow/scripts/in_container/run_agent_framework_tests.sh strands-agents && pytest <test file> --skip-db-tests -p no:cacheprovider -rA"`
+(the script's own pytest uses `-ra`, which does not list passed tests, hence the
+trailing `-rA`). Not run end to end by an agent in the case this comes from, so
+treat the command as the plan's, not a proven recipe. At planning time, tell the
+user that verification may need them to run the `breeze` command themselves (or
+to allow `breeze` in their permission settings), and do not point a Stop hook's
+test command at a file that skips whole. Whether the other agent frameworks are
+also absent from the lock file was not checked.
+
 ## 3. Local-machine false reds
 
 These are environment states that make real, unmodified code look broken.

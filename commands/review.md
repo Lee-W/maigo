@@ -157,9 +157,9 @@ report 印完後，orchestrator 邀請使用者**逐條**對 must-fix / nit 表�
 
 **別人的 PR**——使用者是 reviewer，不修 code；要決定的是「送出的 review 裡放什麼」：
 
-- `放進 review`——照 Soyo 的嚴重度送（must-fix → request changes 的理由；nit → 建議）
+- `放進 review`——照 Soyo 的嚴重度送（must-fix → request changes 的理由；nit → 建議）；PR 已有 maintainer approve 時，must-fix 改以 COMMENT 形式起草、body 留空、must-fix 只放 inline，細節見 [review-judgment §32](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md)
 - `降成建議`——must-fix 改以非阻擋的建議送出
-- 預設排序：有 must-fix 時 inline 預設只放 must-fix，nit 與讀碼推論型問題留在本地報告；只有 nit 時，有證據的 nit 與 should-fix 預設排「放進 review」第一（以非阻擋建議寫進 inline comment），verdict 仍是 APPROVE，另可額外提議開 follow-up branch／worktree，但不取代 inline——見 [review-templates](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)
+- 預設排序：inline 放 must-fix（有的話）加最多兩三則 nit，其餘 nit 與讀碼推論型問題留在本地報告；只有 nit 時，有證據的 nit（同樣最多兩三則）與 should-fix 預設排「放進 review」第一（以非阻擋建議寫進 inline comment），verdict 仍是 APPROVE，另可額外提議開 follow-up branch／worktree，但不取代 inline——見 [review-templates](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)
 - `不提`——不寫進 review，不寫記憶
 - `標記本 repo 不適用 + 理由`——同上，導向 Soyo propose
 
@@ -169,7 +169,7 @@ report 印完後，orchestrator 邀請使用者**逐條**對 must-fix / nit 表�
 取得落檔路徑（別人的 PR 是 `.maigo/review/<id>/draft.md`，自己的是 `.maigo/pr/<id>/draft.md`），把草稿逐字寫進那個路徑，並把檔案相對的路徑（`../review/<id>/draft.md`，自己的 PR 為 `../pr/<id>/draft.md`）獨立成一個清單項寫進 board 細節檔的
 `## 筆記`（標籤放路徑後面、或路徑包反引號，不要寫成「標籤：路徑」緊貼）。`## 筆記` 的每一行都要帶實際值——路徑放反引號（`.maigo` 內的產物用相對於該檔自己的路徑，原始碼用 repo-root 相對路徑，repo 外與 worktree 用絕對路徑），記 worktree 就寫該 worktree 的絕對路徑，不寫「見某某檔」這種只指向別處的指標行，沒有實際值可寫就不要寫那一行。只起草、不送出。
 board 的 `待送出` 下一步會把整個 `draft.md` 當 `gh pr review --body-file` 送出，所以這個檔案只放
-要貼上去的 review 內文（含 attribution footer）；說明標題、「不收錄的 finding」清單、inline comment 的
+要貼上去的 review 內文（有內文時含 attribution footer；沒有 nit 的純 APPROVE 內文為空）；說明標題、「不收錄的 finding」清單、inline comment 的
 工作筆記不要混進去，否則會原樣貼上 GitHub。版面依 [`vim-friendly-artifacts`](https://github.com/Lee-W/maigo/blob/main/skills/vim-friendly-artifacts/SKILL.md)（版面、HTML 與路徑規則）。
 
 inline comment 草稿另寫到同目錄的 `inline-comments.md`（Markdown，不產 JSON payload）：開頭一行寫明所依據的 head SHA，之後每則一個 `## <repo 相對路徑>:<行號>` 標題，標題後空一行放該位置的 Files 分頁連結（寫成 `<URL>`），再空一行放一個 fenced block，block 內是要貼上去的留言內文。標題的行號是該 head 上 diff 新增行的位置，只供使用者定位貼上；留言內文照上面的規則以 symbol 指涉，不寫行號。作者再 push 後要先對新 head 重新核對行號並重產連結。
@@ -237,7 +237,7 @@ def _fingerprint_call_content(call: ToolCallPart) -> str | None:
 
 **gate 不 block report、不改 verdict**——report 出完後純收集意願，不影響 Soyo 的 APPROVE / REQUEST_CHANGES / BLOCKED 結論。
 使用者沉默 / 全採納（外部 PR 為全「放進 review」，仍照常起草） / Soyo 無任何 finding（must-fix 與 nit 皆空，即 APPROVED 且無 suggest）→ 無聲略過整個裁決 gate（不問使用者選項），
-但仍照上面同一支 `artifact_path.py review-draft` 呼叫寫一份**最小 draft**（approve 用的短 body，例如「LGTM，見 review 報告」）——
+但仍照上面同一支 `artifact_path.py review-draft` 呼叫寫一份**最小 draft**（沒有 nit 的純 APPROVE，內文留空，不寫摘要也不寫 footer，與 `review-templates.md` Draft hygiene 第 4 點一致；檔案本身仍要存在）——
 `board_state.py` 的 `待送出` 發送草稿動作指向這個路徑，這步驟讓它永遠存在，不因為零 finding 而跳過；APPROVED 但有 nit 仍觸發完整 gate（nit 非空）。
 
 **無次數驅動收斂**：orchestrator 不追蹤「某條 finding 被駁回幾次」、不自動 soften；

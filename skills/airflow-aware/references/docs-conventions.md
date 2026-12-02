@@ -671,6 +671,21 @@ like one in hand-written docs. It does not fire on commit message bodies,
 but it's worth applying the same discipline there for consistency; inline
 `#` comments and test code are never built into docs at all.
 
+**A provider override of a third-party public method needs its own
+docstring.** When a provider subclass overrides a public method of a
+third-party class (for example the `before_model_request` and `wrap_run`
+hooks of a pydantic-ai capability), write a docstring on the override; a
+`#` comment above it does not count. A method with no docstring inherits
+the parent's through autoapi, so the third-party text lands in the
+provider's `docs/_api/.../index.rst`. Markdown cross-references in that text
+(a bracketed `` [`ModelRetry`] `` is Markdown, not an rst literal) are read
+as misspelled words and fail the spell-check. Verify locally with
+`breeze build-docs <provider>` (for example `breeze build-docs common.ai`);
+the build runs the spell-check by default and `breeze` has no
+spell-check-only flag. Case: apache/airflow #77638, where the override used a
+`#` comment and the Build documentation job failed on two such names until the
+comment became a docstring.
+
 **How to apply**: before committing docs changes, eyeball any
 noun-of-the-week coinages and replace with plain phrases. If the lint fails
 on a word, the fix is wording — don't add it to a custom dictionary unless
@@ -798,6 +813,22 @@ Azure, federation).
 Section headers/labels name the specific things being compared, not a generic count or umbrella ("Two styles of X" teaches
 nothing — name the styles). Keep internal-component words (e.g. "scheduler") out of user-facing prose; phrase from the Dag
 author's observable perspective.
+
+## User docs under `airflow-core/docs/` never name internal ORM models or tables
+
+Scope gate: read this section when the diff touches the user-facing `.rst` under `airflow-core/docs/`.
+
+Do not mention internal ORM model or table names in user docs (for example `AssetPartitionDagRun` or
+`PartitionedAssetKeyLog`): readers cannot see them and do not need to. Rewrite the sentence as behaviour the user can
+observe (for example "all the segment events count toward the same downstream run").
+
+- When the text names a class, confirm it is a public name (for example `airflow.sdk.WaitForAll`) and reuse the
+  cross-reference form the same page already uses (`` :class:`~airflow.sdk.WaitForAll` ``).
+- Every identifier in the docs must be findable in the code. A spelling such as `WAIT_FOR_ALL` that does not exist
+  is replaced with the real class name.
+
+Case: a categorical-rollup paragraph in `assets.rst` named an internal model and the non-existent `WAIT_FOR_ALL`; both
+were caught in review and rewritten. Adjacent rule: the entry above keeps internal-component words out of headers.
 
 ## `providers/<x>/docs/index.rst`: hand-written prologue above, auto-generated block below
 

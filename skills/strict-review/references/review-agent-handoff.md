@@ -38,6 +38,21 @@ subagent 不能再 spawn，所以整顆 review 由它一人依序扮演 🐱🩵
 [`review-modes.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-modes.md)
 「Delta re-review」），以及「逐條回報舊 must-fix 狀態」的要求；1、3–9 照抄。
 
+**找同功能的競爭 PR：改動的 symbol 與檔案路徑另列一條搜尋**（交辦探索時適用）。
+只用 issue 編號搜（例如 `gh pr list --search "<issue 編號>"`）不夠：競爭實作的作者不一定引用同一個 issue，
+搜不到不代表沒有。交辦文把下面兩件事列成獨立的條目，與 issue 編號的搜尋分開跑：
+
+1. 用這顆 PR 改到的 class／函式名與主要檔案路徑搜 open PR。
+2. 列出 `.maigo/review/` 下報告標題或改動檔案相近的既有 review，對照已審過的。
+
+找到就寫進 rubric，讓 reviewer 決定要不要在 review 裡提、兩顆的 finding 要不要互相對照；兩顆不能都照現狀合併時，
+這直接影響該送什麼。搜不到時回報搜了哪些字眼，不寫成「沒有其他 PR」。
+
+**為什麼**：漏掉的話，review 會把另一顆已經處理過的問題當成新發現提出，也不會提醒兩位作者協調。案例：
+apache/airflow #77728 的探索只用它關聯的 issue 編號搜，只找到自己；同時在審同一顆的另一個 session 用 symbol 與
+檔案找到 #77759——同一個功能的另一個實作，改同一個 class 與同樣四個檔，沒有引用那個 issue 編號，而且已有它的本地
+審查報告。
+
 ## 報告以文字 hand-back，不用 Write 寫報告檔
 
 **規則**：交辦文寫明「最終回覆以文字完整回傳報告正文，不要用 Write 寫報告檔；rubric 與

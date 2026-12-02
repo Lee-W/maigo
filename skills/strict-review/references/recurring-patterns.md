@@ -775,3 +775,52 @@ How to apply during review:
    changes, find the tests that import or mock that module/function, list them, and run them", rather than "run the
    PR's tests". A test target that lives in a different sub-project than the source file (a `dev/` tool whose tests
    sit under another directory) is the case this catches.
+
+## Guards must see what the consumer sees: precheck parsers, argument positions, node allowlists, mutation-locked conditions
+
+Scope gate: applies when the diff adds or changes a protective check: a size or content check run before a library parses the input, or a safety rule over a parse tree (for example SQL parsed with `sqlglot`). A guard is worth only as much as its agreement with the code that actually reads the input. The four points below recur in the same family (apache/airflow #77475 and #77776).
+
+1. **A precheck uses the consumer's parser and comparison rules.** When a check runs before handing input to a library,
+   it must parse and compare the way that library does. Where the two read the same input differently, an input exists
+   that the check calls safe and the library reads anyway. Case (#77475): a DOCX size check read `[Content_Types].xml`
+   with the standard library's `ElementTree`, which expands entities, while python-docx's parser does not; an entity
+   let `word/document.xml` be taken for non-XML and left out of the XML size cap. Switching to python-docx's own
+   `parse_xml` removed it. The same PR had the same shape in case handling: python-docx matches `Override` and
+   `Default` entries case-insensitively, so the check had to as well. The difference does not show up in ordinary tests,
+   only with a deliberately built input. How to apply: list the parser, the case rules, the path normalization and the
+   defaults on the check side and on the consumer side, compare item by item, ask for each difference "can I build an
+   input the two judge differently?", and have the verifier run a minimal sample.
+2. **Before a rule depends on which argument the parser reads, measure it per dialect and argument count.** Do not infer
+   it from the common way a function is written. Case (#77776): two rounds of a date-part rule assumed the unit came
+   from the first argument (the last for `trunc`) and checked only that position for a string. `sqlglot` takes the
+   unit from another argument in the three-argument forms (`date_add('epoch', INTERVAL '1 day', timezone)`,
+   `date_diff('day', x, day)`, the comma form of `extract`, Hive's `trunc`), so a bare column name still reached the
+   date-part position. The reviewer found about 340 such spellings by brute force (function name x argument position x
+   dialect, comparing the verdict for a known unit against an arbitrary name); the final rule did not depend on position:
+   these functions are refused next to the restricted table, with one fixed shape accepted after confirming it by its
+   raw token. How to apply: write an enumeration script that fills each function, each argument position and each
+   dialect with a probe name and records which node it lands in; when it does not line up, switch to a position-free
+   rule instead of patching a second position.
+3. **A safety check over a syntax tree accepts a listed set of node types instead of patching read shapes one by
+   one.** A protected value can be read through many node shapes, not only the ordinary column node; finding shapes
+   and patching them always lags one behind. Case (#77776, a SQL toolset's allowed-columns rule): the check first
+   followed only `exp.Column`, then DuckDB `#3` (a positional column), SQLite `'c'.'email'` (a dot over a literal), a
+   table's column-alias list `AS t(x, y, id)`, an unaliased literal taken as an output name, and the date-part argument
+   of `date_trunc(email, ...)` (a `Var`) each read a refused column, over six rounds before an allowlist converged.
+   How to apply: when the restricted object is in scope, every node must be one of the listed types and a name may
+   appear only in known positions; everything else is refused. Measure false refusals on a corpus of common queries and
+   keep the corpus as a permanent test so later changes to the list show their cost. Split off a held-out part the
+   author has not seen: after adding types for the refusals found, "0 false refusals" on the same corpus is built in,
+   not measured.
+4. **Each guard condition needs a test that goes red when it is removed.** Applies to normalization (a `.lower()`),
+   an allowlist or an `if` branch. Case (#77475): three `.lower()` calls in a size-check function "would pass with
+   them removed", and replacing the XML test with `if True` also kept the tests green; the added test locked only one
+   of the `.lower()` calls, and a re-review that removed each of the other two still got 102 passed, with an
+   end-to-end bypass (an `Override` written with an upper-case path left `document.xml` out of the cap). The general
+   method of mutating one condition at a time is in the "Tests that stay green when the implementation is wrong"
+   section of [`python-aware`'s test conventions](https://github.com/Lee-W/maigo/blob/main/skills/python-aware/references/test-conventions.md);
+   this point is only the review flow: when reviewing a guard, list each condition mechanically and mark which have a
+   matching test case, and put the ones without one under "needs a run to confirm". The verifier runs a positive
+   control first (remove one condition that is known to have a test and confirm it goes red) before reading the other
+   mutations, otherwise "all green" may only mean the mutation did not take effect. How serious a single missing test
+   is depends on [`review-judgment.md` section 32](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md).

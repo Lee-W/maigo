@@ -34,6 +34,7 @@ scope and severity. Resolve uncertain matches by reading the relevant section.
 | Zero-argument method that returns derived state | 10.32 |
 | Provider hook connection-field parsing or validation | 10.34 |
 | Deferrable path, trigger class, or `execute_complete` edits | 10.38 |
+| Provider operator diff touching `defer`, `on_kill`, resume logic, or logic that keeps a resource (a pod, a job, a temporary file) for a later retry | Case studies for durable or resumable provider operators (adjacent to 10.38) |
 | New or changed exception path in task execution, a hook, or trigger-resume code | 10.40 |
 | Agent `Co-Authored-By` trailer on another contributor's PR | 10.41 |
 | Added or changed `asyncio` use or supervisor comms calls | 10.42 |
@@ -1303,6 +1304,40 @@ the triggerer fails late and far from the cause.
 - The tests must go through real serialization and compare values one by one against the
   synchronous path; a mock that replaces serialization proves nothing.
 
+## Case studies for durable or resumable provider operators: decision functions, `on_kill`, retained resources *(narrow, not a numbered check — read only when a diff touches a provider operator's `defer`, `on_kill`, resume logic, or logic that retains a resource; adjacent to 10.38)*
+
+Three shapes seen in this area (apache/airflow #77015 for the first two, #77197 for the third; each is from one PR). They are case studies for the reviewer
+to hold in mind when the scope above applies, not items to list in every review. They do not repeat 10.38, which covers
+validating on the worker before deferring and parity with the synchronous path.
+
+1. **A function that returns "what to do" must not do it.** A decision function (a `get_*_decision` or `decide_*`
+   method, for example `ResumableJobMixin.get_resume_decision`) only decides; it does not run an action that changes
+   external state (submit a job, repair a run, cancel). A deferrable caller calls the decision function before
+   `defer()`, so an action it performs on the side happens at a moment it should not. Execution belongs in a separate
+   function the caller invokes explicitly (#77015 added a `"resume"` decision plus `resume_stored_job`). How to apply:
+   for each such function, check for a remote call or state write inside it, and confirm where the deferrable and the
+   non-deferrable path each execute the action.
+2. **Set the external job id on `self` before a remote call whose reply can be lost.** Before an operator sends a
+   remote call that may succeed without the reply coming back (for example Databricks `repair_run`), write the external
+   job's id to `self` (for example `self.run_id`). `on_kill` cancels that job through the id; set it only after the
+   call returns and a job accepted during the gap cannot be cancelled (#77015). How to apply: find each submit or
+   repair call in the diff, confirm the id is assigned before it, and that a test covers "the call raised, `on_kill`
+   still cancels the job". Also read the failure path once: if the later resubmit also fails, does the id stay on the
+   old job? That last question was a reading of the code in #77015, not a run.
+3. **A change from "clean up" to "retain, reclaim later" needs the last reclaimer named on every path.** When a PR
+   keeps a pod, a job or a temporary file for a durable retry to reconnect to, walk these paths and write who finally
+   reclaims the resource on each: there is no next retry (`retries=0`, already the last attempt); the retry is blocked
+   by a policy (`retry_policy` returns FAIL); the retry never comes (`dagrun_timeout`, a manual failure, the Dag run
+   deleted); another path deletes the resource and defeats the retention (a subclass's `on_kill`, a cleanup callback).
+   Case (#77197, a KPO timeout that keeps the pod for a durable retry to reattach): a first local review raised
+   only one "nobody reclaims it" question, while the maintainer's review of the PR found four gaps of this same shape: the last attempt
+   also retained, the pod orphaned after `retry_policy` returned FAIL, the pod cleanup callback still called after
+   retaining, and `SparkKubernetesOperator.on_kill` always deleting the job. The author fixed them one by one over six
+   commits. How to apply: list those four paths as edge cases when writing the rubric; attach a `file:line` for each
+   in the review, and report a finding where no reclaimer exists; grep subclasses that override `on_kill` or cleanup
+   once more. When there is no clean fix, documentation that names the backstop setting (for example
+   `active_deadline_seconds`) is an acceptable ending.
+
 ## 10.39 A cross-provider extra that pulls in another provider's extra: check root `[tool.uv] conflicts` *(narrow — only when a diff adds or widens a cross-provider extra in a provider's `pyproject.toml` `[project.optional-dependencies]`; Request changes)*
 
 **Scope gate**: the diff touches a provider's `[project.optional-dependencies]` and the entry is
@@ -1770,6 +1805,26 @@ Verify site 4 with `prek run --from-ref main --stage pre-commit`'s
 `Update migration ref doc` hook (it regenerates `migrations-ref.rst`; a pass
 confirms the table is right). Verify sites 1–3 with
 `prek run migration-round-trip --hook-stage manual --all-files`.
+
+### Reviewing: a single head on the PR head is not enough, check the latest `main`
+
+"Alembic has a single head on the PR head" does not hold while the review is
+open: `main` can merge another migration whose `down_revision` is the same
+revision as the PR's migration, and the author gets two heads on the next merge
+of `main`. A run on the old head cannot show it.
+
+How to apply: before publishing, re-check the PR head. If it changed, or the PR
+is behind `main`, list the last few files in
+`airflow-core/src/airflow/migrations/versions/` on the latest `main` and compare
+their `down_revision` with the PR's migration. If one matches, ask the author to
+renumber the file, point `down_revision` at the one on `main`, and regenerate
+`docs/migrations-ref.rst`. When the revision id stays the same, the version map
+in `utils/db.py` does not need a change.
+
+Evidence strength: one case only (apache/airflow #77667). The two heads were
+confirmed by reading the two files' `down_revision`; alembic was not run on the
+new head, and "`utils/db.py` needs no change" is a reading of the code, not a
+verified renumber.
 
 ### A migration touching a parent table needs `disable_sqlite_fkeys` around the whole body
 
