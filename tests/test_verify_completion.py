@@ -1087,4 +1087,8 @@ def test_all_failure_classes_use_explicit_scope(tmp_path, monkeypatch, failure):
     assert first.status == second.status == other.status == "failed"
     assert "RETRY LIMIT" not in first.reason
     assert "RETRY LIMIT" in second.reason
+    # Every failure class (test id, import/collection, opaque nonzero) carries
+    # the premise-check reminder once the limit is reached.
+    assert verify_completion.PREMISE_CHECK_HINT in second.reason
+    assert verify_completion.PREMISE_CHECK_HINT not in first.reason
     assert "RETRY LIMIT" not in other.reason

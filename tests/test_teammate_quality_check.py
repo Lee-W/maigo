@@ -543,6 +543,7 @@ class TestSoyoRetryCount:
             results.append(json.loads(capsys.readouterr().out))
         assert [result.get("decision") for result in results] == [None, "block"]
         assert "RETRY LIMIT" in results[1]["reason"]
+        assert tqc.PREMISE_CHECK_HINT in results[1]["reason"]
         entries = [
             json.loads(line)
             for line in (tmp_path / "soyo-must-fix.jsonl").read_text().splitlines()

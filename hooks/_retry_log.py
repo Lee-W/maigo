@@ -12,6 +12,11 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+PREMISE_CHECK_HINT = (
+    "停下之前，依 skills/failure-handling 的「無限迴圈防護」先寫出兩次嘗試共同依賴的前提，"
+    "實際檢驗其中至少一個，把結果一併交給使用者。"
+)
+
 
 @dataclass(frozen=True)
 class RetryScope:

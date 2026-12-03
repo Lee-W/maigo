@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _grep_criteria import block_reason, find_literal_grep_criteria
 from _hook_io import emit_stop as emit
 from _maigo_root import internal_log_dir, maigo_root
-from _retry_log import RetryScope, record_and_count
+from _retry_log import PREMISE_CHECK_HINT, RetryScope, record_and_count
 from _transcript import final_report, read_with_retry
 
 SOYO_RETRY_LIMIT = 2
@@ -314,7 +314,8 @@ def check_soyo(out: str, *, retry_scope: RetryScope | None = None) -> None:
                     f"⚠️ RETRY LIMIT REACHED (Soyo): 以下 must-fix 已連續被指出 "
                     f"≥ {SOYO_RETRY_LIMIT} 次（本次含），考慮停下找使用者介入：\n"
                     f"{lines}\n依 skills/failure-handling 的「無限迴圈防護」"
-                    f"——同 must-fix key 連續 {SOYO_RETRY_LIMIT} 次即達 limit。",
+                    f"——同 must-fix key 連續 {SOYO_RETRY_LIMIT} 次即達 limit。\n"
+                    f"{PREMISE_CHECK_HINT}",
                 )
 
     if not triage and verdict == "APPROVED":

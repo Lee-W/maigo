@@ -75,6 +75,12 @@ Stop 沒有可靠的 task ID。換 agent、沒有 hook 或缺識別碼時，由 
 - 立希連續紅 **2 次**同一個 test → 停下，請使用者介入（可能 test 本身需要更新）
   這條的機器計次只在 `scripts/verify_task.py` 沿用同一組 `--run-id`／`--task-id` 時成立；Stop hook 不累計跨呼叫次數（失敗仍照常 block），預算由 orchestrator 自己記。
 
+停下之前，先檢驗兩次嘗試共同依賴的前提（只在達到上限時做，不是每次失敗都做）：
+
+1. 把兩次修法都假設成立、但沒有直接驗過的前提寫成一句話，例如「測試跑的是工作樹裡這份程式碼」「這個 fixture 真的有被呼叫」「紅燈來自這次改動，不是環境」「reviewer 指的那一行仍在目前的 HEAD」。
+2. 至少挑一個，做一次「前提為假時結果會不同」的觀察並實際執行：印出被 import 的檔案路徑、在該分支加一個斷言跑一次、用改動前的程式碼跑對照組、用 `git show HEAD:<path>` 對照行號。
+3. 給使用者的停手訊息附上：前提、做了什麼觀察、結果（成立／被推翻／無法判斷）。前提被推翻也照樣停下，由使用者決定下一步，不自己開第三輪。
+
 「同一條 must-fix」判準：Soyo 輸出的 must-fix 條目**指向同一個檔案 + 同一個函式 / 區段 + 同一類問題描述**（不要求 wording 完全相同，但語意相同算同條）。Anon 改 wording、換實作方式但問題本質沒解掉 → 仍算同條。
 
 「同一個 test」判準：test runner 報出的**同一個 test ID**（pytest 的 `path::TestClass::test_method[param]`、其他 framework 的等價 identifier）。**錯誤訊息字串變化不算「不同 test」**——ID 相同就是同一條。一次 run 裡多個 test ID 同時紅 → 各自獨立計次，不互相抵消。

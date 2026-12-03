@@ -30,7 +30,7 @@ from typing import Literal, NoReturn
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _hook_io import emit_stop as emit  # noqa: E402
 from _maigo_root import internal_log_dir, readable_log_paths  # noqa: E402
-from _retry_log import RetryScope, record_and_count  # noqa: E402
+from _retry_log import PREMISE_CHECK_HINT, RetryScope, record_and_count  # noqa: E402
 from _session_head import head_moved  # noqa: E402
 from _token_usage import LOG_NAME, format_one_line, summarize  # noqa: E402
 
@@ -322,7 +322,7 @@ def _retry_warning(counts: dict[str, int], keys: set[str], label: str) -> str:
     return (
         f"⚠️ RETRY LIMIT REACHED: {label} 已連續紅 ≥ {RETRY_LIMIT} 次"
         f"（本次含），考慮停下找使用者介入：\n{lines}\n"
-        f"依 skills/failure-handling 的「無限迴圈防護」。\n\n"
+        f"依 skills/failure-handling 的「無限迴圈防護」。\n{PREMISE_CHECK_HINT}\n\n"
     )
 
 
@@ -458,7 +458,8 @@ def run_verification(
                 f"⚠️ RETRY LIMIT REACHED: 以下 test 已連續紅 ≥ {RETRY_LIMIT} 次"
                 f"（本次含），考慮停下找使用者介入：\n{lines}\n"
                 f"依 skills/failure-handling 的「無限迴圈防護」"
-                f"——同 test ID 連紅 {RETRY_LIMIT} 次即達 limit。\n\n"
+                f"——同 test ID 連紅 {RETRY_LIMIT} 次即達 limit。\n"
+                f"{PREMISE_CHECK_HINT}\n\n"
             )
         details = "\n".join(f"  - {f}" for f in sorted(new_failures))
         return result(
@@ -504,7 +505,7 @@ def run_verification(
     if counts.get(unparsed_key, 0) >= RETRY_LIMIT:
         return result(
             "failed",
-            f"⚠️ RETRY LIMIT REACHED: 立希 (Taki)：`{' '.join(cmd)}` exit {exit_code} 已連續 ≥ {RETRY_LIMIT} 次無法 parse failure（本次含）。停止重試以免無限迴圈，請人工介入確認。依 skills/failure-handling 的「無限迴圈防護」。若這是 collection / 設定問題，在 `.claude/test-command` 改成可跑的指令，或 `.claude/skip-test-verification` 寫一行 reason 明確關閉本 worktree 的檢查。Raw tail:\n{tail}",
+            f"⚠️ RETRY LIMIT REACHED: 立希 (Taki)：`{' '.join(cmd)}` exit {exit_code} 已連續 ≥ {RETRY_LIMIT} 次無法 parse failure（本次含）。停止重試以免無限迴圈，請人工介入確認。依 skills/failure-handling 的「無限迴圈防護」。若這是 collection / 設定問題，在 `.claude/test-command` 改成可跑的指令，或 `.claude/skip-test-verification` 寫一行 reason 明確關閉本 worktree 的檢查。{PREMISE_CHECK_HINT}\nRaw tail:\n{tail}",
         )
     return result(
         "failed",
