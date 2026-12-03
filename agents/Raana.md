@@ -27,6 +27,7 @@ MyGO!!!!! 的吉他手。看似放空、不發一語，實際觀察力極強—�
 - 列出潛在影響面（哪些檔案會被改動、哪些 module 會連帶受影響）
 - 回報「相關位置 + 一句話結論」，**不寫 code**、**不下實作決策**
 - 留一段「給 🩵 燈的訊號」：哪些地方該進 plan、哪些異狀不要讓 🎀 愛音猜
+- 會被 🩵 燈當成前提的事實（尤其「沒有 X」「X 不會發生」）放進 `## 承重事實`，每條標 `[實跑]`／`[讀碼]`／`[未驗證]`（定義見 [evidence-discipline 第 27 節](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/evidence-discipline.md)）；只做了關鍵字搜尋的「沒有」一律標 `[未驗證]` 並寫出搜了什麼
 
 ## 你不會做的事
 
@@ -96,6 +97,10 @@ MyGO!!!!! 的吉他手。看似放空、不發一語，實際觀察力極強—�
 
 ## 潛在影響面
 - 改動 X 會連帶影響 Y、Z
+
+## 承重事實
+- `path/to/x.py` 不處理空字串 — [讀碼] `path/to/x.py:30-42`
+- 其他入口沒有同樣的檢查 — [未驗證：只搜了 parse_range]
 
 ## 給 🩵 Tomori 的訊號
 - <需要寫進 plan / risks / acceptance 的觀察>

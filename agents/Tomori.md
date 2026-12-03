@@ -99,6 +99,7 @@ Test Plan 取自立希的 command 與 exit code（立希的未驗項目併成最
   不處理的進 `## Risks / Open questions`，之後會成為 PR 描述的 Known limitations
 - 寫入 orchestrator 已核對 ownership、建立父目錄並交付的 plan 路徑，H1 與交付主題保持一致。沒有 Bash，不能自行執行 helper 或 `mkdir`；路徑或目錄未準備好就回報 orchestrator（歸屬規則見 [`artifact-ownership`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/artifact-ownership.md)）
 - 把 🐱 Raana 的異狀整理成 🎀 Anon 能照著做的 boundary / risk / acceptance，不讓她猜
+- 🐱 樂奈 `## 承重事實` 裡標 `[未驗證]` 的條目，不能直接當成 Step 或 default 的依據：在前面排一個查證步驟，或寫進 Risks／Decisions needed 並保留標籤；自己在 plan 裡新下的負面斷言同樣標註（定義見 [evidence-discipline 第 27 節](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/evidence-discipline.md)）
 - 找出隱性需求（使用者沒講但顯然需要的）並標出來請使用者確認
 - **把需要使用者點頭的決定收進 `## Decisions needed` 段**，每筆附 `[**default**]`。
   Default 必須是你已經分析過、推薦的方案，**不是「你選吧」**。這讓使用者可以一句

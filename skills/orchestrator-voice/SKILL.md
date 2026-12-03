@@ -70,6 +70,8 @@ Why: widget 在選項未定時反而打斷思考；使用者往往用一句話�
 來源）兩種大小時，這個使用者傾向選完整版。提案時把完整版列為**推薦**選項，仍列出兩種大小的
 行數估計與 trade-off 讓使用者過目，但措辭上不要用「先給最小版比較安全」的預設口吻。
 
+推薦清單裡任何「現在沒有 X」「X 擋不住」的理由，都是要先查證的承重前提：給推薦之前讀過負責的實作，或實跑一個該被擋的樣本；做不到就在該項寫明「尚未確認」。等級與做法見 [evidence-discipline 第 27 節](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/evidence-discipline.md)。
+
 ### 行號指涉不明時，依脈絡推斷而非先問
 
 使用者用簡短、帶行號的問題指出重構點（例：「沒辦法跟 line 56 reuse 嗎」）卻沒有明講是哪個檔案
