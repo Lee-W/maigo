@@ -244,7 +244,7 @@ board 只決定「下一步誰該動」；實際 review、triage、take issue、
 
 ## `/maigo:crystallize` — 把成熟的記憶條目畢業成 skill
 
-記憶層是扁平、relevance-ranked、capped 10 筆的事實儲存；有些條目其實是「反覆出現的慣例 / workflow」，塞在 memory 裡只被當事實載入、相關條目一多還會被擠出前 10 筆。`/maigo:crystallize` 把這類條目**畢業**成常駐 skill——trigger 命中就一定在 context、結構化、可被 command / agent 引用。
+記憶層是扁平、relevance-ranked、capped 10 筆的事實儲存；有些條目其實是「反覆出現的慣例 / workflow」，塞在 memory 裡只被當事實載入、相關條目一多還會被擠出前 10 筆。`/maigo:crystallize` 把這類條目**畢業**成常駐 skill——trigger 命中就一定在 context、結構化、可被 command / agent 引用。每筆候選在決定落點前先過強制層級篩選：能用結構、hook／檢查或測試消除的，記成強制候選交給另一次 `/maigo:go`，不寫成 skill。
 
 ```
 /maigo:crystallize    # 無參數，掃整個記憶層找畢業候選
@@ -255,9 +255,9 @@ board 只決定「下一步誰該動」；實際 review、triage、take issue、
 | 1 | Orchestrator | 全讀記憶層（不做 relevance 排序），掃畢業候選 |
 | 2 | Orchestrator | 套 criteria 挑候選：convention 形狀 + 有明確 consumer + 反覆性 signal |
 | 3 | Orchestrator | 世界觀隔離 gate——maigo 記憶不畢業進 mujica skill |
-| 4 | Orchestrator | **逐筆** propose，AskUserQuestion（新建 / 併進 / 修改 / 跳過 / 結束），確認的記進批次清單 |
+| 4 | Orchestrator | **逐筆** propose：先寫強制層級（L1–L3 → 記成強制候選；L4 → 新建 / 併進 / 修改 / 跳過 / 結束；已落地的強制候選 → 確認 upstream 後退役或降級指針；待實作或落地確認不到的不 propose、只在 summary 提醒），確認的記進批次清單 |
 | 5 | 🎀 愛音 + 🟡 爽世 | manifest 一次委派：愛音照 Add New Skill Checklist 批次寫 skill + 跑 validator + mkdocs strict，爽世輕量 review（quick 模式） |
-| 6 | Orchestrator | skill side 綠後退役來源記憶（刪 entry / 降級指針）|
+| 6 | Orchestrator | 處理來源記憶：退役、降級指針，或標記強制候選（不退役）；寫了 skill 的筆數等 skill side 綠後才動，強制機制已落地的退役不等 |
 
 **分工**：互動的挑候選 / propose / confirm / 退役記憶留 orchestrator；「寫 SKILL.md + shim + mkdocs + catalog + 驗證」這段該被 review、被 verify 的 code change **委派 🎀 愛音**（走 `/maigo:quick` 輕量模式），**批次**委派、一次 spawn 不 per-entry——攤平冷啟動 token 成本。
 
