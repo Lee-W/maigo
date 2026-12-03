@@ -92,6 +92,20 @@ per-PR queue 排序 / 前置處理（merged / closed / draft 自動 skip 或問�
 [`review-batch-queue.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-batch-queue.md)，
 那份文件管的是 **per-run 排隊**，跟本表管的**跨 session 落點**是兩件事。
 
+### 回答「還沒 review 的有哪些」之前先對本地審查狀態
+
+使用者問「還沒 review 的有哪些／還剩哪些」這類未審清單時，不能只靠 GitHub 搜尋（例如 `-reviewed-by:@me`）回答。搜尋只看得到已經送上 GitHub 的 review；本地審完、草稿還沒送出的 PR 會被當成沒審過（曾把某位 maintainer 幾顆已在本地審完的 PR 列成未審，還說要開始審）。
+
+先對帳，再回答：
+
+1. 對每顆候選 PR 看 `.maigo/review/<id>/review.md` 是否存在，並比對檔頭 metadata 的 `head_sha` 與 PR 現在的 head。
+2. 對 board 的狀態詞（`待送出`、`↩︎ 回你的球`），與上面「👀 在審的 PR」判定表一致。
+3. 回答時把清單分成三類，每顆 PR 明講屬於哪一類：
+   - **沒審過**：沒有本地 `review.md`，也沒有已送出的 review。
+   - **本地審完、待送出**：`review.md` 的 `head_sha` 等於現在的 head，只差送出。
+   - **本地審過但 head 已變**：`head_sha` 與現在的 head 不同，要重審。
+
+已送出或 `已看完`、且 head 沒變的 PR，不在未審清單內。
 
 ### Review thread 解決狀態
 
