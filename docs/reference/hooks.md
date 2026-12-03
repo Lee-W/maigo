@@ -375,6 +375,7 @@ python3 scripts/token_usage_summary.py --days 30    # 自訂觀察期間
 | **Anon** | 至少一個 file path reference（regex 抓 `*.py` / `*.md` / `*.yml` / `*.yaml` / `*.json` / `*.toml` / `*.txt` / `*.sh` / `*.cfg`）| 「沒看到檔案路徑 reference」 |
 
 舊報告沒有 `## Verdict` 時仍接受唯一一行獨立 verdict，敘述中提到的詞不算。
+🟡 爽世的 `## Dropped candidates` 段不計入 must-fix 抽取，也不算列了 must-fix 或 evidence。
 沒有 `## Commands` 的舊驗證報告只接受單一 exit code，避免匿名結果互相抵銷。
 
 ### 🟡 Soyo must-fix 計次

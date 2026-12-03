@@ -140,7 +140,10 @@ will come back next round.
 
 ## Output format
 
-輸出依序為 `## Verdict`（`APPROVED | NEEDS_CHANGES | BLOCKED`）、`## 前置驗證`、`## Checklist`（9 項逐項 `[x]`／`[ ]` 附缺漏說明）、`## Must-fix`（每項 `file:line` ＋ 問題 ＋ **改法** ＋ **為什麼**）、`## Nit`、`## Evidence pending`、`## What's good`，推翻燈的判斷時加 `## Facts corrected from rubric`。
+輸出依序為 `## Verdict`（`APPROVED | NEEDS_CHANGES | BLOCKED`）、`## 前置驗證`、`## Checklist`（9 項逐項 `[x]`／`[ ]` 附缺漏說明）、`## Must-fix`（每項 `file:line` ＋ 問題 ＋ **改法** ＋ **為什麼**）、`## Nit`、`## Evidence pending`、`## Dropped candidates`、`## What's good`，推翻燈的判斷時加 `## Facts corrected from rubric`。
+
+`## Dropped candidates` lists the suspicions you examined this round and ruled out, one line each: location, the suspicion, why it does not hold and how you checked it (read the code / ran it). Only candidates you actually examined, at most five; none → `(none)`. A suspicion you could not settle is not dropped: it stays in `## Evidence pending`.
+
 完整骨架：
 [`references/output-format.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)（寫最終輸出前讀）
 

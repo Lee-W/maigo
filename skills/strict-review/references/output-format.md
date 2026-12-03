@@ -1,6 +1,6 @@
 # Strict Review — Output format 骨架
 
-Loaded on demand by [`skills/strict-review/SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/SKILL.md) — 寫最終審查輸出（Verdict／前置驗證／Checklist／Must-fix／Nit／Evidence pending）之前讀。
+Loaded on demand by [`skills/strict-review/SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/SKILL.md) — 寫最終審查輸出（Verdict／前置驗證／Checklist／Must-fix／Nit／Evidence pending／Dropped candidates）之前讀。
 本檔內文原樣自 SKILL.md 搬出。
 
 ```markdown
@@ -34,6 +34,9 @@ APPROVED | NEEDS_CHANGES | BLOCKED
 ## Evidence pending
 - `function_X` 執行 output
 - edge case `empty input` 的 test 結果
+
+## Dropped candidates
+- `file.py:88` — suspected the empty string bypasses the check — does not hold: `parse()` rejects it at `file.py:80` (read the code)
 
 ## What's good
 - <短列，不灌水>

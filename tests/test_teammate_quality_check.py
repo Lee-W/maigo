@@ -715,6 +715,90 @@ class TestSoyoRetryCount:
         assert counts["foo.py"] == 1
 
 
+# No real event exists for the Dropped candidates section: it is new in 🟡 Soyo's
+# report. These samples follow the shape in skills/strict-review/references/
+# output-format.md, so the tests below pin the compatibility handling (the section
+# is neither must-fix nor evidence), not a recorded mistake.
+# The checklist rows are neutral on purpose: the real rows contain the word
+# "evidence", which would satisfy the "listed must-fix or evidence" search by
+# itself and hide whether the Dropped section is being excluded.
+_NEUTRAL_CHECKLIST = (
+    "## Checklist\n" + "\n".join(f"- [x] item {i}" for i in range(1, 10)) + "\n"
+)
+_DROPPED_WITH_KEYWORDS = (
+    "## Dropped candidates\n"
+    "- `other.py:88` — suspected a must-fix empty-string bypass — does not hold: "
+    "`parse()` rejects it at `other.py:80` (read the code); no evidence needed\n"
+)
+
+
+class TestSoyoDroppedCandidates:
+    def _logged_keys(self, tmp_path) -> list[list[str]]:
+        log = tmp_path / "soyo-must-fix.jsonl"
+        return [
+            json.loads(line)["must_fix_keys"] for line in log.read_text().splitlines()
+        ]
+
+    def _run(self, out: str, capsys: pytest.CaptureFixture) -> dict:
+        with pytest.raises(SystemExit):
+            tqc.check_soyo(out)
+        return json.loads(capsys.readouterr().out.strip())
+
+    def test_keys_come_only_from_must_fix_section(self, tmp_path, capsys):
+        out = (
+            MEMORY
+            + "## Verdict\nNEEDS_CHANGES\n"
+            + _NEUTRAL_CHECKLIST
+            + "## Must-fix\n- `src/app.py:10` — broken import\n"
+            + _DROPPED_WITH_KEYWORDS
+            + "## What's good\n- tests\n"
+        )
+        assert self._run(out, capsys).get("decision") is None
+        assert self._logged_keys(tmp_path) == [["src/app.py"]]
+
+    def test_fallback_does_not_turn_dropped_lines_into_keys(self, tmp_path, capsys):
+        # No ## Must-fix heading: the fallback treats any line that mentions
+        # must-fix as a finding, so the Dropped section must be excluded first.
+        out = (
+            MEMORY
+            + "## Verdict\nNEEDS_CHANGES\n"
+            + _NEUTRAL_CHECKLIST
+            + "must-fix: broken import\n"
+            + _DROPPED_WITH_KEYWORDS
+            + "## What's good\n- tests\n"
+        )
+        assert self._run(out, capsys).get("decision") is None
+        assert self._logged_keys(tmp_path) == [["must-fix: broken import"]]
+
+    @pytest.mark.parametrize(
+        "dropped",
+        [
+            pytest.param(_DROPPED_WITH_KEYWORDS, id="keywords-at-report-end"),
+            pytest.param("## Dropped candidates\n(none)\n", id="none-at-report-end"),
+        ],
+    )
+    def test_dropped_section_alone_does_not_satisfy_must_fix_requirement(
+        self, dropped, capsys
+    ):
+        # Control: NEEDS_CHANGES that names no finding still blocks even when the
+        # only must-fix/evidence wording sits inside the Dropped section.
+        out = MEMORY + "## Verdict\nNEEDS_CHANGES\n" + _NEUTRAL_CHECKLIST + dropped
+        result = self._run(out, capsys)
+        assert result["decision"] == "block"
+        assert "沒列 must-fix" in result["reason"]
+
+    @pytest.mark.parametrize(
+        "dropped",
+        [
+            pytest.param(_DROPPED_WITH_KEYWORDS, id="with-candidates"),
+            pytest.param("## Dropped candidates\n(none)\n", id="none"),
+        ],
+    )
+    def test_approved_with_dropped_section_approves(self, dropped, capsys):
+        out = MEMORY + "## Verdict\nAPPROVED\n" + _NEUTRAL_CHECKLIST + dropped
+        assert self._run(out, capsys).get("decision") is None
+
+
 # ---------------------------------------------------------------------------
 # check_taki
 # ---------------------------------------------------------------------------

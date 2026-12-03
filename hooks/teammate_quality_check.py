@@ -227,6 +227,16 @@ def _report_section(out: str, heading: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _without_section(out: str, heading: str) -> str:
+    """Return the report with one ``## <heading>`` section removed."""
+    return re.sub(
+        rf"^##\s+{re.escape(heading)}\b[^\n]*\n.*?(?=^##\s|\Z)",
+        "",
+        out,
+        flags=re.MULTILINE | re.DOTALL | re.IGNORECASE,
+    )
+
+
 def _report_verdict(out: str, choices: str) -> str | None:
     """Read the verdict section; accept one standalone legacy verdict otherwise."""
     section = _report_section(out, "Verdict")
@@ -287,7 +297,12 @@ def check_soyo(out: str, *, retry_scope: RetryScope | None = None) -> None:
         emit("block", f"爽世 (Soyo) 的 checklist 仍有 [ ]，不能給 {verdict}。")
 
     if not triage and verdict != "APPROVED":
-        if not re.search(r"(must[-\s]?fix|改法|evidence|待補)", out, re.IGNORECASE):
+        # Dropped candidates are suspicions ruled out; they are neither findings
+        # nor pending evidence, so they must not count as either.
+        findings_text = _without_section(out, "Dropped candidates")
+        if not re.search(
+            r"(must[-\s]?fix|改法|evidence|待補)", findings_text, re.IGNORECASE
+        ):
             emit(
                 "block",
                 f"爽世 (Soyo) 給出 {verdict} 卻沒列 must-fix 或 evidence 待補。要擋就要說擋什麼、怎麼改。",
@@ -295,7 +310,7 @@ def check_soyo(out: str, *, retry_scope: RetryScope | None = None) -> None:
 
         cwd = maigo_root(os.getcwd())
         try:
-            keys = _extract_soyo_must_fix_keys(out)
+            keys = _extract_soyo_must_fix_keys(findings_text)
         except ValueError as error:
             emit("block", f"爽世 (Soyo) 的 {error}")
         if keys:
