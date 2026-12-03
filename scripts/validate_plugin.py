@@ -884,24 +884,61 @@ def check_hooks_reference_coverage() -> CheckResult:
     return r
 
 
-def check_contributor_mirror() -> CheckResult:
-    """CLAUDE.md / AGENTS.md 的共同驗證慣例必須逐字一致。"""
-    r = CheckResult("CLAUDE.md ↔ AGENTS.md Verification quirks sync")
-    sections: dict[str, str] = {}
-    for filename in ("CLAUDE.md", "AGENTS.md"):
-        path = ROOT / filename
-        if not path.is_file():
-            r.fail(f"{filename} 不存在")
-            continue
-        section = _markdown_h2_section(
-            path.read_text(encoding="utf-8"), "Verification quirks"
+CONTRIBUTOR_IMPORT_LINE = "@AGENTS.md"
+CONTRIBUTOR_REQUIRED_SECTIONS: tuple[str, ...] = ("Verification quirks",)
+_MD_SUBHEADING_RE = re.compile(r"^#{2,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$", re.MULTILINE)
+
+
+def _markdown_subheadings(text: str) -> set[str]:
+    """回傳 H2–H6 的標題文字（不分層級）；fenced code block 裡的標題不算。"""
+    body = _FENCED_CODE_RE.sub("", text)
+    return {m.group(1).strip() for m in _MD_SUBHEADING_RE.finditer(body)}
+
+
+def check_contributor_instructions() -> CheckResult:
+    """AGENTS.md 是 contributor 規則的唯一來源；CLAUDE.md 以 @AGENTS.md 開頭、不重寫共同段落。
+
+    Claude Code 在同一目錄有 CLAUDE.md 時只讀 CLAUDE.md，所以 CLAUDE.md 要留著並 import AGENTS.md。
+    2026-12-03 的實況：兩份檔各自寫了一份 Tone、Hooks vs Skills boundary、Verification quirks，
+    改共用規則要同步兩邊，舊的鏡射檢查只守得住 Verification quirks 一段。
+    """
+    r = CheckResult(
+        "AGENTS.md 為 contributor 規則唯一來源，CLAUDE.md 以 @AGENTS.md 開頭"
+    )
+    agents_path = ROOT / "AGENTS.md"
+    claude_path = ROOT / "CLAUDE.md"
+    if not agents_path.is_file():
+        r.fail("AGENTS.md 不存在——共同的 contributor 規則寫在 repo 根目錄的 AGENTS.md")
+    if claude_path.is_symlink():
+        r.fail("CLAUDE.md 是 symlink——改成一般檔案，第一行寫 `@AGENTS.md`")
+    elif not claude_path.is_file():
+        r.fail("CLAUDE.md 不存在——保留一份第一行是 `@AGENTS.md` 的 CLAUDE.md，不要刪除")
+    if r.errors:
+        return r
+
+    agents_text = agents_path.read_text(encoding="utf-8")
+    claude_text = claude_path.read_text(encoding="utf-8")
+
+    for heading in CONTRIBUTOR_REQUIRED_SECTIONS:
+        if _markdown_h2_section(agents_text, heading) is None:
+            r.fail(f"AGENTS.md 缺 `## {heading}` 區段")
+
+    first_line = next(
+        (line.strip() for line in claude_text.splitlines() if line.strip()), ""
+    )
+    if first_line != CONTRIBUTOR_IMPORT_LINE:
+        shown = f"`{first_line}`" if first_line else "空檔"
+        r.fail(
+            f"CLAUDE.md 的第一個非空行必須是 `{CONTRIBUTOR_IMPORT_LINE}`（目前是 {shown}）"
+            "——Claude Code 靠這行載入 AGENTS.md"
         )
-        if section is None:
-            r.fail(f"{filename} 缺 `## Verification quirks` 區段")
-            continue
-        sections[filename] = section
-    if len(sections) == 2 and sections["CLAUDE.md"] != sections["AGENTS.md"]:
-        r.fail("兩份檔案的 `Verification quirks` 不一致，請同步共同規則")
+
+    shared = _markdown_subheadings(claude_text) & _markdown_subheadings(agents_text)
+    for heading in sorted(shared):
+        r.fail(
+            f"CLAUDE.md 重寫了 AGENTS.md 已有的段落「{heading}」——共同規則只寫在 AGENTS.md；"
+            "把這段從 CLAUDE.md 刪掉，Claude Code 專屬內容改用不重複的標題"
+        )
     return r
 
 
@@ -929,7 +966,7 @@ CHECKS: list[Callable[[], CheckResult]] = [
     check_skills_graph,
     check_doc_link_convention,
     check_relative_links,
-    check_contributor_mirror,
+    check_contributor_instructions,
 ]
 
 

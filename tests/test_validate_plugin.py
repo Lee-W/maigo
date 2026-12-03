@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -1216,77 +1217,217 @@ class TestCheckHooksReferenceCoverage:
 
 
 # ---------------------------------------------------------------------------
-# check_contributor_mirror
+# check_contributor_instructions
 # ---------------------------------------------------------------------------
 
+# 2026-12-03 實況：81a0410 的 CLAUDE.md 與 AGENTS.md 各自寫了一份共用規則（檔頭「鏡射檔同步」），
+# CLAUDE.md 沒有 import AGENTS.md。節錄：保留第一行、檔頭說明第一行與全部標題，每段內文只留第一行。
+REAL_CLAUDE_MD_81A0410 = """\
+# maigo contributor instructions for Claude Code agents
 
-class TestCheckContributorMirror:
-    def _write(self, tmp_path: Path, filename: str, body: str) -> None:
-        (tmp_path / filename).write_text(body, encoding="utf-8")
+> **鏡射檔同步**：`CLAUDE.md` 與 `AGENTS.md` 共用下列 contributor conventions。
 
-    def test_matching_verification_sections_pass_despite_platform_differences(
+## Tone
+
+This project is emoji-friendly. When working in this repository
+
+### Agent & narrator emoji — quick-ref (always in context)
+
+**Every mention** of an agent or narrator name in prose, summaries, and chat output
+
+## Hooks vs Skills boundary
+
+- **`hooks/`** = 機器擋。Code-driven 強制檢查，agent 沒得繞過。例：🩵 Tomori 沒寫
+
+## Verification quirks
+
+- **ruff 只能經 pre-commit 跑**：`uv run ruff` 會 `Failed to spawn`；改用
+"""
+
+REAL_AGENTS_MD_81A0410 = """\
+# maigo contributor instructions for Codex agents
+
+> **鏡射檔同步**：`CLAUDE.md` 與 `AGENTS.md` 共用下列 contributor conventions。
+
+## Tone
+
+This project is emoji-friendly. When working in this repository
+
+### Agent & narrator emoji — quick-ref (always in context)
+
+**Every mention** of an agent or narrator name in prose, summaries, and chat output
+
+## Hooks vs Skills boundary
+
+- **`hooks/`** = machine-enforced checks inside a **Claude Code** session —
+
+## Verification quirks
+
+- **ruff 只能經 pre-commit 跑**：`uv run ruff` 會 `Failed to spawn`；改用
+"""
+
+_AGENTS_MD_MINIMAL = (
+    "# Contributor instructions\n\n## Tone\n\n- tone\n\n"
+    "## Hooks vs Skills boundary\n\n- boundary\n\n"
+    "## Verification quirks\n\n- shared rule\n"
+)
+
+
+class TestCheckContributorInstructions:
+    def _write(self, tmp_path: Path, claude: str | None, agents: str | None) -> None:
+        if claude is not None:
+            (tmp_path / "CLAUDE.md").write_text(claude, encoding="utf-8")
+        if agents is not None:
+            (tmp_path / "AGENTS.md").write_text(agents, encoding="utf-8")
+
+    def test_real_mirrored_layout_2026_12_03_fails(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ):
-        shared = "## Verification quirks\n\n- shared rule\n"
-        self._write(tmp_path, "CLAUDE.md", f"# Claude\n\nClaude-only text\n\n{shared}")
-        self._write(tmp_path, "AGENTS.md", f"# Codex\n\nCodex-only text\n\n{shared}")
+        self._write(tmp_path, REAL_CLAUDE_MD_81A0410, REAL_AGENTS_MD_81A0410)
         monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
 
-        assert validate_plugin.check_contributor_mirror().passed
-
-    def test_drifted_verification_sections_fail(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ):
-        self._write(
-            tmp_path,
-            "CLAUDE.md",
-            "# Claude\n\n## Verification quirks\n\n- Claude rule\n",
-        )
-        self._write(
-            tmp_path,
-            "AGENTS.md",
-            "# Codex\n\n## Verification quirks\n\n- Codex rule\n",
-        )
-        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
-
-        result = validate_plugin.check_contributor_mirror()
+        result = validate_plugin.check_contributor_instructions()
 
         assert not result.passed
-        assert any("不一致" in error for error in result.errors)
+        assert any("@AGENTS.md" in e for e in result.errors)
+        for heading in (
+            "Tone",
+            "Agent & narrator emoji — quick-ref (always in context)",
+            "Hooks vs Skills boundary",
+            "Verification quirks",
+        ):
+            assert any(f"「{heading}」" in e for e in result.errors), heading
+
+    def test_control_import_only_passes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(tmp_path, "@AGENTS.md\n", _AGENTS_MD_MINIMAL)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        assert validate_plugin.check_contributor_instructions().passed
+
+    def test_claude_only_section_with_distinct_heading_passes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(
+            tmp_path,
+            "@AGENTS.md\n\n## Claude Code only\n\n- note\n",
+            _AGENTS_MD_MINIMAL,
+        )
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        assert validate_plugin.check_contributor_instructions().passed
+
+    def test_leading_blank_lines_and_trailing_spaces_allowed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(tmp_path, "\n\n@AGENTS.md  \n", _AGENTS_MD_MINIMAL)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        assert validate_plugin.check_contributor_instructions().passed
+
+    def test_import_not_on_first_line_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(tmp_path, "# Claude\n\n@AGENTS.md\n", _AGENTS_MD_MINIMAL)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        result = validate_plugin.check_contributor_instructions()
+
+        assert not result.passed
+        assert any("@AGENTS.md" in e and "# Claude" in e for e in result.errors)
+
+    def test_import_path_variant_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(tmp_path, "@./AGENTS.md\n", _AGENTS_MD_MINIMAL)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        assert not validate_plugin.check_contributor_instructions().passed
+
+    def test_half_migrated_duplicate_heading_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        # 構造樣本（非真實事件）：只加了 import 行、沒刪共用段落的中間狀態。
+        self._write(
+            tmp_path,
+            "@AGENTS.md\n\n## Verification quirks\n\n- shared rule\n",
+            _AGENTS_MD_MINIMAL,
+        )
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        result = validate_plugin.check_contributor_instructions()
+
+        assert not result.passed
+        assert any("Verification quirks" in e for e in result.errors)
+
+    def test_heading_level_is_ignored_when_comparing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(
+            tmp_path,
+            "@AGENTS.md\n\n### Verification quirks\n\n- shared rule\n",
+            _AGENTS_MD_MINIMAL,
+        )
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        assert not validate_plugin.check_contributor_instructions().passed
+
+    def test_heading_inside_code_fence_is_ignored(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(
+            tmp_path,
+            "@AGENTS.md\n\n```markdown\n## Verification quirks\n```\n",
+            _AGENTS_MD_MINIMAL,
+        )
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        assert validate_plugin.check_contributor_instructions().passed
 
     @pytest.mark.parametrize(
-        ("filename", "body", "expected"),
+        ("claude", "agents", "expected"),
         [
-            pytest.param("AGENTS.md", "", "AGENTS.md 不存在", id="missing-file"),
+            pytest.param("@AGENTS.md\n", None, "AGENTS.md 不存在", id="agents-missing"),
             pytest.param(
-                "AGENTS.md",
-                "# Codex\n\nNo shared section\n",
-                "AGENTS.md 缺",
-                id="missing-section",
+                None, _AGENTS_MD_MINIMAL, "CLAUDE.md 不存在", id="claude-missing"
             ),
+            pytest.param(
+                "@AGENTS.md\n",
+                "# Contributor instructions\n\nNo shared section\n",
+                "AGENTS.md 缺",
+                id="agents-missing-section",
+            ),
+            pytest.param("", _AGENTS_MD_MINIMAL, "空檔", id="claude-empty"),
         ],
     )
-    def test_missing_mirror_input_fails(
+    def test_missing_input_fails(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
-        filename: str,
-        body: str,
+        claude: str | None,
+        agents: str | None,
         expected: str,
     ):
-        self._write(
-            tmp_path,
-            "CLAUDE.md",
-            "# Claude\n\n## Verification quirks\n\n- shared rule\n",
-        )
-        if body:
-            self._write(tmp_path, filename, body)
+        self._write(tmp_path, claude, agents)
         monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
 
-        result = validate_plugin.check_contributor_mirror()
+        result = validate_plugin.check_contributor_instructions()
 
         assert not result.passed
-        assert any(expected in error for error in result.errors)
+        assert any(expected in e for e in result.errors)
+
+    def test_symlinked_claude_md_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(tmp_path, None, _AGENTS_MD_MINIMAL)
+        os.symlink("AGENTS.md", tmp_path / "CLAUDE.md")
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        result = validate_plugin.check_contributor_instructions()
+
+        assert not result.passed
+        assert any("symlink" in e for e in result.errors)
 
 
 # ---------------------------------------------------------------------------

@@ -1,8 +1,12 @@
-# maigo contributor instructions for Codex agents
+# maigo contributor instructions
 
-> **鏡射檔同步**：`CLAUDE.md` 與 `AGENTS.md` 共用下列 contributor conventions。
-> 修改共同規則時必須同步另一份；平台特定措辭、連結格式與 hook runtime 說明可保留差異，
-> 否則另一端會照舊快照做事。
+> **單一來源**：maigo 的 contributor conventions 只寫在這份 `AGENTS.md`，內容要對任何宿主
+> （Claude Code、Codex 等）都成立；只適用某個宿主的說明，寫成「在 Codex 裡……」這類條件句留在本檔。
+> `CLAUDE.md` 第一行是 `@AGENTS.md`：同一目錄有 `CLAUDE.md` 時 Claude Code 只讀它、不讀本檔，
+> 要靠這行 import 載入。不要刪掉 `CLAUDE.md`（刪掉後 `/init` 會重新產生一份，Claude Code 就只讀那份、不再讀本檔）；
+> 也不要改成 symlink——這是本 repo 的規則，`validate_plugin.py` 的檢查會擋下。
+> 寫不成宿主中立的 Claude Code 專屬內容，才放在 `CLAUDE.md` 那一行之後，而且不得重寫本檔已有的段落；
+> `scripts/validate_plugin.py` 的 `check_contributor_instructions` 會擋下這幾種漂移。
 
 ## Tone
 
@@ -12,12 +16,14 @@ commands, agents, docs), default to allowing emoji use where it
 aids clarity or matches the project's voice:
 
 - Agent identity markers — 🐱 樂奈 / 🩵 燈 / 🎀 愛音 / 🟡 爽世 / 🟣 立希
-- Narrator markers — 🌙 Doloris / 🌑 Mortis (per [`skills/narration`](https://github.com/Lee-W/maigo/blob/main/skills/narration/SKILL.md))
+- Narrator markers — 🌙 Doloris / 🌑 Mortis (per [`skills/narration`](skills/narration/SKILL.md))
 - Section / status markers in chat output where they aid scanning
 
-Default assistant behavior that avoids emoji unless asked does not
-apply here — the emoji markers below are project convention, not
-decoration, and should be used where they aid clarity.
+Default assistant behavior that avoids emoji unless asked — including
+the global Claude Code default "avoid emojis unless asked" — does not
+apply here: that default is overridden for this repository, and the
+emoji markers below are project convention, not decoration, and should
+be used where they aid clarity.
 
 This applies to *prose, chat output, and contributor-facing docs* in
 this repo. Source code (Python, YAML config, etc.) follows its own
@@ -43,13 +49,13 @@ must carry the emoji prefix — not just the line where they speak.
 (`agents/Soyo.md`), commit messages, and direct quotes from the user.
 
 Full narration rules (when to use Doloris vs Mortis, voice tone, etc.)
-live in [`skills/narration`](https://github.com/Lee-W/maigo/blob/main/skills/narration/SKILL.md).
+live in [`skills/narration`](skills/narration/SKILL.md).
 
 ## Hooks vs Skills boundary
 
-- **`hooks/`** = machine-enforced checks inside a **Claude Code** session —
+- **`hooks/`** = 機器擋：machine-enforced checks inside a **Claude Code** session —
   Claude Code's harness runs the scripts under `hooks/` and blocks the turn
-  automatically. Example: 🩵 Tomori 沒寫 plan path →
+  automatically; the agent cannot bypass them. Example: 🩵 Tomori 沒寫 plan path →
   `teammate_quality_check.py` block；任務宣告完成沒跑 test →
   `verify_completion.py` block.
   **Codex 也有 lifecycle hook runtime，但 Maigo 的 Codex manifest 會用空的
@@ -60,17 +66,17 @@ live in [`skills/narration`](https://github.com/Lee-W/maigo/blob/main/skills/nar
 - **`skills/`** = 知識共享。Prompt-driven 共用 narrative / convention /
   workflow，靠 command / agent 定義檔用 markdown link 引用進 context 才生效
   ——這點在 Claude Code 與 Codex 都一樣，都是「讀了才知道」，不是機器強制。例：
-  [`skills/strict-review`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/SKILL.md)、
-  [`skills/commit-message`](https://github.com/Lee-W/maigo/blob/main/skills/commit-message/SKILL.md)、
-  [`skills/narration`](https://github.com/Lee-W/maigo/blob/main/skills/narration/SKILL.md)。
+  [`skills/strict-review`](skills/strict-review/SKILL.md)、
+  [`skills/commit-message`](skills/commit-message/SKILL.md)、
+  [`skills/narration`](skills/narration/SKILL.md)。
 
 新增 enforcement 時的判斷：
 
 - 先問能不能用更高的層級消除（L1 結構 > L2 機器擋 > L3 測試 > L4 skill 散文）；選低層級要寫為什麼
   更高的不可行，新的 hook 或檢查要先在一個真實發生過的錯誤上變紅。階梯見
-  [`skill-graduation.md` 的強制層級篩選](https://github.com/Lee-W/maigo/blob/main/skills/maigo-self-check/references/skill-graduation.md)，
-  測試要求見 [contributing](https://github.com/Lee-W/maigo/blob/main/docs/guides/contributing.md)，規則與強制機制的對照見
-  [hooks reference](https://github.com/Lee-W/maigo/blob/main/docs/reference/hooks.md)。
+  [`skill-graduation.md` 的強制層級篩選](skills/maigo-self-check/references/skill-graduation.md)，
+  測試要求見 [contributing](docs/guides/contributing.md)，規則與強制機制的對照見
+  [hooks reference](docs/reference/hooks.md)。
 - 「失敗應該擋下整個 turn」→ hook（Claude Code 由 runtime 強制；Codex manifest
   刻意不載入這組 Claude Code hooks，改由 command 顯式執行或 agent 手動照做）
 - 「失敗只是品質下降、人可自決定要不要做」→ skill 段落

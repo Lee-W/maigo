@@ -307,14 +307,12 @@ def make_hooks_reference(
     return path
 
 
-def make_contributor_mirrors(tmp_path: Path) -> None:
-    """Write the shared contributor section required by validate_plugin.py."""
-    section = "## Verification quirks\n\n- shared rule\n"
-    (tmp_path / "CLAUDE.md").write_text(
-        f"# Claude instructions\n\n{section}", encoding="utf-8"
-    )
+def make_contributor_instructions(tmp_path: Path) -> None:
+    """Write the AGENTS.md / CLAUDE.md layout required by validate_plugin.py."""
+    (tmp_path / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
     (tmp_path / "AGENTS.md").write_text(
-        f"# Codex instructions\n\n{section}", encoding="utf-8"
+        "# Contributor instructions\n\n## Verification quirks\n\n- shared rule\n",
+        encoding="utf-8",
     )
 
 
@@ -338,5 +336,5 @@ def plugin_tree(tmp_path: Path) -> Path:
     make_skills_catalog(tmp_path)
     make_hooks(tmp_path)
     make_hooks_reference(tmp_path)
-    make_contributor_mirrors(tmp_path)
+    make_contributor_instructions(tmp_path)
     return tmp_path
