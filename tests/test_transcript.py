@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from hooks import _transcript as tr
 
 
@@ -221,3 +223,87 @@ class TestReadWithRetry:
             is None
         )
         assert sleeps == []
+
+
+def bash_call(command) -> dict:
+    return {"type": "tool_use", "name": "Bash", "input": {"command": command}}
+
+
+class TestBashCommands:
+    def test_extracts_bash_commands_in_file_order(self, tmp_path):
+        path = write(
+            tmp_path / "t.jsonl",
+            [
+                assistant("m1", content=[bash_call("git status --short")]),
+                assistant("m2", content=[bash_call("uv run pytest")]),
+            ],
+        )
+        assert tr.bash_commands(path) == ["git status --short", "uv run pytest"]
+
+    def test_ignores_other_tools_but_counts_them_as_tool_use(self, tmp_path):
+        path = write(
+            tmp_path / "t.jsonl",
+            [
+                assistant(
+                    "m1",
+                    content=[
+                        {
+                            "type": "tool_use",
+                            "name": "Read",
+                            "input": {"file_path": "a"},
+                        },
+                        bash_call("ls"),
+                        handback("done"),
+                    ],
+                )
+            ],
+        )
+        assert tr.bash_commands(path) == ["ls"]
+
+    def test_tool_use_without_bash_is_empty_list(self, tmp_path):
+        path = write(
+            tmp_path / "t.jsonl",
+            [
+                assistant(
+                    "m1",
+                    content=[
+                        {
+                            "type": "tool_use",
+                            "name": "Read",
+                            "input": {"file_path": "a"},
+                        }
+                    ],
+                )
+            ],
+        )
+        assert tr.bash_commands(path) == []
+
+    def test_no_tool_use_at_all_is_none(self, tmp_path):
+        path = write(
+            tmp_path / "t.jsonl",
+            [assistant("m1", content=[{"type": "text", "text": "hi"}])],
+        )
+        assert tr.bash_commands(path) is None
+
+    def test_missing_file_is_none(self, tmp_path):
+        assert tr.bash_commands(tmp_path / "nope.jsonl") is None
+
+    def test_garbage_lines_are_none(self, tmp_path):
+        path = write(tmp_path / "t.jsonl", ["not json", "[1, 2]", '{"type": 1}'])
+        assert tr.bash_commands(path) is None
+
+    @pytest.mark.parametrize(
+        "block",
+        [
+            {"type": "tool_use", "name": "Bash", "input": "ls"},
+            {"type": "tool_use", "name": "Bash", "input": {"command": 7}},
+            {"type": "tool_use", "name": "Bash", "input": {}},
+            {"type": "tool_use", "name": "Bash"},
+            {"type": "tool_use", "name": "Bash", "input": {"command": "  "}},
+        ],
+    )
+    def test_malformed_bash_blocks_are_skipped(self, tmp_path, block):
+        path = write(
+            tmp_path / "t.jsonl", [assistant("m1", content=[block, bash_call("ls")])]
+        )
+        assert tr.bash_commands(path) == ["ls"]

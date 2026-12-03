@@ -7,10 +7,13 @@ Maigo SubagentStop hook：各 agent 輸出規格檢查。
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
+import shlex
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -18,7 +21,7 @@ from _grep_criteria import block_reason, find_literal_grep_criteria
 from _hook_io import emit_stop as emit
 from _maigo_root import internal_log_dir, maigo_root
 from _retry_log import PREMISE_CHECK_HINT, RetryScope, record_and_count
-from _transcript import final_report, read_with_retry
+from _transcript import bash_commands, final_report, read_with_retry
 
 SOYO_RETRY_LIMIT = 2
 REVIEW_MODE_ITEMS = json.loads(
@@ -477,7 +480,158 @@ _ZERO_WORK_RE = re.compile(
 _WORK_DONE_RE = re.compile(r"\bPassed\b|(?<![\d.])[1-9][\d,]*\s+passed\b")
 
 
-def check_taki(out: str) -> None:
+_PLACEHOLDER_RE = re.compile(r"^(?:<[^>]*>|\.\.\.|…)$")
+# A bracketed description such as `<changed test files>` is one placeholder even
+# though it holds spaces; the first character after `<` must not be a space, so a
+# real redirect like `a < in > out` is left alone.
+_BRACKET_SPAN_RE = re.compile(r"<[^\s<>][^<>\n]*>")
+_SEPARATOR_TOKEN_RE = re.compile(r"^[;&|()]+$")
+
+# Audit cost bounds. Measured on the first version (hook limit 30 s): a 60 MB
+# transcript took 14.7 s to read and parse, a single 1 MB command took 9.5 s to
+# tokenise. The comparison is a warning only, so beyond these bounds it is skipped
+# silently rather than risk the time budget shared with the blocking checks.
+# 5 MB: a 19 MB transcript of short commands still took 20 s to compare, a 5 MB one
+# about 3 s. 20 000 characters: far above any real command line, ~0.2 s to tokenise.
+_MAX_TRANSCRIPT_BYTES = 5 * 1024 * 1024
+_MAX_COMMAND_CHARS = 20_000
+# Comparison cost grows with reported rows x ran commands: 1000 rows against 2000
+# commands took about 9 s (reviewer measurement). Real reports average fewer than 5
+# rows, so beyond 50 the comparison is skipped silently.
+_MAX_REPORTED_COMMANDS = 50
+
+
+def _cmd_tokens(command: str, *, reported: bool = False) -> list[str]:
+    if reported:
+        command = _BRACKET_SPAN_RE.sub("<>", command)
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        return list(lexer)
+    except ValueError:
+        return command.split()
+
+
+def _segments(tokens: list[str]) -> list[list[str]]:
+    """Split a token list at shell separators (`;`, `&&`, `||`, `|`, `&`, parentheses)."""
+    segments: list[list[str]] = [[]]
+    for token in tokens:
+        if _SEPARATOR_TOKEN_RE.match(token):
+            segments.append([])
+        else:
+            segments[-1].append(token)
+    return [segment for segment in segments if segment]
+
+
+def _strip_dot_slash(path: str) -> str:
+    while path.startswith("./"):
+        path = path[2:]
+    return path
+
+
+_ELISION_PREFIXES = (".../", "…/")
+
+
+def _token_matches(reported: str, ran: str) -> bool:
+    if reported == ran or _PLACEHOLDER_RE.match(reported):
+        return True
+    r, t = _strip_dot_slash(reported), _strip_dot_slash(ran)
+    if r == t:
+        return True
+    for prefix in _ELISION_PREFIXES:
+        if r.startswith(prefix):
+            # "everything before this is left out": match the remaining tail only.
+            tail = r[len(prefix) :]
+            return bool(tail) and (t == tail or t.endswith("/" + tail))
+    return bool(r) and bool(t) and (t.endswith("/" + r) or r.endswith("/" + t))
+
+
+def _is_token_subsequence(reported: list[str], ran: list[str]) -> bool:
+    position = 0
+    for token in reported:
+        while position < len(ran) and not _token_matches(token, ran[position]):
+            position += 1
+        if position == len(ran):
+            return False
+        position += 1
+    return True
+
+
+def unmatched_commands(reported: list[str], ran: list[str]) -> list[str]:
+    """Reported commands with a segment that no ran command segment contains.
+
+    Commands are split at shell separators; a reported segment matches when its
+    tokens are an ordered subsequence of some ran segment.
+    """
+    ran_segments = [
+        segment for command in ran for segment in _segments(_cmd_tokens(command))
+    ]
+    return [
+        command
+        for command in reported
+        if not all(
+            any(
+                _is_token_subsequence(segment, ran_segment)
+                for ran_segment in ran_segments
+            )
+            for segment in _segments(_cmd_tokens(command, reported=True))
+        )
+    ]
+
+
+def _taki_audit_log_path(cwd: Path) -> Path:
+    log_dir = (
+        internal_log_dir(cwd) if _RETRY_LOG_BASE is None else cwd / _RETRY_LOG_BASE
+    )
+    return log_dir / "taki-command-audit.jsonl"
+
+
+def _audit_taki_commands(
+    reported: list[str], ran: list[str], scope: RetryScope | None
+) -> list[str]:
+    """Compare the report with the transcript and log the result; never raises.
+
+    Warn-only: any failure (matching, log directory, disk) yields "no warning".
+    """
+    try:
+        unmatched = unmatched_commands(reported, ran)
+    except Exception:
+        return []
+    try:
+        log_path = _taki_audit_log_path(maigo_root(os.getcwd()))
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        row = {
+            "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),  # noqa: UP017
+            "session_id": scope.run_id if scope else None,
+            "agent_id": scope.task_id if scope else None,
+            "reported": len(reported),
+            "ran": len(ran),
+            "unmatched": unmatched,
+        }
+        with log_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+    return unmatched
+
+
+def _resolve_ran_commands(
+    ran_commands: list[str] | Callable[[], list[str] | None] | None,
+) -> list[str] | None:
+    """Accept a list or a lazy loader; the loader runs only once a comparison is due."""
+    try:
+        ran = ran_commands() if callable(ran_commands) else ran_commands
+    except Exception:
+        return None
+    return ran if isinstance(ran, list) else None
+
+
+def check_taki(
+    out: str,
+    *,
+    ran_commands: list[str] | Callable[[], list[str] | None] | None = None,
+    audit_scope: RetryScope | None = None,
+) -> None:
     exit_codes = re.findall(r"exit\s+(-?[0-9]+)", out)
     if not exit_codes:
         emit(
@@ -551,7 +705,24 @@ def check_taki(out: str) -> None:
                 "立希 (Taki) 出現模糊語氣（'應該可以' / 'looks good' 之類）。verifier 只能拿 exit code 講話。",
             )
 
-    emit("approve", f"立希 (Taki) 驗證結果完整 (verdict={verdict})")
+    reason = f"立希 (Taki) 驗證結果完整 (verdict={verdict})"
+    ran = (
+        _resolve_ran_commands(ran_commands)
+        if verdict == "PASS" and commands and len(results) <= _MAX_REPORTED_COMMANDS
+        else None
+    )
+    if ran is not None:
+        unmatched = _audit_taki_commands(list(results), ran, audit_scope)
+        if unmatched:
+            listed = "\n".join(f"  - `{command}`" for command in unmatched)
+            reason += (
+                f"。⚠️ 但 ## Commands 有 {len(unmatched)} 列在這次的執行紀錄裡找不到對應的 Bash 呼叫：\n"
+                f"{listed}\n"
+                "這是警告，不擋下：比對已容忍省略開頭的 cd、路徑縮寫與多出的旗標，"
+                "指令被改寫過仍可能誤報。採信這份 PASS 之前，請同一位立希貼出該指令的完整輸出"
+                "或 log 路徑，或自己重跑一次。"
+            )
+    emit("approve", reason)
 
 
 ROLE_HANDLERS = {
@@ -571,6 +742,42 @@ ROLE_HANDLERS = {
     "implementer": check_anon,
     "Implementer": check_anon,
 }
+
+
+def _retry_scope(data: dict) -> RetryScope | None:
+    session_id, agent_id = data.get("session_id"), data.get("agent_id")
+    if (
+        isinstance(session_id, str)
+        and session_id.strip()
+        and isinstance(agent_id, str)
+        and agent_id.strip()
+    ):
+        return RetryScope(session_id, agent_id)
+    return None
+
+
+def _read_ran_commands(transcript: str) -> list[str] | None:
+    """Bash commands of one transcript, or None when it is too costly or unreadable."""
+    try:
+        path = Path(transcript)
+        if path.stat().st_size > _MAX_TRANSCRIPT_BYTES:
+            return None
+        ran = read_with_retry(bash_commands, path)
+    except Exception:
+        return None
+    if ran is None or any(len(command) > _MAX_COMMAND_CHARS for command in ran):
+        return None
+    return ran
+
+
+def _taki_audit_inputs(
+    data: dict,
+) -> tuple[Callable[[], list[str] | None] | None, RetryScope | None]:
+    """A lazy transcript reader plus the audit scope; nothing is read here."""
+    transcript = data.get("agent_transcript_path")
+    if not isinstance(transcript, str) or not transcript:
+        return None, None
+    return (lambda: _read_ran_commands(transcript)), _retry_scope(data)
 
 
 def main() -> None:
@@ -616,16 +823,10 @@ def main() -> None:
     try:
         os.chdir(cwd)
         if handler is check_soyo:
-            session_id, agent_id = data.get("session_id"), data.get("agent_id")
-            scope = (
-                RetryScope(session_id, agent_id)
-                if isinstance(session_id, str)
-                and session_id.strip()
-                and isinstance(agent_id, str)
-                and agent_id.strip()
-                else None
-            )
-            check_soyo(output, retry_scope=scope)
+            check_soyo(output, retry_scope=_retry_scope(data))
+        elif handler is check_taki:
+            loader, taki_scope = _taki_audit_inputs(data)
+            check_taki(output, ran_commands=loader, audit_scope=taki_scope)
         else:
             handler(output)
     finally:

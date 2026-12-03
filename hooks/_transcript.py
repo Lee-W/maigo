@@ -120,6 +120,29 @@ def final_report(path: Path) -> str | None:
     return None
 
 
+def bash_commands(path: Path) -> list[str] | None:
+    """Return every Bash tool_use input.command in file order.
+
+    None when the transcript has no tool_use block at all (unknown format or
+    not flushed yet), so callers can retry or skip instead of reading an empty
+    list as "ran nothing". An empty list means tool calls exist but none is Bash.
+    """
+    commands: list[str] = []
+    saw_tool_use = False
+    for row in iter_assistant_messages(path):
+        for block in _content(row):
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+            saw_tool_use = True
+            tool_input = block.get("input")
+            if block.get("name") != "Bash" or not isinstance(tool_input, dict):
+                continue
+            command = tool_input.get("command")
+            if isinstance(command, str) and command.strip():
+                commands.append(command)
+    return commands if saw_tool_use else None
+
+
 def read_with_retry(
     fn: Callable[[Path], T | None],
     path: Path,

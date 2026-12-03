@@ -1387,3 +1387,696 @@ class TestTranscriptFallback:
             monkeypatch, capsys, tmp_path, path, last_assistant_message="改好了"
         )
         assert result["decision"] == "block"
+
+
+# ---------------------------------------------------------------------------
+# Taki: report vs. transcript audit (warn only, never blocks)
+# ---------------------------------------------------------------------------
+
+_TAKI_FIVE_ROWS = "\n".join(
+    [
+        "- `uv run --frozen python scripts/validate_plugin.py` — exit 0 — 「全部 24 checks 通過」",
+        "- `uv run --frozen --group docs mkdocs build --strict` — exit 0 — 「Documentation built in 1.17 seconds」",
+        "- `uv run --frozen pytest` — exit 0 — `2490 passed in 62.27s`",
+        "- `git status --short` — exit 0 — 輸出為空",
+        "- `git log --oneline 81a0410..HEAD` — exit 0 — 六顆 commit",
+    ]
+)
+
+
+def _taki_report(rows: str) -> str:
+    return f"🟣 立希：全綠。\n\n## Commands\n{rows}\n\n## Verdict\nPASS\n"
+
+
+def _bash(command: str) -> dict:
+    return {"type": "tool_use", "name": "Bash", "input": {"command": command}}
+
+
+class TestUnmatchedCommands:
+    @pytest.mark.parametrize(
+        ("reported", "ran", "expected"),
+        [
+            pytest.param(
+                ["uv run pytest"],
+                ["cd /abs/wt && uv run pytest"],
+                [],
+                id="leading-cd-omitted",
+            ),
+            pytest.param(
+                ["uv run pytest"],
+                ["uv run --frozen --directory /abs/wt pytest"],
+                [],
+                id="extra-flags-in-ran",
+            ),
+            pytest.param(
+                ["git status --short"],
+                ["git -C /abs/wt status --short"],
+                [],
+                id="git-dash-C",
+            ),
+            pytest.param(
+                ["uv run pytest tests/test_x.py"],
+                ["uv run pytest /abs/wt/tests/test_x.py"],
+                [],
+                id="relative-vs-absolute-path",
+            ),
+            pytest.param(
+                ["uv run pytest <path>"],
+                ["uv run pytest tests/test_x.py"],
+                [],
+                id="placeholder-token",
+            ),
+            pytest.param(
+                ['uv run pytest "tests/a b.py"'],
+                ["uv run pytest 'tests/a b.py'"],
+                [],
+                id="quote-style-differs",
+            ),
+            pytest.param(
+                ["uv run pytest"],
+                ["git status", "uv run pytest", "uv run pytest"],
+                [],
+                id="ran-several-times",
+            ),
+            pytest.param(
+                ["uv run pytest"],
+                ["git status --short"],
+                ["uv run pytest"],
+                id="absent",
+            ),
+            pytest.param(
+                ["uv run pytest --strict"],
+                ["uv run pytest -x"],
+                ["uv run pytest --strict"],
+                id="rewritten-flag",
+            ),
+            pytest.param(
+                ["pytest a.py b.py"],
+                ["pytest a.py"],
+                ["pytest a.py b.py"],
+                id="reported-token-missing-in-ran",
+            ),
+            pytest.param(
+                ["pytest b.py a.py"],
+                ["pytest a.py b.py"],
+                ["pytest b.py a.py"],
+                id="order-matters",
+            ),
+            pytest.param(
+                ["echo 'unterminated"],
+                ["echo 'unterminated"],
+                [],
+                id="shlex-failure-falls-back-to-split",
+            ),
+            pytest.param(["ls"], [], ["ls"], id="nothing-ran"),
+        ],
+    )
+    def test_cases(self, reported, ran, expected):
+        assert tqc.unmatched_commands(reported, ran) == expected
+
+
+class TestTakiTranscriptAudit:
+    def _run(self, text, capsys, ran, scope=None):
+        with pytest.raises(SystemExit):
+            tqc.check_taki(text, ran_commands=ran, audit_scope=scope)
+        return json.loads(capsys.readouterr().out.strip())
+
+    def _log_lines(self, tmp_path) -> list[dict]:
+        path = tmp_path / "taki-command-audit.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+
+    def test_listed_command_missing_from_transcript_warns(self, capsys):
+        # No real event exists in this repo of the verifier listing a command it
+        # never ran. This sample is rewritten from the nearest real class, "the
+        # report asserts an action the record does not support" (2026-07-19 a
+        # hand-off file reported as written did not exist; 2026-10-29 it was only
+        # a pointer; 2026-12-03 a stub stood in for the real pre-change files).
+        result = self._run(
+            _taki_report("- `uv run --frozen pytest` — exit 0 — 12 passed"),
+            capsys,
+            ["git status --short"],
+        )
+        assert result.get("decision") is None
+        assert "找不到對應的 Bash 呼叫" in result["reason"]
+        assert "uv run --frozen pytest" in result["reason"]
+
+    def test_real_2026_12_03_rows_match_a_wrapped_transcript(self, capsys):
+        # Control: the five real PASS rows from 2026-12-03, against the commands
+        # as actually sent (cd prefix, --directory, git -C). No warning.
+        ran = [
+            "cd /abs/wt && uv run --frozen --directory /abs/wt python scripts/validate_plugin.py",
+            "uv run --frozen --directory /abs/wt --group docs mkdocs build --strict",
+            "uv run --frozen --directory /abs/wt pytest",
+            "git -C /abs/wt status --short",
+            "git -C /abs/wt log --oneline 81a0410..HEAD",
+            "git -C /abs/wt status --short",
+        ]
+        result = self._run(_taki_report(_TAKI_FIVE_ROWS), capsys, ran)
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+
+    def test_transcript_with_only_reads_warns(self, capsys):
+        result = self._run(
+            _taki_report("- `uv run pytest` — exit 0 — 3 passed"), capsys, []
+        )
+        assert "找不到對應的 Bash 呼叫" in result["reason"]
+        assert result.get("decision") is None
+
+    def test_ran_commands_none_skips_comparison_and_log(self, capsys, tmp_path):
+        result = self._run(
+            _taki_report("- `uv run pytest` — exit 0 — 3 passed"), capsys, None
+        )
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+        assert self._log_lines(tmp_path) == []
+
+    def test_fail_verdict_is_not_compared_or_logged(self, capsys, tmp_path):
+        text = (
+            "## Commands\n- `uv run pytest` — exit 1 — 1 failed\n\n## Verdict\nFAIL\n"
+        )
+        result = self._run(text, capsys, ["git status"])
+        assert "找不到對應" not in result["reason"]
+        assert self._log_lines(tmp_path) == []
+
+    def test_existing_block_wins_and_nothing_is_logged(self, capsys, tmp_path):
+        text = _taki_report("- `uv run pytest` — exit 1 — 1 failed")
+        result = self._run(text, capsys, ["git status"])
+        assert result["decision"] == "block"
+        assert "exit code 非 0" in result["reason"]
+        assert self._log_lines(tmp_path) == []
+
+    def test_audit_log_row_has_all_fields(self, capsys, tmp_path):
+        scope = tqc.RetryScope("sess-1", "agent-1")
+        self._run(
+            _taki_report("- `uv run pytest` — exit 0 — 3 passed"),
+            capsys,
+            ["git status", "ls"],
+            scope,
+        )
+        (row,) = self._log_lines(tmp_path)
+        assert set(row) == {
+            "ts",
+            "session_id",
+            "agent_id",
+            "reported",
+            "ran",
+            "unmatched",
+        }
+        assert row["session_id"] == "sess-1"
+        assert row["agent_id"] == "agent-1"
+        assert row["reported"] == 1
+        assert row["ran"] == 2
+        assert row["unmatched"] == ["uv run pytest"]
+
+    def test_log_is_written_when_everything_matches_too(self, capsys, tmp_path):
+        self._run(
+            _taki_report("- `uv run pytest` — exit 0 — 3 passed"),
+            capsys,
+            ["uv run pytest"],
+        )
+        (row,) = self._log_lines(tmp_path)
+        assert row["unmatched"] == []
+        assert row["session_id"] is None
+
+    def test_log_write_failure_is_silent(self, capsys, monkeypatch, tmp_path):
+        # The log path points below a regular file, so mkdir/open must fail.
+        blocker = tmp_path / "blocker"
+        blocker.write_text("x", encoding="utf-8")
+        monkeypatch.setattr(tqc, "_RETRY_LOG_BASE", blocker / "sub")
+        result = self._run(
+            _taki_report("- `uv run pytest` — exit 0 — 3 passed"),
+            capsys,
+            ["git status"],
+        )
+        assert result.get("decision") is None
+        assert "找不到對應的 Bash 呼叫" in result["reason"]
+
+    def test_matching_crash_is_silent(self, capsys, monkeypatch):
+        def boom(reported, ran):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(tqc, "unmatched_commands", boom)
+        result = self._run(
+            _taki_report("- `uv run pytest` — exit 0 — 3 passed"),
+            capsys,
+            ["git status"],
+        )
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+
+
+class TestTakiAuditThroughMain:
+    def _run(self, monkeypatch, capsys, tmp_path, transcript, report=None):
+        payload = {
+            "agent_type": "maigo:Taki",
+            "cwd": str(tmp_path),
+            "session_id": "sess-1",
+            "agent_id": "agent-1",
+            "last_assistant_message": report
+            or _taki_report("- `uv run pytest` — exit 0 — 3 passed"),
+            "agent_transcript_path": str(transcript),
+        }
+        return run_hook_main(tqc, payload, monkeypatch, capsys)
+
+    def test_unmatched_command_warns_and_logs(self, monkeypatch, capsys, tmp_path):
+        path = _write_transcript(tmp_path, [_bash("git status --short")])
+        result = self._run(monkeypatch, capsys, tmp_path, path)
+        assert result.get("decision") is None
+        assert "找不到對應的 Bash 呼叫" in result["reason"]
+        (row,) = [
+            json.loads(x)
+            for x in (tmp_path / "taki-command-audit.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        ]
+        assert row["session_id"] == "sess-1"
+        assert row["agent_id"] == "agent-1"
+
+    def test_matching_command_is_quiet(self, monkeypatch, capsys, tmp_path):
+        path = _write_transcript(tmp_path, [_bash("cd /x && uv run pytest")])
+        result = self._run(monkeypatch, capsys, tmp_path, path)
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+
+    def test_missing_transcript_file_does_not_compare(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        result = self._run(monkeypatch, capsys, tmp_path, tmp_path / "nope.jsonl")
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+        assert not (tmp_path / "taki-command-audit.jsonl").exists()
+
+    def test_transcript_without_tool_use_does_not_compare(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        path = _write_transcript(tmp_path, [{"type": "text", "text": "hi"}])
+        monkeypatch.setattr("time.sleep", lambda s: None)
+        result = self._run(monkeypatch, capsys, tmp_path, path)
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+        assert not (tmp_path / "taki-command-audit.jsonl").exists()
+
+    def test_unrecognised_transcript_format_does_not_compare(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        path = tmp_path / "agent.jsonl"
+        path.write_text("{not json\n[1]\n", encoding="utf-8")
+        monkeypatch.setattr("time.sleep", lambda s: None)
+        result = self._run(monkeypatch, capsys, tmp_path, path)
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+
+    def test_reader_crash_does_not_break_the_hook(self, monkeypatch, capsys, tmp_path):
+        def boom(path):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(tqc, "bash_commands", boom)
+        path = _write_transcript(tmp_path, [_bash("git status")])
+        result = self._run(monkeypatch, capsys, tmp_path, path)
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+
+    def test_non_string_transcript_path_is_ignored(self, monkeypatch, capsys, tmp_path):
+        payload = {
+            "agent_type": "maigo:Taki",
+            "cwd": str(tmp_path),
+            "last_assistant_message": _taki_report(
+                "- `uv run pytest` — exit 0 — 3 passed"
+            ),
+            "agent_transcript_path": 123,
+        }
+        result = run_hook_main(tqc, payload, monkeypatch, capsys)
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+
+
+# ---------------------------------------------------------------------------
+# Taki audit: portability, path normalisation, compound commands, bounded cost
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(
+    not Path("/usr/bin/python3").exists(), reason="no macOS system python3"
+)
+def test_hook_cli_imports_and_runs_under_system_python(tmp_path):
+    # Review of the first Step 7 version: `from datetime import UTC` exists only on
+    # Python 3.11+, so on macOS system Python 3.9 the whole hook (every role, every
+    # block rule) died with ImportError and exit 1. The project's own interpreter is
+    # 3.13, so no other test could notice. This runs the real command-line entry
+    # under the oldest interpreter the hooks promise to support, on a payload that
+    # reaches the audit log write (the code path that needs the timestamp).
+    transcript = _write_transcript(tmp_path, [_bash("git status --short")])
+    payload = {
+        "agent_type": "maigo:Taki",
+        "cwd": str(tmp_path),
+        "session_id": "s",
+        "agent_id": "a",
+        "last_assistant_message": _taki_report("- `uv run pytest` — exit 0 — 3 passed"),
+        "agent_transcript_path": str(transcript),
+    }
+    hook = Path(tqc.__file__).resolve()
+    proc = subprocess.run(
+        ["/usr/bin/python3", str(hook)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr[-500:]
+    result = json.loads(proc.stdout.strip())
+    assert result.get("decision") is None
+    assert "找不到對應的 Bash 呼叫" in result["reason"]
+    assert list(tmp_path.rglob("taki-command-audit.jsonl"))
+
+
+class TestUnmatchedCommandsNormalisation:
+    @pytest.mark.parametrize(
+        ("reported", "ran", "expected"),
+        [
+            pytest.param(
+                ["uv run pytest tests/test_x.py"],
+                ["uv run pytest ./tests/test_x.py"],
+                [],
+                id="reported-bare-ran-dot-slash",
+            ),
+            pytest.param(
+                ["uv run pytest ./tests/test_x.py"],
+                ["uv run pytest tests/test_x.py"],
+                [],
+                id="reported-dot-slash-ran-bare",
+            ),
+            pytest.param(
+                ["python3 scripts/a.py"], ["python3 ./scripts/a.py"], [], id="script"
+            ),
+            pytest.param(
+                ["cat .github/workflows/ci.yml"],
+                ["cat ./.github/workflows/ci.yml"],
+                [],
+                id="dotdir-reported-bare",
+            ),
+            pytest.param(
+                ["cat ./.github/workflows/ci.yml"],
+                ["cat .github/workflows/ci.yml"],
+                [],
+                id="dotdir-ran-bare",
+            ),
+            pytest.param(
+                ["cat .github/workflows/ci.yml"],
+                ["cat github/workflows/ci.yml"],
+                ["cat .github/workflows/ci.yml"],
+                id="dot-is-not-stripped-as-a-character-set",
+            ),
+        ],
+    )
+    def test_cases(self, reported, ran, expected):
+        assert tqc.unmatched_commands(reported, ran) == expected
+
+
+class TestUnmatchedCommandsCompound:
+    """Shapes taken from replaying real verifier reports on 2026-12-03."""
+
+    @pytest.mark.parametrize(
+        ("reported", "ran", "expected"),
+        [
+            pytest.param(
+                ["uv run pytest -x", "git status --short", "ls"],
+                ["uv run pytest -x; git status --short; ls"],
+                [],
+                id="semicolon-chain-three-segments",
+            ),
+            pytest.param(
+                ["uv run pytest -q", "tail -3"],
+                ["uv run pytest -q | tail -3"],
+                [],
+                id="pipe-into-counter",
+            ),
+            pytest.param(
+                ["cd /abs/wt", "uv run pytest"],
+                ["cd /abs/wt && uv run pytest || echo failed"],
+                [],
+                id="and-or-chain",
+            ),
+            pytest.param(
+                ["cd /abs/wt && uv run pytest"],
+                ["cd /abs/wt && uv run pytest"],
+                [],
+                id="reported-itself-compound",
+            ),
+            pytest.param(
+                ["uv run pytest"],
+                ["uv run pytest > /abs/log.txt 2>&1"],
+                [],
+                id="redirects-do-not-break-tokenising",
+            ),
+            pytest.param(
+                ["echo 'a; b'"], ["echo 'a; b'"], [], id="quoted-separator-stays-whole"
+            ),
+            pytest.param(
+                ["git status --short"],
+                ["(cd /abs/wt; git status --short)"],
+                [],
+                id="subshell",
+            ),
+            pytest.param(
+                ["uv run pytest -x"],
+                ["git status; ls"],
+                ["uv run pytest -x"],
+                id="still-warns-when-absent",
+            ),
+            pytest.param(
+                ["uv run pytest"],
+                ["uv run echo; pytest"],
+                ["uv run pytest"],
+                id="segments-do-not-bridge",
+            ),
+            pytest.param(
+                ["uv run pytest <changed test files>"],
+                ["uv run pytest tests/a.py tests/b.py"],
+                [],
+                id="placeholder-with-spaces",
+            ),
+            pytest.param(
+                ["uv run pytest <path>"],
+                ["uv run pytest tests/a.py"],
+                [],
+                id="placeholder-without-spaces",
+            ),
+            pytest.param(
+                ["uv run pytest the changed tests"],
+                ["uv run pytest tests/a.py"],
+                ["uv run pytest the changed tests"],
+                id="descriptive-text-without-brackets-is-not-a-placeholder",
+            ),
+            pytest.param(
+                ["echo 'unterminated; x"],
+                ["echo 'unterminated; x"],
+                [],
+                id="unbalanced-quote-falls-back-quietly",
+            ),
+        ],
+    )
+    def test_cases(self, reported, ran, expected):
+        assert tqc.unmatched_commands(reported, ran) == expected
+
+
+class TestTakiAuditCost:
+    """Step 7 may never cost Step 6 or the existing checks anything."""
+
+    _GOOD = _taki_report("- `uv run pytest` — exit 0 — 3 passed")
+
+    def _check(self, text, capsys, **kwargs):
+        with pytest.raises(SystemExit):
+            tqc.check_taki(text, **kwargs)
+        return json.loads(capsys.readouterr().out.strip())
+
+    def test_loader_runs_once_on_a_passing_report(self, capsys):
+        calls = []
+
+        def loader():
+            calls.append(1)
+            return ["git status"]
+
+        result = self._check(self._GOOD, capsys, ran_commands=loader)
+        assert calls == [1]
+        assert "找不到對應的 Bash 呼叫" in result["reason"]
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param(
+                "## Commands\n- `uv run pytest` — exit 1 — 1 failed\n\n## Verdict\nFAIL\n",
+                id="fail-verdict",
+            ),
+            pytest.param(
+                _taki_report("- `uv run pytest` — exit 1 — 1 failed"), id="pass-nonzero"
+            ),
+            pytest.param(
+                _taki_report("- `uv run pytest` — exit 0 — collected 0 items"),
+                id="zero-work-block",
+            ),
+            pytest.param("exit 0\nPASS\nno files to check", id="legacy-no-commands"),
+            pytest.param(
+                _taki_report("- `uv run pytest` — exit 0 — 3 passed") + "\nshould work",
+                id="hedge-block",
+            ),
+        ],
+    )
+    def test_loader_not_called_unless_the_comparison_will_run(self, text, capsys):
+        calls = []
+        self._check(text, capsys, ran_commands=lambda: calls.append(1) or [])
+        assert calls == []
+
+    def test_loader_crash_is_silent(self, capsys):
+        def loader():
+            raise RuntimeError("boom")
+
+        result = self._check(self._GOOD, capsys, ran_commands=loader)
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+
+    def test_loader_returning_none_skips_comparison_and_log(self, capsys, tmp_path):
+        result = self._check(self._GOOD, capsys, ran_commands=lambda: None)
+        assert "找不到對應" not in result["reason"]
+        assert not (tmp_path / "taki-command-audit.jsonl").exists()
+
+    def _payload(self, tmp_path, transcript, report=None):
+        return {
+            "agent_type": "maigo:Taki",
+            "cwd": str(tmp_path),
+            "last_assistant_message": report or self._GOOD,
+            "agent_transcript_path": str(transcript),
+        }
+
+    def test_blocked_report_never_reads_the_transcript(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        reads = []
+        monkeypatch.setattr(
+            tqc, "bash_commands", lambda p: reads.append(p) or ["git status"]
+        )
+        path = _write_transcript(tmp_path, [_bash("git status")])
+        bad = _taki_report("- `uv run pytest` — exit 1 — 1 failed")
+        result = run_hook_main(
+            tqc, self._payload(tmp_path, path, bad), monkeypatch, capsys
+        )
+        assert result["decision"] == "block"
+        assert reads == []
+
+    def test_oversized_transcript_is_not_read_or_compared(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        # Measured on the first version: a 60 MB transcript took 14.7 s against a
+        # 30 s hook limit; being killed would also lose the Step 6 block.
+        reads = []
+        monkeypatch.setattr(
+            tqc, "bash_commands", lambda p: reads.append(p) or ["git status"]
+        )
+        monkeypatch.setattr(tqc, "_MAX_TRANSCRIPT_BYTES", 10)
+        path = _write_transcript(tmp_path, [_bash("git status")])
+        assert path.stat().st_size > 10
+        result = run_hook_main(tqc, self._payload(tmp_path, path), monkeypatch, capsys)
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+        assert reads == []
+        assert not (tmp_path / "taki-command-audit.jsonl").exists()
+
+    def test_transcript_at_the_limit_is_still_compared(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        path = _write_transcript(tmp_path, [_bash("git status")])
+        monkeypatch.setattr(tqc, "_MAX_TRANSCRIPT_BYTES", path.stat().st_size)
+        result = run_hook_main(tqc, self._payload(tmp_path, path), monkeypatch, capsys)
+        assert "找不到對應的 Bash 呼叫" in result["reason"]
+
+    def test_overlong_single_command_skips_comparison(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        # Measured: one 1 MB command took 9.5 s to tokenise.
+        monkeypatch.setattr(tqc, "_MAX_COMMAND_CHARS", 20)
+        path = _write_transcript(tmp_path, [_bash("echo " + "x" * 50)])
+        result = run_hook_main(tqc, self._payload(tmp_path, path), monkeypatch, capsys)
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+        assert not (tmp_path / "taki-command-audit.jsonl").exists()
+
+
+class TestUnmatchedCommandsElidedPrefix:
+    """Replay of real verifier reports (2026-12-03): a report shortens a long path to
+    `.../utils/test_x.py` while the command that ran carried the full path."""
+
+    @pytest.mark.parametrize(
+        ("reported", "ran", "expected"),
+        [
+            pytest.param(
+                ["uv run pytest .../utils/test_x.py"],
+                ["uv run pytest /abs/wt/pkg/tests/utils/test_x.py"],
+                [],
+                id="three-dots",
+            ),
+            pytest.param(
+                ["uv run pytest …/utils/test_x.py"],
+                ["uv run pytest /abs/wt/pkg/tests/utils/test_x.py"],
+                [],
+                id="ellipsis-character",
+            ),
+            pytest.param(
+                ["uv run pytest .../utils/test_x.py"],
+                ["uv run pytest ./utils/test_x.py"],
+                [],
+                id="three-dots-against-relative",
+            ),
+            pytest.param(
+                ["uv run pytest .../utils/test_x.py"],
+                ["uv run pytest /abs/wt/pkg/tests/other/test_x.py"],
+                ["uv run pytest .../utils/test_x.py"],
+                id="three-dots-wrong-directory-still-warns",
+            ),
+            pytest.param(
+                ["cat .github/x"],
+                ["cat github/x"],
+                ["cat .github/x"],
+                id="dot-github-is-not-github",
+            ),
+        ],
+    )
+    def test_cases(self, reported, ran, expected):
+        assert tqc.unmatched_commands(reported, ran) == expected
+
+    @pytest.mark.parametrize("elision", [".../", "…/"])
+    def test_elision_with_nothing_after_it(self, elision):
+        # It names no path: it neither matches an arbitrary token nor raises; it
+        # can only equal the same literal token.
+        reported = [f"ls {elision}"]
+        assert tqc.unmatched_commands(reported, ["ls /abs/a"]) == reported
+        assert tqc.unmatched_commands(reported, [f"ls {elision}"]) == []
+
+
+class TestTakiAuditReportedRowCap:
+    def test_too_many_reported_rows_skip_loading_and_comparison(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        # Reviewer measurement: 1000 reported rows against 2000 ran commands took
+        # about 9 s; a real report averages fewer than 5 rows.
+        monkeypatch.setattr(tqc, "_MAX_REPORTED_COMMANDS", 3)
+        rows = "\n".join(f"- `cmd{i}` — exit 0 — ok" for i in range(4))
+        calls = []
+        with pytest.raises(SystemExit):
+            tqc.check_taki(
+                _taki_report(rows), ran_commands=lambda: calls.append(1) or ["ls"]
+            )
+        result = json.loads(capsys.readouterr().out.strip())
+        assert result.get("decision") is None
+        assert "找不到對應" not in result["reason"]
+        assert calls == []
+        assert not (tmp_path / "taki-command-audit.jsonl").exists()
+
+    def test_rows_at_the_cap_are_still_compared(self, monkeypatch, capsys):
+        monkeypatch.setattr(tqc, "_MAX_REPORTED_COMMANDS", 3)
+        rows = "\n".join(f"- `cmd{i}` — exit 0 — ok" for i in range(3))
+        with pytest.raises(SystemExit):
+            tqc.check_taki(_taki_report(rows), ran_commands=["ls"])
+        result = json.loads(capsys.readouterr().out.strip())
+        assert "找不到對應的 Bash 呼叫" in result["reason"]

@@ -112,6 +112,8 @@ uv run mkdocs build --strict
 
 每列的摘要寫出實際做了多少事（`2490 passed`、`codespell....Passed`）。輸出出現 `no files to check`、`no tests ran`、`collected 0 items` 時，同一列要寫出至少一個適用檢查的 `Passed` 或「N passed」；只有略過標記的列不算通過——檔名清單沒展開就修正後重跑，這個檔型確實沒有適用的檢查就移到 `## Not checked` 並寫原因。hook 會擋只有略過標記、沒有工作量的 PASS 列；輸出為空本身是正常結果，不必補數量。
 
+hook 會拿你這次的 Bash 執行紀錄比對 `## Commands`；每列照實際送出的指令寫，可以省略開頭的 cd 與冗長的絕對路徑，但不要改寫旗標或把陣列展開成別的寫法。
+
 交辦文給了 scratchpad 路徑時，每個 command 的**完整輸出**（含 exit code）寫成該路徑下的檔案，
 報告的 `## Commands` 在每列後附檔案路徑；只留摘要、不留 log，事後無法重核（曾有一顆 PR 的實測
 只剩 11 行摘要，報告引用的測試名只能依摘要整理）。寫檔只寫 scratchpad，不寫 repo 內任何路徑。

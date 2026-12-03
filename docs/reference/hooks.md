@@ -373,6 +373,7 @@ python3 scripts/token_usage_summary.py --days 30    # 自訂觀察期間
 | **🟣 Taki** | `## Verdict` 內只有一個 `PASS` 或 `FAIL` | 「沒給最終 verdict」 |
 | **🟣 Taki** | `## Commands` 每列為 ``- `command` — exit <code>``；PASS 時每個不同 command 的最新 exit 都必須是 0；歷史結果另列 `## Previous attempts` | 「PASS 與 exit code 矛盾或缺少檢查結果」 |
 | **🟣 Taki** | PASS 時，`## Commands` 某列帶 `no files to check`／`no tests ran`／`collected 0 items`，同一列必須有 `Passed` 或「N passed」；略過標記本身不擋，輸出為空不擋；舊格式報告不檢查 | 「這列沒有檢查到任何東西」 |
+| **🟣 Taki** | （警告，不擋）PASS 時 `## Commands` 每列要能在 transcript 的 Bash 呼叫裡找到（容忍省略 cd、路徑縮寫、多出的旗標）；找不到的列出現在 systemMessage，並記到 `.maigo/_internal/log/taki-command-audit.jsonl` | 「找不到對應的 Bash 呼叫」（警告） |
 | **Taki** | **不能包含** `should work` / `looks good` / `應該可以` / `看起來沒問題` 等 hedge 語 | 「verifier 只能拿 exit code 講話」 |
 | **Anon** | 至少一個 file path reference（regex 抓 `*.py` / `*.md` / `*.yml` / `*.yaml` / `*.json` / `*.toml` / `*.txt` / `*.sh` / `*.cfg`）| 「沒看到檔案路徑 reference」 |
 
@@ -392,6 +393,33 @@ python3 scripts/token_usage_summary.py --days 30    # 自訂觀察期間
 「N passed」」。輸出為空（例如 `git status --short`）是正確結果，不算零工作量。確實沒有適用檢查的
 檔型，把該列移到報告的 `## Not checked` 段並寫原因；那一段不計入 `## Commands`，也不是通過的證據。
 只收 pre-commit／prek 與 pytest 的三個標記；其他 runner 的零工作量措辭尚未處理。
+
+#### 🟣 Taki 的指令對照：樣本來源與限制
+
+SubagentStop 的 payload 帶 `agent_transcript_path` 時，hook 取出 transcript 裡所有 Bash 呼叫的指令。
+兩邊的指令都先依 shell 分隔符（`;`、`&&`、`||`、`|`、`&`、括號）切成段，`## Commands` 的每一段要是
+某條實際指令中某一段的「有序子序列」（容忍省略開頭的 `cd <dir> &&`、多出的 `--frozen`／`--directory <path>`／
+`git -C <path>` 這類旗標、開頭 `./` 的有無、路徑縮寫（含開頭的 `.../` 或 `…/` 表示前面省略，只比後面的部分）、引號差異、重導向，以及佔位符：`<path>`，
+或角括號內含空白的 `<changed test files>`，整段視為一個佔位符；沒有角括號的描述性文字不算佔位符）。
+對不上的列放進 systemMessage 警告，每次比對都 append 一行到 `taki-command-audit.jsonl`
+（`ts`、`session_id`、`agent_id`、`reported`、`ran`、`unmatched`）。
+
+- 沒有真實的立希事件：本 repo 沒有「立希列了沒跑過的指令」的紀錄，測試樣本依最接近的真實類別
+  （回報宣稱的動作，紀錄不支持）改寫，所以只警告、不擋下。
+- transcript 格式未文件化：讀不到檔、沒有任何 `tool_use`、格式不認得、寫 log 失敗都一律放行，不比對、不警告。
+- 比對的是「指令字樣是否出現在某次 Bash 呼叫裡」，不是「這個指令被執行並得到那個結果」：把指令當成別的指令的
+  參數（`echo uv run pytest`、`grep` 的搜尋字串、heredoc 內文）也算對上；transcript 的結果列沒有結構化的
+  exit code，所以不驗 exit code。
+- 成本上限：讀取只發生在 PASS、有可解析的指令列、其餘檢查都放行之後；FAIL 或被擋下的報告不讀 transcript。
+  transcript 超過 5 MB、任一條指令超過 20 000 字元、或回報的指令列超過 50 列時不比對、不警告（量測：60 MB 的 transcript 要 14.7 秒、
+  單一 1 MB 的指令要 9.5 秒，hook 時限 30 秒）。
+- 已知會誤報的形狀：回報把陣列或 shell 變數展開寫成逐一檔名（實際指令用 `$VAR`）、回報改寫旗標
+  （`-s` 對 `--short`）、指令寫在腳本檔或背景子 shell 裡（Bash 指令列表看不到內容）、實際指令帶環境變數前綴
+  而回報省略。
+- 離線重播：2026-12-03 以本機最近 200 份真實驗證報告重播，指令比對在分段與佔位符修正之前，過半有可解析
+  指令列的通過報告出現警告，沒有一條能確認指令真的沒跑；上面的已知誤報形狀來自那次重播。
+- 升級成擋下的條件：由 orchestrator 確認 audit log 累積到至少兩次真實的「列了沒跑的指令」事件，
+  而且最近 30 次 PASS 比對的誤報為零。
 
 ### 🟡 Soyo must-fix 計次
 
@@ -417,7 +445,7 @@ block reason 加上 `⚠️ RETRY LIMIT REACHED (Soyo):`。APPROVED 寫入空 ke
 - 沒有有效 `agent_type`、非 Maigo 角色，或 input 不是有效 JSON object → 略過，不輸出 decision
 - 已辨識的 Maigo 角色缺少 `last_assistant_message`、或 `cwd` 無效 → block
 
-這是輸出格式檢查，不能證明 checklist 判斷正確或 command 真的執行過；實際測試證據由
+這是輸出格式檢查，不能證明 checklist 判斷正確。🟣 立希的 command 會與 transcript 的 Bash 呼叫比對，但比對的只是指令字樣是否出現在某次 Bash 呼叫裡（把指令當成別的指令的參數也算對上），不能證明 exit code；對不上時只警告。實際測試證據由
 下節的顯式驗證 CLI 取得。Review 的 NEEDS_CHANGES／BLOCKED 格式完整時可交回 orchestrator，
 不代表變更已獲 APPROVED。
 
