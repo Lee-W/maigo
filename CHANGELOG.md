@@ -5,6 +5,28 @@ All notable changes to Maigo are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## v0.81.0 (2026-12-03)
+
+### Feat
+
+- **hooks**: warn when Taki lists a command its transcript does not show
+- **hooks**: reject Taki PASS rows that checked nothing
+- move the shared delegation clauses into one contract file
+- **scripts**: run mutation checks in a throwaway worktree
+- tag load-bearing facts with how they were established
+- **review**: list dropped candidates in Soyo's report
+- check the shared premise before stopping on a repeated failure
+- **validate**: check that every registered hook script is in the hooks reference
+
+### Fix
+
+- **validate**: name the BOM when CLAUDE.md starts with U+FEFF
+- **validate**: recognise tilde and unclosed fences when comparing contributor headings
+
+### Refactor
+
+- make AGENTS.md the single source of contributor instructions
+
 ## v0.80.0 (2026-11-26)
 
 ### Feat
