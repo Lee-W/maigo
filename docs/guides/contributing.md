@@ -73,6 +73,7 @@ uv run python scripts/validate_plugin.py
 - `commands/*.md` frontmatter（description）
 - `skills/*/SKILL.md` frontmatter（name / description；name 必須對應目錄名）
 - `hooks/hooks.json` 指向的 script 真的存在 + Python 語法 OK / Shell 有 executable bit
+- `hooks/hooks.json` 註冊的 script ↔ `docs/reference/hooks.md` 的「規則與強制機制對照」表與開頭數量
 - `.pre-commit-config.yaml` 結構合理 + local hook entry 指向的檔案存在
 - `agents/` 與 `commands/` 引用的 `skills/<name>` 真的有對應 skill
 - `.claude-plugin/plugin.json` 與 `pyproject.toml` 的 version 同步

@@ -1005,6 +1005,217 @@ class TestCheckRelativeLinks:
 
 
 # ---------------------------------------------------------------------------
+# check_hooks_reference_coverage
+# ---------------------------------------------------------------------------
+
+# Script registration order and event layout of hooks/hooks.json at 81a0410.
+_REAL_SCRIPTS_81A0410 = (
+    "repo_detect",
+    "delegation_criteria_check",
+    "commit_trailer_check",
+    "legacy_artifact_path_check",
+    "token_usage",
+    "teammate_quality_check",
+    "verify_completion",
+)
+
+
+def _hook_entry(name: str) -> dict:
+    return {
+        "type": "command",
+        "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/hooks/{name}.py"',
+        "timeout": 5,
+    }
+
+
+# 81a0410 的 hooks/hooks.json 結構：PreToolUse 三個 config、SubagentStop 兩個 config，
+# token_usage 同時掛在 PostToolUse 與 SubagentStop（共 7 支 script、8 個掛載點）。
+REAL_HOOKS_JSON_81A0410: dict = {
+    "hooks": {
+        "SessionStart": [{"hooks": [_hook_entry("repo_detect")]}],
+        "PreToolUse": [
+            {"matcher": "Agent", "hooks": [_hook_entry("delegation_criteria_check")]},
+            {"matcher": "Bash", "hooks": [_hook_entry("commit_trailer_check")]},
+            {
+                "matcher": "Write|Edit",
+                "hooks": [_hook_entry("legacy_artifact_path_check")],
+            },
+        ],
+        "PostToolUse": [{"matcher": "Agent", "hooks": [_hook_entry("token_usage")]}],
+        "SubagentStop": [
+            {"hooks": [_hook_entry("teammate_quality_check")]},
+            {"hooks": [_hook_entry("token_usage")]},
+        ],
+        "Stop": [{"hooks": [_hook_entry("verify_completion")]}],
+    }
+}
+
+_REAL_HEADINGS_81A0410 = (
+    "## SessionStart — `hooks/repo_detect.py`\n\n",
+    "## PreToolUse — `hooks/delegation_criteria_check.py`\n\n",
+    "## PreToolUse — `hooks/legacy_artifact_path_check.py`\n\n",
+    "## PreToolUse — `hooks/commit_trailer_check.py`\n\n",
+    "## PostToolUse／SubagentStop — `hooks/token_usage.py`\n\n",
+    "## SubagentStop — `hooks/teammate_quality_check.py`\n\n",
+    "## Stop — `hooks/verify_completion.py`\n\n",
+)
+
+
+def _table(scripts: tuple[str, ...]) -> str:
+    rows = "".join(f"| rule | `hooks/{s}.py` |\n" for s in scripts)
+    return f"## 規則與強制機制對照\n\n| 規則 | 強制機制 |\n|---|---|\n{rows}\n"
+
+
+class TestCheckHooksReferenceCoverage:
+    def _write(self, tmp_path: Path, hooks_json: dict | None, doc: str | None) -> None:
+        if hooks_json is not None:
+            (tmp_path / "hooks").mkdir(parents=True, exist_ok=True)
+            (tmp_path / "hooks" / "hooks.json").write_text(
+                json.dumps(hooks_json), encoding="utf-8"
+            )
+        if doc is not None:
+            (tmp_path / "docs" / "reference").mkdir(parents=True, exist_ok=True)
+            (tmp_path / "docs" / "reference" / "hooks.md").write_text(
+                doc, encoding="utf-8"
+            )
+
+    def test_real_drift_2026_12_03_six_hooks_intro_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        # 2026-12-03 實況：81a0410 的 docs/reference/hooks.md 第 3 行寫「註冊六個 hook」，
+        # hooks.json 實際註冊 7 支 script；文件沒有對照表。
+        doc = (
+            "# Hooks Reference\n\n"
+            "Maigo 的 Claude Code plugin 註冊六個 hook，定義在 `hooks/hooks.json`。\n"
+            "只要 Claude Code plugin 載入就自動生效，使用者不用設定。\n\n"
+            + "".join(_REAL_HEADINGS_81A0410)
+        )
+        self._write(tmp_path, REAL_HOOKS_JSON_81A0410, doc)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        result = validate_plugin.check_hooks_reference_coverage()
+
+        assert not result.passed
+        assert any("註冊 7 支 hook script" in e for e in result.errors)
+        assert any("規則與強制機制對照" in e for e in result.errors)
+
+    def test_control_current_layout_passes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        doc = (
+            "# Hooks Reference\n\n"
+            "Maigo 的 Claude Code plugin 在 `hooks/hooks.json` 註冊 7 支 hook script"
+            "（`token_usage.py` 同時掛在兩個事件）。\n\n"
+            + _table(_REAL_SCRIPTS_81A0410)
+            + "".join(_REAL_HEADINGS_81A0410)
+        )
+        self._write(tmp_path, REAL_HOOKS_JSON_81A0410, doc)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        assert validate_plugin.check_hooks_reference_coverage().passed
+
+    def test_script_registered_on_two_events_counts_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        hooks_json = {
+            "hooks": {
+                "PostToolUse": [{"hooks": [_hook_entry("token_usage")]}],
+                "SubagentStop": [{"hooks": [_hook_entry("token_usage")]}],
+            }
+        }
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        self._write(
+            tmp_path, hooks_json, "註冊 1 支 hook script\n\n" + _table(("token_usage",))
+        )
+        assert validate_plugin.check_hooks_reference_coverage().passed
+
+        self._write(
+            tmp_path, hooks_json, "註冊 2 支 hook script\n\n" + _table(("token_usage",))
+        )
+        result = validate_plugin.check_hooks_reference_coverage()
+        assert not result.passed
+        assert any("註冊 1 支 hook script" in e for e in result.errors)
+
+    def test_script_only_in_heading_outside_table_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        doc = (
+            "註冊 7 支 hook script\n\n"
+            + _table(_REAL_SCRIPTS_81A0410[:-1])
+            + "".join(_REAL_HEADINGS_81A0410)
+        )
+        self._write(tmp_path, REAL_HOOKS_JSON_81A0410, doc)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        result = validate_plugin.check_hooks_reference_coverage()
+
+        assert not result.passed
+        assert any("hooks/verify_completion.py" in e for e in result.errors)
+
+    def test_chinese_numeral_count_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        doc = "註冊七支 hook script\n\n" + _table(_REAL_SCRIPTS_81A0410)
+        self._write(tmp_path, REAL_HOOKS_JSON_81A0410, doc)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        result = validate_plugin.check_hooks_reference_coverage()
+
+        assert not result.passed
+        assert any("阿拉伯數字" in e for e in result.errors)
+
+    def test_missing_doc_is_note_not_failure(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(tmp_path, REAL_HOOKS_JSON_81A0410, None)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        result = validate_plugin.check_hooks_reference_coverage()
+
+        assert result.passed
+        assert result.notes
+
+    def test_missing_hooks_json_is_note_not_failure(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(tmp_path, None, "註冊 1 支 hook script\n")
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        result = validate_plugin.check_hooks_reference_coverage()
+
+        assert result.passed
+        assert result.notes
+
+    def test_unparseable_command_is_left_to_check_hook_scripts(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        hooks_json = {
+            "hooks": {
+                "Stop": [
+                    {
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/x.py',
+                            },
+                            _hook_entry("verify_completion"),
+                        ]
+                    }
+                ]
+            }
+        }
+        self._write(
+            tmp_path,
+            hooks_json,
+            "註冊 1 支 hook script\n\n" + _table(("verify_completion",)),
+        )
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        assert validate_plugin.check_hooks_reference_coverage().passed
+
+
+# ---------------------------------------------------------------------------
 # check_contributor_mirror
 # ---------------------------------------------------------------------------
 

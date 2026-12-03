@@ -284,6 +284,29 @@ def make_hooks(tmp_path: Path) -> Path:
     return hooks_dir
 
 
+def make_hooks_reference(
+    tmp_path: Path, scripts: tuple[str, ...] = ("hooks/check.py",)
+) -> Path:
+    """Write docs/reference/hooks.md listing `scripts` in the enforcement table.
+
+    The default matches the single script registered by `make_hooks`.
+    Returns the path to the written file.
+    """
+    ref_dir = tmp_path / "docs" / "reference"
+    ref_dir.mkdir(parents=True, exist_ok=True)
+    rows = "".join(f"| rule | `{script}` |\n" for script in scripts)
+    path = ref_dir / "hooks.md"
+    path.write_text(
+        "# Hooks Reference\n\n"
+        f"註冊 {len(scripts)} 支 hook script。\n\n"
+        "## 規則與強制機制對照\n\n"
+        "| 規則 | 強制機制 |\n|---|---|\n"
+        f"{rows}",
+        encoding="utf-8",
+    )
+    return path
+
+
 def make_contributor_mirrors(tmp_path: Path) -> None:
     """Write the shared contributor section required by validate_plugin.py."""
     section = "## Verification quirks\n\n- shared rule\n"
@@ -314,5 +337,6 @@ def plugin_tree(tmp_path: Path) -> Path:
     make_mkdocs_yml(tmp_path)
     make_skills_catalog(tmp_path)
     make_hooks(tmp_path)
+    make_hooks_reference(tmp_path)
     make_contributor_mirrors(tmp_path)
     return tmp_path

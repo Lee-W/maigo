@@ -389,6 +389,33 @@ def check_hook_scripts() -> CheckResult:
     return r
 
 
+def _registered_hook_scripts(data: dict) -> list[str]:
+    """hooks.json 註冊的 script 相對路徑，去重、保持首次出現順序。
+
+    解析方式同 check_hook_scripts；無法解析的 command 略過，由那個 check 回報。
+    """
+    prefix = "${CLAUDE_PLUGIN_ROOT}/"
+    found: list[str] = []
+    for configs in (data.get("hooks") or {}).values():
+        for cfg in configs:
+            for hook in cfg.get("hooks") or []:
+                try:
+                    args = shlex.split(hook.get("command", ""))
+                except ValueError:
+                    continue
+                rel = next(
+                    (
+                        arg.removeprefix(prefix)
+                        for arg in args
+                        if arg.startswith(prefix)
+                    ),
+                    None,
+                )
+                if rel is not None and rel not in found:
+                    found.append(rel)
+    return found
+
+
 def check_pre_commit_config() -> CheckResult:
     r = CheckResult(".pre-commit-config.yaml")
     path = ROOT / ".pre-commit-config.yaml"
@@ -805,6 +832,58 @@ def _markdown_h2_section(text: str, heading: str) -> str | None:
     return match.group(0).strip() if match else None
 
 
+HOOKS_REFERENCE_TABLE = "規則與強制機制對照"
+
+
+def check_hooks_reference_coverage() -> CheckResult:
+    """hooks.json 註冊的每支 script 都要出現在 docs/reference/hooks.md 的對照表，開頭的數量要一致。
+
+    2026-12-03 的實況：docs/reference/hooks.md 開頭寫「註冊六個 hook」，hooks.json 實際註冊
+    7 支 script——文件裡的清單與實際註冊沒有同步，是已經發生過的錯誤。
+    """
+    r = CheckResult("hooks.json 註冊的 script ↔ docs/reference/hooks.md 對照表與數量")
+    hooks_json = ROOT / "hooks" / "hooks.json"
+    ref_path = ROOT / "docs" / "reference" / "hooks.md"
+    if not hooks_json.is_file():
+        r.note("hooks/hooks.json 不存在，跳過")
+        return r
+    try:
+        data = json.loads(hooks_json.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        r.note("hooks.json JSON 壞掉，跳過（check_hooks_json 已回報）")
+        return r
+    if not ref_path.is_file():
+        r.note("docs/reference/hooks.md 不存在，跳過")
+        return r
+
+    scripts = _registered_hook_scripts(data)
+    if not scripts:
+        return r
+
+    text = ref_path.read_text(encoding="utf-8")
+    expected = f"註冊 {len(scripts)} 支 hook script"
+    if expected not in text:
+        r.fail(
+            f"docs/reference/hooks.md：缺 `{expected}`——開頭的數量要改成 "
+            "hooks/hooks.json 實際註冊的 script 數（同一支掛在多個事件只算一次，用阿拉伯數字）"
+        )
+
+    section = _markdown_h2_section(text, HOOKS_REFERENCE_TABLE)
+    if section is None:
+        r.fail(
+            f"docs/reference/hooks.md：缺 `## {HOOKS_REFERENCE_TABLE}` 區段——"
+            "在開頭說明之後加一張「規則、強制機制、層級、何時生效」的表"
+        )
+        return r
+    for script in scripts:
+        if f"`{script}`" not in section:
+            r.fail(
+                f"docs/reference/hooks.md：「{HOOKS_REFERENCE_TABLE}」表未列入 `{script}`——"
+                "加一列寫明它強制哪條規則；不強制規則的 hook 層級寫「觀測」或「L1 結構」"
+            )
+    return r
+
+
 def check_contributor_mirror() -> CheckResult:
     """CLAUDE.md / AGENTS.md 的共同驗證慣例必須逐字一致。"""
     r = CheckResult("CLAUDE.md ↔ AGENTS.md Verification quirks sync")
@@ -838,6 +917,7 @@ CHECKS: list[Callable[[], CheckResult]] = [
     check_frontmatter_strict_yaml,
     check_skill_size,
     check_hook_scripts,
+    check_hooks_reference_coverage,
     check_pre_commit_config,
     check_skill_crossrefs,
     check_version_sync,
