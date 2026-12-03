@@ -56,6 +56,8 @@ orchestrator 依 model-dispatch 執行 🩵 燈的階段，把前置 bundle 交�
   - title 緊接在這塊下方用一行 `**Title:** <one line>` 給出，方便連 title 一起複製。
   - 這份是「給機器/剪貼簿」的純淨版——**不含旁白、不含 `<待補>` 以外的提示文字**；
     `<待補：...>` 佔位符照樣留在 body 裡（使用者複製後自己替換）。
+  - 燈的草稿若已把 body 放在單一的四個 backtick fence 裡，該 fence 就是可複製版：
+    只印一次，在 fence 後補 `**Title:**` 行，並說明兩份內容相同所以不重複印。
   - 此為 [`skills/copyable-deliverable`](https://github.com/Lee-W/maigo/blob/main/skills/copyable-deliverable/SKILL.md) 的具體套用。
 - **使用者要求修改描述結構時，回覆也必須附 copyable block**：任何針對 PR description 的修改回覆（例：加 Why/What、重整結構），都必須把修改後的完整描述重新放進 4-backtick fence，並在 fence 後附 `**Title:** <one line>`。不能只用 markdown 呈現修改版本——那樣使用者拿不到可複製的純淨文字。
 - **附帶提示**（最末，放在可複製 block 之後）：
