@@ -1,10 +1,35 @@
 # Hooks Reference
 
-Maigo 的 Claude Code plugin 註冊六個 hook，定義在 `hooks/hooks.json`。
+Maigo 的 Claude Code plugin 在 `hooks/hooks.json` 註冊 7 支 hook script（`token_usage.py` 同時掛在 PostToolUse 與 SubagentStop，共 8 個掛載點）。
 只要 Claude Code plugin 載入就自動生效，使用者不用設定。
 
 Codex manifest 會用空的 inline hooks 覆蓋這組 Claude Code lifecycle hooks；
 Codex command 仍會顯式執行 review / verification，不共用兩端不同的 hook I/O schema。
+
+## 規則與強制機制對照
+
+每條由機器強制的規則，在這裡對應到負責強制它的 hook、檢查或 script。寫在 skill 裡的散文
+只有被讀到才生效；列在這張表上的規則，違反時會被擋下，或根本做不出來。層級的定義
+（L1 結構、L2 機器擋、L3 測試、L4 skill 散文）見
+[crystallize 的強制層級篩選](https://github.com/Lee-W/maigo/blob/main/skills/maigo-self-check/references/skill-graduation.md)。
+
+| 規則 | 強制機制 | 層級 | 何時生效 |
+|------|---------|------|---------|
+| 進入已知 repo 時載入對應的 repo-aware skill；`.maigo` 接到集中儲存並被 git 忽略 | `hooks/repo_detect.py` | L1 結構（自動載入與設定，不擋） | SessionStart |
+| 交辦 prompt 的驗收條件不得把字面 grep 的命中數當成性質證明 | `hooks/delegation_criteria_check.py` | L2 hook | PreToolUse（Agent） |
+| commit 不加 `Co-Authored-By:` trailer（散文出處：[commit-message](https://github.com/Lee-W/maigo/blob/main/skills/commit-message/SKILL.md) 的 Trailers 段） | `hooks/commit_trailer_check.py` | L2 hook | PreToolUse（Bash） |
+| `.maigo/` 產物不寫舊固定檔名，也不寫分目錄之前的扁平檔名 | `hooks/legacy_artifact_path_check.py` | L2 hook | PreToolUse（Write／Edit） |
+| `.maigo/` 產物路徑由 script 決定，agent 不自己組 | `scripts/artifact_path.py` | L1 結構 | 各 command 寫產物前呼叫 |
+| 五位角色的輸出符合最低規格（見下方「各角色擋的條件」）；🩵 Tomori 的 plan 驗收條件與 `delegation_criteria_check.py` 同一判準 | `hooks/teammate_quality_check.py` | L2 hook | SubagentStop |
+| 宣告完成前，測試沒有新的失敗 | `hooks/verify_completion.py` | L2 hook | Stop |
+| （不強制規則）記錄 subagent 的 token 用量，供 Stop 摘要與 `scripts/token_usage_summary.py` 使用 | `hooks/token_usage.py` | 觀測 | PostToolUse（Agent）、SubagentStop |
+| agent／command／skill 的 frontmatter 欄位齊全，name 對應檔名或目錄名 | `scripts/validate_frontmatter.py` | L2 檢查 | pre-commit |
+| `CLAUDE.md` 與 `AGENTS.md` 的 `Verification quirks` 逐字一致 | `scripts/validate_plugin.py` 的 `check_contributor_mirror` | L2 檢查 | 手動／CI |
+| agents／commands／skills 之間的連結用絕對 GitHub URL | `scripts/validate_plugin.py` 的 `check_doc_link_convention` | L2 檢查 | 手動／CI |
+| 新 skill 同步 docs shim、`mkdocs.yml`、catalog 與相依圖 | `scripts/validate_plugin.py` 的 `check_skills_docs_alignment`、`check_skills_graph` | L2 檢查 | 手動／CI |
+
+新增 hook 時在這張表加一列；只做觀測或載入、不強制規則的 hook 也要列，層級寫「觀測」或
+「L1 結構」。
 
 ## SessionStart — `hooks/repo_detect.py`
 
