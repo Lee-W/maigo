@@ -1385,6 +1385,30 @@ class TestCheckContributorInstructions:
 
         assert validate_plugin.check_contributor_instructions().passed
 
+    # 2026-12-03 審查 check_contributor_instructions 時實測發現：檔首 BOM 看不見，
+    # 錯誤訊息原樣印出第一行，讀的人看不出問題在哪。
+    def test_leading_bom_fails_with_explicit_message(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(tmp_path, "\ufeff@AGENTS.md\n", _AGENTS_MD_MINIMAL)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        result = validate_plugin.check_contributor_instructions()
+
+        assert not result.passed
+        assert any("BOM" in e for e in result.errors)
+
+    def test_leading_bom_before_other_content_still_names_bom(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        self._write(tmp_path, "\ufeff# Claude\n\n@AGENTS.md\n", _AGENTS_MD_MINIMAL)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        result = validate_plugin.check_contributor_instructions()
+
+        assert not result.passed
+        assert any("BOM" in e for e in result.errors)
+
     # 2026-12-03 審查 check_contributor_instructions 時實測發現：舊的 fenced code
     # 判斷只認三個反引號，`~~~` 圍欄與未閉合圍欄裡的標題被誤判成重複標題。
     @pytest.mark.parametrize(

@@ -955,7 +955,12 @@ def check_contributor_instructions() -> CheckResult:
     first_line = next(
         (line.strip() for line in claude_text.splitlines() if line.strip()), ""
     )
-    if first_line != CONTRIBUTOR_IMPORT_LINE:
+    if first_line.startswith("\ufeff"):
+        r.fail(
+            "CLAUDE.md 檔首有 UTF-8 BOM（U+FEFF，看不見的字元）——請移除 BOM，"
+            f"第一個非空行必須是 `{CONTRIBUTOR_IMPORT_LINE}`"
+        )
+    elif first_line != CONTRIBUTOR_IMPORT_LINE:
         shown = f"`{first_line}`" if first_line else "空檔"
         r.fail(
             f"CLAUDE.md 的第一個非空行必須是 `{CONTRIBUTOR_IMPORT_LINE}`（目前是 {shown}）"
