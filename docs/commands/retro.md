@@ -12,6 +12,10 @@ flowchart TD
     Next -- 是 --> Dest{目的地判斷}
     Dest -- 個人 memory --> AskSave[AskUserQuestion:<br/>存 / 修改 / 跳過 / 結束]
     Dest -- maigo 文件缺口 --> AskDoc[AskUserQuestion:<br/>更新文件 / 改存 memory<br/>/ 跳過 / 結束]
+    Dest -- 規則已存在卻再犯 --> AskEnf[AskUserQuestion:<br/>存成強制候選 / 修改<br/>/ 跳過 / 結束]
+    AskEnf -- 存 / 修改 --> Remember
+    AskEnf -- 跳過 --> Next
+    AskEnf -- 結束 --> Summary
     AskSave -- 存 / 修改 --> Remember[reuse /maigo:remember<br/>步驟 5+6]
     AskSave -- 跳過 --> Next
     AskSave -- 結束 --> Summary

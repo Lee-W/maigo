@@ -43,10 +43,18 @@ Session 快結束時，那些「使用者剛指出的偏好」、「約好的慣
        → 仍存成個人 memory（`type: project`），`description` 開頭標 `畢業候選 → <python-aware|airflow-aware|…>`
        （換到另一個同語言 repo 仍成立 → 語言層，否則 → 該 repo 的 repo-aware skill；判斷依 [`skill-graduation.md`](https://github.com/Lee-W/maigo/blob/main/skills/maigo-self-check/references/skill-graduation.md) 落點表）；
        寫入 skill 一律交給 `/maigo:crystallize`，**retro 不直接 Edit `skills/`**
+     - `強制候選`：候選描述的錯誤，maigo 的某個 skill（含 repo-aware 與語言層 skill）**已經有
+       規則**，本 session 仍然再犯。orchestrator 先讀該 skill 段落，確認規則確實存在而且涵蓋這次
+       的錯誤；確認後**不走** `maigo 文件缺口`（那只會在同一處再多一段散文），改存成個人
+       memory（`type: project`），`description` 開頭標 `強制候選 → 待篩選：`，body 寫既有規則的
+       位置（skill 與段落）與本次事件的日期。用哪一層強制交給 `/maigo:crystallize` 的強制層級篩選
+       （見 [`skill-graduation.md`](https://github.com/Lee-W/maigo/blob/main/skills/maigo-self-check/references/skill-graduation.md)
+       的「Step 4 前置 — 強制層級篩選」）；retro 不改 `hooks/`、`scripts/`、`tests/`
    - 依目的地調整問法：
      - **個人 memory** → **AskUserQuestion**「要存這筆嗎？」選項：`存` / `修改` / `跳過` / `結束 retro`
      - **repo／語言慣例** → **AskUserQuestion**「要存成畢業候選嗎？」選項同個人 memory（`存` / `修改` / `跳過` / `結束 retro`）；
        「存」走下方步驟 3 的 `/maigo:remember` 流程，不新增寫檔路徑
+     - **強制候選** → **AskUserQuestion**「要存成強制候選嗎？」選項同個人 memory（`存` / `修改` / `跳過` / `結束 retro`）；「存」走步驟 3 的 `/maigo:remember` 流程
      - **maigo 文件缺口** → **AskUserQuestion**「要更新 maigo 文件嗎？」選項：
        `更新 maigo 文件`（orchestrator 直接 Edit 指定 source file）/ `改存 personal memory` / `跳過` / `結束 retro`
 
@@ -62,6 +70,7 @@ Session 快結束時，那些「使用者剛指出的偏好」、「約好的慣
 5. 所有候選跑完，或使用者「結束 retro」→ 印 summary：「本次 retro 存了 K 筆：
    `<name1>`（`<type1>`）、`<name2>`（`<type2>`）...」。
    若其中有標 `畢業候選` 的條目，補一句提示：「有 N 筆畢業候選，之後跑 `/maigo:crystallize` 收進對應 skill」。
+   若有標 `強制候選` 的條目，再補一句：「有 M 筆強制候選，之後跑 `/maigo:crystallize` 做強制層級篩選」。
 
 6. **🌑 Mortis 結算（一句）**
 
@@ -131,6 +140,9 @@ reviewer 實際挑過什麼，不在對話裡。這條路徑讀 PR 上**別人**
    [`/maigo:address-comments`](https://github.com/Lee-W/maigo/blob/main/commands/address-comments.md)
    步驟 7 的追加判定：已有同 `category` 且判定為同一教訓的條目，改為在其 `seen_in`
    追加本次 PR（走 remember 的「追加模式」），不新建；使用者可改判。reviewer 與作者的人名與 GitHub login 不寫進記憶，只留 PR 號與類別。
+   判定為「規則存在卻漏擋」的條目（只限使用者確認過的），寫入時 `description` 開頭標
+   `強制候選 → 待篩選：`；走追加模式時，原條目沒有這個標記就一併補上。未經確認的「規則存在」
+   不標，否則會把沒有證據的漏擋當成重複。
 
    **領域知識的寫入**：`type: project`、`category: domain-knowledge`、帶 `seen_in`，並在
    `/maigo:remember` 的第四題（triggered skills）帶該 repo 對應的 aware skill 當預設值（例：apache/airflow →
@@ -142,7 +154,7 @@ reviewer 實際挑過什麼，不在對話裡。這條路徑讀 PR 上**別人**
    - 一行「本次各類別次數」，例：`doc-claim-drift 3、test-cannot-fail 2、edge-case 1`；**只計前三種判定
      （規則存在、規則存在卻漏擋、無對應規則）的 comment**，不含領域知識
    - 「規則存在」清單：每筆一行，`<category>（<PR 號>）→ <對應規則>`；使用者確認過「規則落地後
-     經 go／team 開出」的，標為「規則存在卻漏擋」。未確認的不得算成漏擋——這份清單是 pre-PR sweeps
+     經 go／team 開出」的，標為「規則存在卻漏擋」，並在行尾加「（已標強制候選）」。未確認的不得算成漏擋——這份清單是 pre-PR sweeps
      在第一輪是否生效的量測，混進未確認的會高估漏擋。領域知識不進這份清單
    - 一行「領域知識 N 筆」（N 為歸為領域知識的 comment 數，含使用者未存的）
 
@@ -160,7 +172,7 @@ reviewer 實際挑過什麼，不在對話裡。這條路徑讀 PR 上**別人**
 - **對話**：對話本體（旁白節點以外）的互動節奏與用詞，依 [`skills/orchestrator-voice`](https://github.com/Lee-W/maigo/blob/main/skills/orchestrator-voice/SKILL.md)。
 - **一次只 propose 一筆**——不要一次列五筆讓使用者勾選；逐筆問，使用者答完才下一筆。
   （理由：勾選 UI 鼓勵草率回答；逐筆強迫使用者真的看過。）
-- **目的地優先**——每筆 propose 前先判斷「個人 memory／maigo 文件缺口／repo／語言慣例」三類；把 maigo 本身的規則/慣例/實作規範存成個人 memory，是把 plugin 知識放錯地方；repo／語言慣例只存成畢業候選 memory、交給 `/maigo:crystallize`，retro 不直接寫 `skills/`。
+- **目的地優先**——每筆 propose 前先判斷「個人 memory／maigo 文件缺口／repo／語言慣例／強制候選」四類；把 maigo 本身的規則/慣例/實作規範存成個人 memory，是把 plugin 知識放錯地方；repo／語言慣例只存成畢業候選 memory、交給 `/maigo:crystallize`，retro 不直接寫 `skills/`。規則已存在卻再犯時，多寫一段散文不算修好，存成強制候選交給 crystallize 篩選。
 - **不延伸推斷**——只用使用者實際講過 / context 浮現的東西，不要「補充使用者可能也想存的」。
 - **不複製 `/maigo:remember` 的寫檔 spec**——指向它就好。寫檔 / index / rollback / 同 slug 處理都遵照 remember 的步驟 6 + 「失敗 / 中斷處理」段。
 - **不 delegate 給 Tomori 或 Anon**——orchestrator 自己跑。
