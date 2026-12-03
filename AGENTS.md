@@ -66,6 +66,11 @@ live in [`skills/narration`](https://github.com/Lee-W/maigo/blob/main/skills/nar
 
 新增 enforcement 時的判斷：
 
+- 先問能不能用更高的層級消除（L1 結構 > L2 機器擋 > L3 測試 > L4 skill 散文）；選低層級要寫為什麼
+  更高的不可行，新的 hook 或檢查要先在一個真實發生過的錯誤上變紅。階梯見
+  [`skill-graduation.md` 的強制層級篩選](https://github.com/Lee-W/maigo/blob/main/skills/maigo-self-check/references/skill-graduation.md)，
+  測試要求見 [contributing](https://github.com/Lee-W/maigo/blob/main/docs/guides/contributing.md)，規則與強制機制的對照見
+  [hooks reference](https://github.com/Lee-W/maigo/blob/main/docs/reference/hooks.md)。
 - 「失敗應該擋下整個 turn」→ hook（Claude Code 由 runtime 強制；Codex manifest
   刻意不載入這組 Claude Code hooks，改由 command 顯式執行或 agent 手動照做）
 - 「失敗只是品質下降、人可自決定要不要做」→ skill 段落
