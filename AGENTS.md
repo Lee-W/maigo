@@ -92,6 +92,10 @@ live in [`skills/narration`](skills/narration/SKILL.md).
 - **工具邊界**：venv 工具（`pytest` / `mkdocs` / `pre-commit`）與要求專案 Python 的
   `scripts/validate_plugin.py` 一律用 `uv run` 執行；`hooks/` 底下的 runtime script
   與其他 standalone stdlib-only script 用 `python3` 直接執行。
+- **`hooks/` 要能在 Python 3.9 上跑**：hook 由宿主的 `python3` 執行，在 macOS 可能是系統附的
+  3.9；`pyproject.toml` 的 `requires-python` 只管 `uv run` 的環境，保護不到 hook。只用 3.9 有的
+  語法與標準函式庫（例：寫 `datetime.timezone.utc`，不寫 `from datetime import UTC`）。import
+  失敗會讓整支 hook 失效，而不是只壞一項檢查。
 - **改完 `commands/` 或 `skills/` 要開新 session 才驗得到**：命令與 skill 定義在
   session 開場就被快照，同一個 session 內跑 `/maigo:*` 載到的仍是**改動前**的版本。
   在原 session 裡「試跑看看」等於在驗舊快照——會誤判成「改動沒生效」，更糟的是
