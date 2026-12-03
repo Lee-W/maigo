@@ -29,7 +29,8 @@ Codex command 仍會顯式執行 review / verification，不共用兩端不同�
 | 新 skill 同步 docs shim、`mkdocs.yml`、catalog 與相依圖 | `scripts/validate_plugin.py` 的 `check_skills_docs_alignment`、`check_skills_graph` | L2 檢查 | 手動／CI |
 
 新增 hook 時在這張表加一列；只做觀測或載入、不強制規則的 hook 也要列，層級寫「觀測」或
-「L1 結構」。
+「L1 結構」。新 hook 或檢查的測試要求見
+[Contributing](../guides/contributing.md) 的「新增 hook 或檢查：先在真實錯誤上變紅」。
 
 ## SessionStart — `hooks/repo_detect.py`
 

@@ -20,9 +20,32 @@ uv run pre-commit install      # 一次性，之後 commit 自動跑檢查
 | 改某個 command 的流程 | `commands/<name>.md` |
 | 改評審標準（checklist 等） | `skills/strict-review/SKILL.md` |
 | 改 hook 行為 | `hooks/<name>.py` |
-| 加 hook | 寫 script + 在 `hooks/hooks.json` 註冊 |
+| 加 hook | 寫 script + 在 `hooks/hooks.json` 註冊 + 在 [hooks.md](../reference/hooks.md) 的「規則與強制機制對照」表加一列；測試要求見下方「新增 hook 或檢查：先在真實錯誤上變紅」 |
+| 加 validate_plugin 檢查 | `scripts/validate_plugin.py` 的 `CHECKS` + `tests/test_validate_plugin.py`；同步 `tests/conftest.py` 的 `plugin_tree`（見下方「升版本或大動結構前」的注意） |
 | 加 skill | 見 [skills.md](../reference/skills.md) 的「加新 skill checklist」 |
 | 為某個 project 加自動載入知識（project-aware） | 兩步：在 `hooks/repo_detect.py` 的 `REPO_RULES` 加 entry + 建對應 `skills/<name>/SKILL.md`。詳見 [hooks.md 加新 project entry](../reference/hooks.md#add-new-project-entry) |
+
+### 新增 hook 或檢查：先在真實錯誤上變紅
+
+新增 `hooks/` 底下的 hook，或在 `scripts/validate_plugin.py`、pre-commit 加一道檢查時，
+測試要證明它擋得住真的發生過的錯誤，而不只是擋得住為了測試而寫的樣本。判準常是照著想像中的
+錯誤寫的，抓不到真實錯誤的形狀；真實樣本變紅，才證明這道檢查確實在做事。
+
+測試至少包含：
+
+1. **一個取自真實事件、會被擋下的樣本**。樣本旁的註解寫日期與出處（PR 號、commit 或文件段落），
+   例如 `# 2026-10-24 教訓：……`。出處要能公開：不寫私人 repo 名、本機路徑或個資；事件細節不宜
+   公開時，泛化改寫成同形狀的樣本，並在註解寫明是改寫。
+2. **一個不該被擋的對照樣本**：形狀接近真實樣本、但屬於正當寫法，證明判準沒有擴大到誤擋。
+3. 測試斷言失敗訊息點名正確做法（該用哪個 script、改哪個檔、怎麼改），不只說「錯了」。
+
+範例：[`tests/test_delegation_criteria_check.py`](https://github.com/Lee-W/maigo/blob/main/tests/test_delegation_criteria_check.py)
+的 `test_bare_git_diff_is_no_longer_scoped`（2026-10-24 的真實樣本，會被擋）、
+`test_negation_written_form_is_not_flagged`（2026-09-29 的誤擋實例，修正後放行）與緊接的
+`test_still_flags_criteria_without_negation_wording`（對照組，修正後仍要擋）。
+
+hook 另有 fail-open、放行不輸出 decision、逃生口等慣例，見 [Hooks reference](../reference/hooks.md)；
+每支 hook 強制哪條規則記在該頁的「規則與強制機制對照」表，新增時同步加一列。
 
 ## 提交前
 
@@ -113,7 +136,7 @@ maigo/
 ├── skills/                          # 跨 agent/command 共用的 process
 │   └── strict-review/ / teammate-flow/ / commit-message/ / failure-handling/ / memory-loading/ / memory-propose-confirm/ / narration/ / pr-context-cache/ / github-title-description/ / doc-link-convention/ / airflow-aware/ / commitizen-aware/
 ├── hooks/
-│   ├── hooks.json                   # 註冊 SessionStart + SubagentStop + Stop
+│   ├── hooks.json                   # 註冊 SessionStart + PreToolUse + PostToolUse + SubagentStop + Stop
 │   ├── repo_detect.py               # SessionStart：偵測 repo 自動載 domain skill
 │   ├── teammate_quality_check.py    # SubagentStop：agent 輸出規格檢查
 │   ├── verify_completion.py         # Stop：任務宣告完成前強制跑 test
