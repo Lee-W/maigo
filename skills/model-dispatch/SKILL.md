@@ -44,6 +44,8 @@ exit 2 / `status=error` 時顯示原因，先解決設定或能力衝突；不�
   不把模型名稱翻成 `haiku` / `sonnet` / `opus`，也不自行換 endpoint 或 provider。
 - `roles[].model` 為 `null`：省略逐次 model override，保留宿主原生預設。
   Claude Code 可能沿用 agent frontmatter；其他宿主可能沿用主線模型，不能宣稱一定相同。
+  使用者的規則若要求每次派工都顯式帶 model，改帶該角色 `agent_file` frontmatter 的 `model` 值；
+  frontmatter 沒有 `model` 時停下問使用者，不自行挑檔位。
 - `execution=subagents`：依 command 派工，載入對應 `agent_file`，遵守宿主的工具權限與
   context 傳遞方式。有 fresh context 選項時，review 不繼承實作過程，只傳需求、diff 與證據。
 - `execution=inline`：主 agent 依序執行各角色，逐段讀取角色定義並保留原本的讀寫限制、
