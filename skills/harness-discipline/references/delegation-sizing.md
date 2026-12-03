@@ -49,10 +49,11 @@ Loaded on demand by [`skills/harness-discipline/SKILL.md`](https://github.com/Le
 subagent 用 Write 寫報告正文檔時，harness 可能回「Subagents should return findings as text,
 not write report files」。這是 harness 層的限制，**不要授權 subagent 改用 Bash heredoc 繞過**；
 同一個 session 裡同類任務有的能寫、有的被擋，不能預設可寫。
+這條與下一節的工具清單規則已收進[交辦合約](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/delegation-contract.md)第 1 節；本節保留理由與案例。
 
 **怎麼套用**：
 
-- 對有寫檔工具的角色，預設仍照 [`SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/SKILL.md) 回報合約「長產物寫到檔案，回傳路徑」；**被擋過一次、或同類任務已知被擋時才切換**成「不要寫檔，以文字回傳」（需要機器可讀的標題時，第一行單獨寫 `TITLE: ...`，不放 code fence）。
+- 對有寫檔工具的角色，預設仍照[交辦合約](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/delegation-contract.md)第 1 節「有寫檔工具的角色把長產物寫到交辦文指定的檔案、回傳路徑」；**被擋過一次、或同類任務已知被擋時才切換**成「不要寫檔，以文字回傳」（需要機器可讀的標題時，第一行單獨寫 `TITLE: ...`，不放 code fence）。
 - 由 orchestrator 自己 Write 成 scratchpad 檔，再接後續發佈步驟，最後 grep 讀回確認。
 - 存檔前逐句核對組裝者加的內容：它可能自行補進交辦材料裡沒有的未驗證句子，要刪掉。
 

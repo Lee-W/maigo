@@ -215,13 +215,7 @@ word boundary 或 lookaround 的批次替換，用 `perl -pi -e 's/(?<!\w)old_na
 
 ## 9. 交辦會跑指令的 agent：先在交辦文規定指令的形狀
 
-**規則**：交辦會跑指令的 agent（特別是 🟣 立希這類驗證者）時，在交辦文的「環境注意」段固定寫上下列五條，不要等被擋了才補：
-
-1. 一次 Bash 呼叫只做一件事。不用 `;`、`&&`、`||` 串多個動作，不用 `export`、子 shell、`$(...)`、迴圈或變數展開來組指令。
-2. 環境變數用行首前綴（`AIRFLOW_HOME=<絕對路徑> uv run ...`）；路徑全部寫字面的絕對路徑。
-3. 輸出導向只用單一個 `> <絕對路徑> 2>&1`；要看 exit code 就另外用一次呼叫讀 log 末段，或不導向直接看輸出。
-4. 在 worktree 裡跑 `uv run` 一律帶 `--directory <worktree 絕對路徑>`，不依賴 cwd。
-5. 單純指令仍被擋，才停下回報被擋的指令與訊息原文，交給使用者決定；被擋的若是複合指令，拆開重跑不算繞過，因為每個動作單獨跑本來就是放行的。
+**規則**：交辦會跑指令的 agent 時，交辦文附上[交辦合約](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/delegation-contract.md)的指標；指令形狀與被擋就停的五條條文在合約第 2、3 節。
 
 **理由**：複合指令會被 harness 內建的安全檢查擋下——檢查器無法確定自己讀對了整條指令，就不能排除危險的刪除，即使那條指令本身沒有任何刪除動作。實例：agent 把整個 provider 的單元測試、`ruff check`、`ruff format --check` 與結尾的 `git status` 串成一條，被擋下；它依規定停手，三項驗收條件沒有結果，多耗一輪來回，拆成每次一條單純指令後全部順利跑完。同一輪另有一次漏了 `--directory`：`uv run` 在主 checkout 執行並在那裡安裝了套件（事後確認工作區乾淨）。
 

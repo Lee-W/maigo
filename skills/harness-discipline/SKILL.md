@@ -24,11 +24,7 @@ description: This skill should be used when the maigo orchestrator, in the Claud
 
 ## 回報合約
 
-交辦 subagent 的 prompt 照抄以下段落：
-
-- 只回結論、逐條驗收結果、`檔案:行號` 引用
-- 長產物（diff、報告、log）：寫到檔案，回傳路徑，禁止貼原文超過 20 行
-- 失敗時：回「試了什麼／錯誤原文最後 10 行／卡在哪」，不要只回「失敗了」
+交辦文只寫目標、驗收條件、明確不做的事，再加一行指向交辦合約：`${CLAUDE_PLUGIN_ROOT}/skills/harness-discipline/references/delegation-contract.md`（[GitHub](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/delegation-contract.md)）。回報、指令形狀、被擋就停、唯讀角色的條款都在那裡，不再逐條照抄。maigo 的五個角色檔已帶這行；交辦 general-purpose、Explore 等通用 agent 時一定要附。合約送到不等於會被遵守，收到回報時仍要看有沒有「改用」「換成」「重送」的自述。
 
 ## Task-state 防失焦
 

@@ -89,7 +89,7 @@ Orchestrator 依
 codegen/compile 步驟本身也會改檔，屬產出動作不是驗證，改派實作型 agent 做前段、
 verifier 只跑最終檢查，才一次過。交辦 prompt 寫完後回頭問一句「這個 agent 有沒有做這
 件事需要的工具？」——步驟裡出現「編輯／寫入／產生檔案」就不是唯讀 agent 的活，把
-「產出」與「驗證」切成兩次交辦，別在同一個 prompt 裡混，派錯人會浪費一輪往返。
+「產出」與「驗證」切成兩次交辦，別在同一個 prompt 裡混，派錯人會浪費一輪往返。交辦 general-purpose、Explore 等通用 agent 時，交辦文附上交辦合約的指標（見 [`harness-discipline` 的回報合約](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/SKILL.md)）。
 
 ## 角色對角色
 
