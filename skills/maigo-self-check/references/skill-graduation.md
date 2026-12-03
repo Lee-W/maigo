@@ -48,11 +48,11 @@ crystallize 標記的），不套上面三條準則；依 description 前綴與 
 | 層級 | 做法 | maigo 的例子 | 適用 |
 |---|---|---|---|
 | L1 結構 | 讓錯誤做不出來：由 script 交出唯一答案、清單只留一個來源、刪掉會被照抄的舊做法 | `scripts/artifact_path.py` 交出產物路徑；`hooks/legacy_artifact_path_check.py` 從 `_KNOWN_KINDS` import kind 清單，不重抄一份 | 錯誤來自「有兩種做法」或「兩份要手動同步的清單」 |
-| L2 機器擋 | 錯誤一發生就擋下，訊息點名正確做法（該用哪個 script、哪個檔） | agent 在 session 裡的動作 → `hooks/`（如 `commit_trailer_check.py`）；maigo repo 的內容 → `scripts/validate_plugin.py` 的 check 或 pre-commit（如 `check_contributor_mirror`） | 判準寫得成程式，而且誤擋的代價可控 |
+| L2 機器擋 | 錯誤一發生就擋下，訊息點名正確做法（該用哪個 script、哪個檔） | agent 在 session 裡的動作 → `hooks/`（如 `commit_trailer_check.py`）；maigo repo 的內容 → `scripts/validate_plugin.py` 的 check 或 pre-commit（如 `check_contributor_instructions`） | 判準寫得成程式，而且誤擋的代價可控 |
 | L3 測試 | pytest 鎖住 `hooks/`、`scripts/` 的行為 | `tests/test_delegation_criteria_check.py` | 錯誤是程式行為退化 |
 | L4 skill 散文 | 寫進 skill 本體或 `references/`（本檔下一節的各落點） | — | 需要判斷、寫不成程式判準的事 |
 
-L2 裡 hook 與 skill 的分界沿用 repo 根目錄 `CLAUDE.md`／`AGENTS.md` 的「Hooks vs Skills
+L2 裡 hook 與 skill 的分界沿用 repo 根目錄 `AGENTS.md` 的「Hooks vs Skills
 boundary」：失敗該擋下整個 turn 才用 hook；兩者都要時，skill 留一段說明為什麼、hook 做最小判準。
 Codex manifest 不載入 Claude Code hooks，建議 hook 時要同時寫明 Codex 端由哪個 command 顯式執行。
 

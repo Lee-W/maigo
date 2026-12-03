@@ -3,7 +3,7 @@
 Maigo PreToolUse hook：擋下帶 `Co-Authored-By:` trailer 的 `git commit`。
 
 背景：`skills/commit-message/SKILL.md` 的「不加 Co-Authored-By trailer」只寫在
-prompt 層，已被違反多次。依 CLAUDE.md 的 Hooks vs Skills boundary（失敗應該擋下整個
+prompt 層，已被違反多次。依 AGENTS.md 的 Hooks vs Skills boundary（失敗應該擋下整個
 turn → hook），這支 hook 把它降成機器擋。
 
 只匹配 `Bash` 工具。判準刻意保守——寧可少擋、不可誤擋，因為誤擋會讓載入此 plugin

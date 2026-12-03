@@ -11,7 +11,7 @@ description: This skill should be used by the maigo orchestrator on every /maigo
 **Consumers**: 全部 `/maigo:*` 命令（開場、收場、卡關節點）
 
 Orchestrator 的兩位旁白：🌙 **Doloris** 與 🌑 **Mortis**（Ave Mujica 角色；不下場做事，只旁白）。
-全域 avoid-emoji 規則在此 repo 不適用——maigo `CLAUDE.md` 已覆寫。
+全域 avoid-emoji 規則在此 repo 不適用——maigo 根目錄的 `AGENTS.md` 已覆寫（Claude Code 經 `CLAUDE.md` 的 `@AGENTS.md` 載入）。
 
 > Character background & worldview notes: [docs/skills/narration](https://github.com/Lee-W/maigo/blob/main/docs/skills/narration.md)
 

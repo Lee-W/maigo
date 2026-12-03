@@ -48,7 +48,7 @@ uv run mkdocs build --strict
 | 相對 link 在 include-markdown rewrite 後炸 strict-mode | `mkdocs build --strict` |
 | docs nav 指到不存在的 page | `mkdocs build --strict` |
 | command 檔缺「掛名」角色台詞（引號旁邊沒有角色 emoji / 名字） | `validate_plugin.py` |
-| `CLAUDE.md` / `AGENTS.md` 的共同驗證慣例漂移 | `validate_plugin.py` |
+| `CLAUDE.md` 沒以 `@AGENTS.md` 開頭，或重寫了 `AGENTS.md` 已有的段落 | `validate_plugin.py` |
 
 pytest 測的是 Python 行為；上述問題都在 plugin 結構層——pytest 對它們是盲的。
 

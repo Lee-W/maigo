@@ -24,7 +24,7 @@ Codex command 仍會顯式執行 review / verification，不共用兩端不同�
 | 宣告完成前，測試沒有新的失敗 | `hooks/verify_completion.py` | L2 hook | Stop |
 | （不強制規則）記錄 subagent 的 token 用量，供 Stop 摘要與 `scripts/token_usage_summary.py` 使用 | `hooks/token_usage.py` | 觀測 | PostToolUse（Agent）、SubagentStop |
 | agent／command／skill 的 frontmatter 欄位齊全，name 對應檔名或目錄名 | `scripts/validate_frontmatter.py` | L2 檢查 | pre-commit |
-| `CLAUDE.md` 與 `AGENTS.md` 的 `Verification quirks` 逐字一致 | `scripts/validate_plugin.py` 的 `check_contributor_mirror` | L2 檢查 | 手動／CI |
+| 共同的 contributor 規則只寫在 `AGENTS.md`；`CLAUDE.md` 第一個非空行是 `@AGENTS.md`，不重寫 `AGENTS.md` 已有的段落 | `scripts/validate_plugin.py` 的 `check_contributor_instructions` | L2 檢查 | 手動／CI |
 | agents／commands／skills 之間的連結用絕對 GitHub URL | `scripts/validate_plugin.py` 的 `check_doc_link_convention` | L2 檢查 | 手動／CI |
 | 新 skill 同步 docs shim、`mkdocs.yml`、catalog 與相依圖 | `scripts/validate_plugin.py` 的 `check_skills_docs_alignment`、`check_skills_graph` | L2 檢查 | 手動／CI |
 | hooks.json 註冊的每支 script 都在本表，開頭的數量一致 | `scripts/validate_plugin.py` 的 `check_hooks_reference_coverage` | L2 檢查 | 手動／CI |

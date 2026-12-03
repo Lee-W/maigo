@@ -24,6 +24,7 @@ uv run pre-commit install      # 一次性，之後 commit 自動跑檢查
 | 加 validate_plugin 檢查 | `scripts/validate_plugin.py` 的 `CHECKS` + `tests/test_validate_plugin.py`；同步 `tests/conftest.py` 的 `plugin_tree`（見下方「升版本或大動結構前」的注意） |
 | 加 skill | 見 [skills.md](../reference/skills.md) 的「加新 skill checklist」 |
 | 為某個 project 加自動載入知識（project-aware） | 兩步：在 `hooks/repo_detect.py` 的 `REPO_RULES` 加 entry + 建對應 `skills/<name>/SKILL.md`。詳見 [hooks.md 加新 project entry](../reference/hooks.md#add-new-project-entry) |
+| 改 contributor 規則（給所有 coding agent 的 repo 慣例） | repo 根目錄 `AGENTS.md`；`CLAUDE.md` 只有一行 `@AGENTS.md`，不在那裡重寫共同規則 |
 
 ### 新增 hook 或檢查：先在真實錯誤上變紅
 
@@ -79,6 +80,7 @@ uv run python scripts/validate_plugin.py
 - `.claude-plugin/plugin.json` 與 `pyproject.toml` 的 version 同步
 - `commands/*.md` ↔ `docs/commands/<name>.md` 對齊（mkdocs-include-start marker + shim）
 - `skills/*/SKILL.md` ↔ `docs/skills/` + `mkdocs.yml` + `docs/reference/skills.md` catalog 四向對齊
+- `AGENTS.md` 有 `## Verification quirks`；`CLAUDE.md` 第一個非空行是 `@AGENTS.md`，且不重寫 `AGENTS.md` 已有的段落
 
 ### Validator 速查
 
