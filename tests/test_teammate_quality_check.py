@@ -890,6 +890,135 @@ class TestCheckTaki:
         assert result["decision"] == "block"
 
 
+class TestTakiZeroWorkRows:
+    """A PASS row must show that something ran (`Passed` / `N passed`).
+
+    The skip marker alone is neither proof of work nor a reason to block:
+    only "marker on the row and no evidence of work on the same row" blocks.
+    """
+
+    def _run(self, text: str, capsys: pytest.CaptureFixture):
+        with pytest.raises(SystemExit):
+            tqc.check_taki(text)
+        return json.loads(capsys.readouterr().out.strip())
+
+    @staticmethod
+    def _report(rows: str, extra: str = "") -> str:
+        return f"## Commands\n{rows}\n{extra}## Verdict\nPASS\n"
+
+    def test_all_hooks_skipped_blocks(self, capsys):
+        # 2026-08-13 real event: the file list reached pre-commit as one
+        # unexpanded path, every hook printed (no files to check)Skipped, exit 0,
+        # and the run was read as "all passed". Nothing had been checked.
+        row = (
+            '- `uv run pre-commit run --files "$FILES"` — exit 0 — '
+            "trim trailing whitespace (no files to check)Skipped; "
+            "fix end of files (no files to check)Skipped; "
+            "ruff (no files to check)Skipped"
+        )
+        result = self._run(self._report(row), capsys)
+        assert result["decision"] == "block"
+        assert "## Not checked" in result["reason"]
+        assert "加引號" in result["reason"]
+
+    def test_mixed_applicable_and_skipped_hooks_pass(self, capsys):
+        # 2026-10-23 real event (the control for the one above): a correct run of
+        # a multi-hook runner over JavaScript files. The hooks that do not apply
+        # print the skip marker, the applicable ones print Passed. Blocking on
+        # the marker alone would have failed this correct run.
+        row = (
+            "- `uv run pre-commit run --files a.js b.js` — exit 0 — "
+            "trim trailing whitespace Passed; codespell Passed; "
+            "ruff (no files to check)Skipped; mypy (no files to check)Skipped"
+        )
+        result = self._run(self._report(row), capsys)
+        assert result.get("decision") is None
+
+    def test_real_pass_rows_from_2026_12_03_stay_green(self, capsys):
+        # 2026-12-03 real PASS rows from this repo's verifier. The fourth row
+        # (empty output) is the correct result for `git status --short`; a rule
+        # that read empty output as zero work would misfire on it.
+        # The parenthetical note sits after the exit code: the sample file shows it
+        # next to the command, which the existing row format (`command` — exit N)
+        # never accepted, so it is moved to the summary here.
+        rows = "\n".join(
+            [
+                "- `uv run --frozen python scripts/validate_plugin.py` — exit 0 — 「全部 24 checks 通過」",
+                "- `uv run --frozen --group docs mkdocs build --strict` — exit 0 — 「Documentation built in 1.17 seconds」",
+                "- `uv run --frozen pytest` — exit 0 — `2490 passed in 62.27s`",
+                "- `git status --short` — exit 0 — 輸出為空（開始與結束各一次）",
+                "- `git log --oneline 81a0410..HEAD` — exit 0 — 六顆 commit",
+            ]
+        )
+        result = self._run(self._report(rows), capsys)
+        assert result.get("decision") is None
+
+    def test_marker_inside_not_checked_section_does_not_block(self, capsys):
+        rows = "- `uv run pytest` — exit 0 — 12 passed in 1.0s"
+        extra = (
+            "## Not checked\n"
+            "- `uv run pre-commit run --files docs/a.svg` — 這個檔型沒有適用的 hook，"
+            "全部 (no files to check)Skipped\n"
+        )
+        result = self._run(self._report(rows, extra), capsys)
+        assert result.get("decision") is None
+
+    def test_pytest_collected_nothing_blocks(self, capsys):
+        # Same criterion, second tool: pytest that collected nothing exits 0 only
+        # for some invocations; either way no test ran. Shape rewritten from the
+        # 2026-08-13 event (a generalisation, not a separate real event).
+        row = "- `uv run pytest tests/missing` — exit 0 — collected 0 items"
+        result = self._run(self._report(row), capsys)
+        assert result["decision"] == "block"
+        assert "collected 0 items" in result["reason"]
+
+    def test_pytest_no_tests_ran_blocks(self, capsys):
+        row = "- `uv run pytest -k nothing` — exit 0 — no tests ran in 0.01s"
+        result = self._run(self._report(row), capsys)
+        assert result["decision"] == "block"
+
+    def test_legacy_report_without_commands_section_is_not_checked(self, capsys):
+        # Old-format reports (no `## Commands`) keep today's behaviour.
+        result = self._run("exit 0\nPASS\nno files to check", capsys)
+        assert result.get("decision") is None
+
+    def test_latest_row_wins_over_earlier_zero_work_row(self, capsys):
+        rows = (
+            "- `uv run pre-commit run --files a.py` — exit 0 — ruff (no files to check)Skipped\n"
+            "- `uv run pre-commit run --files a.py` — exit 0 — ruff Passed"
+        )
+        result = self._run(self._report(rows), capsys)
+        assert result.get("decision") is None
+
+    def test_latest_zero_work_row_blocks_even_after_good_row(self, capsys):
+        rows = (
+            "- `uv run pre-commit run --files a.py` — exit 0 — ruff Passed\n"
+            "- `uv run pre-commit run --files a.py` — exit 0 — ruff (no files to check)Skipped"
+        )
+        result = self._run(self._report(rows), capsys)
+        assert result["decision"] == "block"
+
+    def test_empty_summary_is_not_zero_work(self, capsys):
+        result = self._run(self._report("- `git status --short` — exit 0"), capsys)
+        assert result.get("decision") is None
+
+    def test_zero_passed_is_not_evidence_of_work(self, capsys):
+        row = "- `uv run pytest` — exit 0 — 0 passed, collected 0 items"
+        result = self._run(self._report(row), capsys)
+        assert result["decision"] == "block"
+
+    def test_marker_match_is_case_insensitive(self, capsys):
+        row = "- `prek run` — exit 0 — ruff (No Files To Check)Skipped"
+        result = self._run(self._report(row), capsys)
+        assert result["decision"] == "block"
+
+    def test_nonzero_row_keeps_the_original_block_reason(self, capsys):
+        row = "- `uv run pytest` — exit 1 — collected 0 items"
+        result = self._run(self._report(row), capsys)
+        assert result["decision"] == "block"
+        assert "exit code 非 0" in result["reason"]
+
+
 # ---------------------------------------------------------------------------
 # opening-line slot (agents/*.md「開場一句話」)
 # ---------------------------------------------------------------------------

@@ -372,12 +372,26 @@ python3 scripts/token_usage_summary.py --days 30    # 自訂觀察期間
 | **Taki** | `exit <number>` 模式 | 「沒貼 exit code」 |
 | **🟣 Taki** | `## Verdict` 內只有一個 `PASS` 或 `FAIL` | 「沒給最終 verdict」 |
 | **🟣 Taki** | `## Commands` 每列為 ``- `command` — exit <code>``；PASS 時每個不同 command 的最新 exit 都必須是 0；歷史結果另列 `## Previous attempts` | 「PASS 與 exit code 矛盾或缺少檢查結果」 |
+| **🟣 Taki** | PASS 時，`## Commands` 某列帶 `no files to check`／`no tests ran`／`collected 0 items`，同一列必須有 `Passed` 或「N passed」；略過標記本身不擋，輸出為空不擋；舊格式報告不檢查 | 「這列沒有檢查到任何東西」 |
 | **Taki** | **不能包含** `should work` / `looks good` / `應該可以` / `看起來沒問題` 等 hedge 語 | 「verifier 只能拿 exit code 講話」 |
 | **Anon** | 至少一個 file path reference（regex 抓 `*.py` / `*.md` / `*.yml` / `*.yaml` / `*.json` / `*.toml` / `*.txt` / `*.sh` / `*.cfg`）| 「沒看到檔案路徑 reference」 |
 
 舊報告沒有 `## Verdict` 時仍接受唯一一行獨立 verdict，敘述中提到的詞不算。
 🟡 爽世的 `## Dropped candidates` 段不計入 must-fix 抽取，也不算列了 must-fix 或 evidence。
 沒有 `## Commands` 的舊驗證報告只接受單一 exit code，避免匿名結果互相抵銷。
+
+🟣 Taki 的零工作量檢查有幾種形狀不處理：只有 `skipped`／`deselected` 的 pytest 摘要、`xfailed`、
+其他 runner 的措辭（例如 ruff 的 `No Python files found`、jest 的 `No tests found`），以及用中文寫
+「全部略過」卻沒有英文略過標記的摘要。離線重播：2026-12-03 以本機最近 200 份真實驗證報告重播，
+零工作量條件命中 0 份（沒有發現誤擋，也沒有真實命中）。
+
+🟣 Taki 的「零工作量」判準來自兩個方向相反的真實事件。2026-08-13：pre-commit 收到未展開的
+檔名清單，每個 hook 都印 `(no files to check)Skipped`、exit 0，被當成通過，所以擋下。
+2026-10-23：把教訓寫成「整份輸出不得出現略過標記」，卻誤擋了正確的多 hook 執行（不適用的 hook
+本來就會印標記，適用的印 `Passed`），所以不擋標記本身，只擋「同一列有標記、卻沒有 `Passed` 或
+「N passed」」。輸出為空（例如 `git status --short`）是正確結果，不算零工作量。確實沒有適用檢查的
+檔型，把該列移到報告的 `## Not checked` 段並寫原因；那一段不計入 `## Commands`，也不是通過的證據。
+只收 pre-commit／prek 與 pytest 的三個標記；其他 runner 的零工作量措辭尚未處理。
 
 ### 🟡 Soyo must-fix 計次
 

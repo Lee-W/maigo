@@ -467,6 +467,16 @@ def check_anon(out: str) -> None:
     emit("approve", "愛音 (Anon) 輸出含 file path reference")
 
 
+# 2026-08-13：pre-commit 收到未展開的檔名清單（一整串變成一個路徑），每個 hook 都
+# (no files to check)Skipped、exit 0，被讀成通過，其實什麼都沒檢查。
+# 2026-10-23：反方向的教訓——多 hook runner 的正常輸出裡，不適用的 hook 本來就會印
+# 略過標記；只禁字樣會誤擋正確的執行。所以判準是「這一列有略過標記，且沒有做了事的證據」。
+_ZERO_WORK_RE = re.compile(
+    r"no files to check|no tests ran|collected 0 items", re.IGNORECASE
+)
+_WORK_DONE_RE = re.compile(r"\bPassed\b|(?<![\d.])[1-9][\d,]*\s+passed\b")
+
+
 def check_taki(out: str) -> None:
     exit_codes = re.findall(r"exit\s+(-?[0-9]+)", out)
     if not exit_codes:
@@ -482,6 +492,7 @@ def check_taki(out: str) -> None:
     if verdict == "PASS":
         commands = _report_section(out, "Commands")
         results: dict[str, int] = {}
+        summaries: dict[str, str] = {}
         if commands is None:
             # A single legacy result is unambiguous; multiple anonymous results
             # cannot establish which failed check was rerun.
@@ -496,7 +507,7 @@ def check_taki(out: str) -> None:
                 if not line.strip():
                     continue
                 match = re.fullmatch(
-                    r"\s*[-*]\s+`([^`]+)`\s*[—-]\s*exit\s+(-?[0-9]+)\b.*", line
+                    r"\s*[-*]\s+`([^`]+)`\s*[—-]\s*exit\s+(-?[0-9]+)\b(.*)", line
                 )
                 if match is None or not match.group(1).strip():
                     emit(
@@ -505,11 +516,25 @@ def check_taki(out: str) -> None:
                     )
                     return
                 results[match.group(1).strip()] = int(match.group(2))
+                summaries[match.group(1).strip()] = match.group(3)
         if not results or any(code != 0 for code in results.values()):
             emit(
                 "block",
                 "立希 (Taki) 宣告 PASS，但仍有 command 最新 exit code 非 0，或沒有檢查結果。請重跑失敗的檢查；其他 command 成功不能抵銷失敗。",
             )
+        for command, summary in summaries.items():
+            marker = _ZERO_WORK_RE.search(summary)
+            if marker and not _WORK_DONE_RE.search(summary):
+                emit(
+                    "block",
+                    f"立希 (Taki) 宣告 PASS，但 `{command}` 這列的摘要顯示沒有檢查到任何東西"
+                    f"（{marker.group(0)}），同一列也沒有 Passed 或「N passed」。"
+                    "2026-08-13 曾有一次 pre-commit 因檔名清單沒展開，每個 hook 都 "
+                    "(no files to check)Skipped 卻被當成通過。改法：(1) 檔名逐一列出並加引號"
+                    "（或用陣列）重跑，這一列寫出適用 hook 的 Passed 狀態或 pytest 的「N passed」；"
+                    "(2) 若這個檔型確實沒有適用的檢查，把這列移到 `## Not checked` 並寫原因"
+                    "——它不是通過的證據。",
+                )
 
     hedge_patterns = [
         r"should\s+work",
