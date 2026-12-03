@@ -55,7 +55,8 @@ live in [`skills/narration`](skills/narration/SKILL.md).
 
 - **`hooks/`** = 機器擋：machine-enforced checks inside a **Claude Code** session —
   Claude Code's harness runs the scripts under `hooks/` and blocks the turn
-  automatically; the agent cannot bypass them. Example: 🩵 Tomori 沒寫 plan path →
+  automatically; there is no way around them except the escape hatches documented in
+  [hooks reference](docs/reference/hooks.md). Example: 🩵 Tomori 沒寫 plan path →
   `teammate_quality_check.py` block；任務宣告完成沒跑 test →
   `verify_completion.py` block.
   **Codex 也有 lifecycle hook runtime，但 Maigo 的 Codex manifest 會用空的
