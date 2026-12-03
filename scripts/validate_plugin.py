@@ -889,9 +889,38 @@ CONTRIBUTOR_REQUIRED_SECTIONS: tuple[str, ...] = ("Verification quirks",)
 _MD_SUBHEADING_RE = re.compile(r"^#{2,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$", re.MULTILINE)
 
 
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
+def _strip_fenced_blocks(text: str) -> str:
+    """逐行去掉 fenced code block（CommonMark 基本規則），其餘行原樣保留。
+
+    開頭：最多三個空白縮排後接至少三個反引號或波浪號（反引號圍欄的 info string 不得含反引號）。
+    結尾：同一種字元、長度不少於開頭、同一行沒有其他內容；沒有結尾就延伸到檔尾。
+    """
+    kept: list[str] = []
+    fence: str | None = None
+    for line in text.splitlines():
+        if fence is None:
+            m = _FENCE_OPEN_RE.match(line)
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence = m.group(1)
+                continue
+            kept.append(line)
+        else:
+            stripped = line.strip(" ")
+            if (
+                len(line) - len(line.lstrip(" ")) <= 3
+                and len(stripped) >= len(fence)
+                and set(stripped) == {fence[0]}
+            ):
+                fence = None
+    return "\n".join(kept)
+
+
 def _markdown_subheadings(text: str) -> set[str]:
     """回傳 H2–H6 的標題文字（不分層級）；fenced code block 裡的標題不算。"""
-    body = _FENCED_CODE_RE.sub("", text)
+    body = _strip_fenced_blocks(text)
     return {m.group(1).strip() for m in _MD_SUBHEADING_RE.finditer(body)}
 
 

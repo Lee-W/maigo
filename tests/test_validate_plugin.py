@@ -1385,6 +1385,70 @@ class TestCheckContributorInstructions:
 
         assert validate_plugin.check_contributor_instructions().passed
 
+    # 2026-12-03 審查 check_contributor_instructions 時實測發現：舊的 fenced code
+    # 判斷只認三個反引號，`~~~` 圍欄與未閉合圍欄裡的標題被誤判成重複標題。
+    @pytest.mark.parametrize(
+        ("claude", "passes"),
+        [
+            pytest.param(
+                "@AGENTS.md\n\n~~~markdown\n## Verification quirks\n~~~\n",
+                True,
+                id="tilde-fence-heading-ignored",
+            ),
+            pytest.param(
+                "@AGENTS.md\n\n```markdown\n## Verification quirks\n",
+                True,
+                id="unclosed-fence-runs-to-eof",
+            ),
+            pytest.param(
+                "@AGENTS.md\n\n```markdown\nnote\n```\n\n## Verification quirks\n",
+                False,
+                id="heading-after-closed-fence-fails",
+            ),
+            pytest.param(
+                "@AGENTS.md\n\n````markdown\n```\n## Verification quirks\n````\n",
+                True,
+                id="four-backtick-fence-not-closed-by-three",
+            ),
+            pytest.param(
+                "@AGENTS.md\n\n````markdown\n```\n````\n\n## Verification quirks\n",
+                False,
+                id="heading-after-four-backtick-close-fails",
+            ),
+            pytest.param(
+                "@AGENTS.md\n\n~~~markdown\n```\n## Verification quirks\n",
+                True,
+                id="tilde-fence-not-closed-by-backticks",
+            ),
+            pytest.param(
+                "@AGENTS.md\n\n    ```\n## Verification quirks\n",
+                False,
+                id="four-space-indent-is-not-a-fence-opener",
+            ),
+            pytest.param(
+                "@AGENTS.md\n\n```markdown\n``` trailing\n## Verification quirks\n",
+                True,
+                id="closer-with-trailing-text-keeps-fence-open",
+            ),
+            pytest.param(
+                "@AGENTS.md\n\n~~~~markdown\n~~~\n## Verification quirks\n",
+                True,
+                id="shorter-tilde-closer-keeps-fence-open",
+            ),
+        ],
+    )
+    def test_fence_handling_follows_commonmark(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        claude: str,
+        passes: bool,
+    ):
+        self._write(tmp_path, claude, _AGENTS_MD_MINIMAL)
+        monkeypatch.setattr(validate_plugin, "ROOT", tmp_path)
+
+        assert validate_plugin.check_contributor_instructions().passed is passes
+
     @pytest.mark.parametrize(
         ("claude", "agents", "expected"),
         [
