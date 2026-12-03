@@ -195,6 +195,7 @@ Orchestrator 對使用者說話時戴上旁白的臉——開場、收場、卡�
   orchestrator 先寫好帶 `env AIRFLOW_HOME=<scratch>` 的 test-command，愛音實作時把它換成新測試檔、
   順手拿掉前綴，Stop hook 連三輪報「20 errors」——全是 pytest 去重建 `~/airflow/airflow.db` 失敗，
   不是程式碼問題，卻每輪擋下 orchestrator。
+- **commit 與交辦下一棒之前**，除了確認沒有 agent 在跑，再執行一次 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/mutation_worktree.py" list --cwd <工作樹>`；有殘留就用 `remove --path` 清掉，不手動刪目錄。
 
 ### Commit message draft + 落地
 

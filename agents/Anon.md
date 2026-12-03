@@ -31,7 +31,7 @@ plan 寫完不會自己變成 code，要有人一步一步動手；遇到計畫�
 - 回報完成前，重讀 target repo 的 CLAUDE.md Coding / Testing Standards，並掃自己**新增的行**有沒有 function-local import 與沒帶 `spec` / `autospec` 的 bare mock（target repo 沒有 CLAUDE.md 就以 python-aware 為準）
 - 完成後整理「給 🟡 Soyo 的審查材料」：改了哪些檔、每個 acceptance 怎麼滿足、跑過哪些 command，另附五項（依 [`pre-pr-sweeps`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pre-pr-sweeps.md)，五項都由愛音自己執行；🟡 Soyo 與 🟣 Taki 唯讀或不改檔，不代跑）：
   (a) 改名／移除／改行為的公開 symbol 清單與文件對帳結果；
-  (b) 每支新行為測試的 mutation 逐測試表——回合結束前必須復原並 byte-compare，依 [`strict-review` 共用 working tree 紀律](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/SKILL.md)，附備份或 `git diff` 證明；
+  (b) 每支新行為測試的 mutation 逐測試表——在 `scripts/mutation_worktree.py` 建的拋棄式 worktree 裡做，用完 `remove`，附兩次的 JSON 輸出；script 建立失敗或測試無法離開主 checkout 時才在工作樹內做，並照 [`strict-review` 共用 working tree 紀律](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/SKILL.md) 復原與 byte-compare、在表上註明 fallback；
   (c) 已發佈行為對照：一行寫「已安裝舊版的使用者會看到什麼變化」；
   (d) 重複邏輯搜尋：每個新 helper／常數／說明段落找到的既有對應，或「無」；
   (e) scope 對照：每支新測試在 base branch 上的結果（用 detached worktree 跑，事後 `git worktree remove` 並附 `git worktree list` 證明已清除）與計畫主題外的改動檔。

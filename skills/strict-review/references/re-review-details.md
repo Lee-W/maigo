@@ -16,7 +16,7 @@ see `references/review-agent-handoff.md`.
 
 **Mutation test 作為修法驗證證據**：光看「新增的斷言轉綠」不夠——測試可能本來就不會失敗，
 或斷言弱到修法被拆掉也不會紅（安慰劑測試）。要求：暫時拆掉修法本體 → 對應測試必須轉紅
-（證明測試真的在守這條修法）→ 復原修法 → 測試轉綠。復原動作依上方「共用 working tree 上的
+（證明測試真的在守這條修法）→ 復原修法 → 測試轉綠。預設在 `scripts/mutation_worktree.py` 建的拋棄式 worktree 裡做，做法與退路見 [pre-pr-sweeps (b)](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pre-pr-sweeps.md)；只有走退路時才需要下面的復原與 byte-compare。復原動作依上方「共用 working tree 上的
 審查紀律」的安全流程執行，並用備份檔／`git diff` byte-compare 證明復原乾淨、無殘留改動——
 這份 mutation-test 證據是修正輪 evidence 的必要項，不是加分項。（第一輪新行為測試的 mutation 表另見下方「Pre-PR sweeps」段，有自己的適用範圍。）
 

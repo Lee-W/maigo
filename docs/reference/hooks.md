@@ -20,6 +20,7 @@ Codex command 仍會顯式執行 review / verification，不共用兩端不同�
 | commit 不加 `Co-Authored-By:` trailer（散文出處：[commit-message](https://github.com/Lee-W/maigo/blob/main/skills/commit-message/SKILL.md) 的 Trailers 段） | `hooks/commit_trailer_check.py` | L2 hook | PreToolUse（Bash） |
 | `.maigo/` 產物不寫舊固定檔名，也不寫分目錄之前的扁平檔名 | `hooks/legacy_artifact_path_check.py` | L2 hook | PreToolUse（Write／Edit） |
 | `.maigo/` 產物路徑由 script 決定，agent 不自己組 | `scripts/artifact_path.py` | L1 結構 | 各 command 寫產物前呼叫 |
+| 變異驗證不在共用工作樹做 | `scripts/mutation_worktree.py` | L1 結構 | 🎀 愛音做 mutation 前呼叫 |
 | 五位角色的輸出符合最低規格（見下方「各角色擋的條件」）；🩵 Tomori 的 plan 驗收條件與 `delegation_criteria_check.py` 同一判準 | `hooks/teammate_quality_check.py` | L2 hook | SubagentStop |
 | 宣告完成前，測試沒有新的失敗 | `hooks/verify_completion.py` | L2 hook | Stop |
 | （不強制規則）記錄 subagent 的 token 用量，供 Stop 摘要與 `scripts/token_usage_summary.py` 使用 | `hooks/token_usage.py` | 觀測 | PostToolUse（Agent）、SubagentStop |

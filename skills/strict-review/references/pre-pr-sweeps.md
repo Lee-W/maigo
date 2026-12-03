@@ -59,7 +59,8 @@ from the diff by reading.
 
 **Rule.** Every test added or rewritten to guard a behaviour comes with a per-test
 mutation row: remove or invert the guarded line, name the assertion that turns red,
-restore, and confirm the suite is green again. 🎀 Anon runs the mutation (Anon has Edit);
+restore, and confirm the suite is green again. 🎀 Anon runs the mutation (Anon has Edit), in a throwaway worktree created by
+`scripts/mutation_worktree.py`, never in the shared working tree unless the fallback below applies;
 🟣 Taki does not edit files. Also confirm the repo's CI actually collects each new test
 file (the repo's test-path configuration, not only a local run).
 
@@ -69,8 +70,9 @@ file (the repo's test-path configuration, not only a local run).
 was missing from the CI test-path list, so CI never ran it. Another PR drew the comment
 "This assertion can't fail" (#74626).
 
-**How to check.** Executed by 🎀 Anon (she edits, then restores and byte-compares); 🟡 Soyo
+**How to check.** Executed by 🎀 Anon (she edits inside the throwaway worktree and removes it afterwards); 🟡 Soyo
 reads the table and the repo's test-path configuration, and does not mutate anything.
+- Create the throwaway worktree first: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/mutation_worktree.py" create --cwd <working tree> --label <task>`. It copies HEAD plus every uncommitted and untracked change; ignored files (virtual environments, build output) are not copied, so build the test environment inside the returned `path` (for uv projects run with `uv run --directory <path>` and confirm the module under test imports from `<path>` before trusting a red). Mutate and run tests only there, then run `remove --path <path>` and attach both JSON outputs to the mutation table. Fall back to the in-place recipe (backup and three-way compare, `evidence-discipline.md` section 24) only when `create` exits non-zero, or when the repo's tests cannot run outside the main checkout (a repo-aware skill says so, or building the environment in the worktree fails); write "fallback: <reason>" in the table.
 - Run the mutation per test (or with `-v`) and record a small baseline → post-mutation
   table; the recipe and the restore discipline (backup, byte-compare, shared working tree
   rules) are in the "Mutation test 作為修法驗證證據" paragraph of

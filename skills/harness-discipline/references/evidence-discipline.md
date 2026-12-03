@@ -603,6 +603,8 @@ grep 呼叫點不算證據——測試 helper 可能被別條路徑間接存取�
 
 ## 24. 對有未 commit 改動的檔做 mutation canary，還原不能用 `git checkout`
 
+預設不在共用工作樹做 canary：用 `scripts/mutation_worktree.py` 建拋棄式 worktree，見 [pre-pr-sweeps (b)](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pre-pr-sweeps.md)。本節的還原手法是 script 建立失敗、或測試無法離開主 checkout 執行時的退路；「驗證產生檔的冪等性」變體不受影響。
+
 做 mutation canary（暫時改壞 → 確認測試轉紅 → 還原）時，還原手法取決於**該檔現在跟
 HEAD 差在哪、那些差異要不要留**：
 
