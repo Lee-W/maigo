@@ -5,6 +5,13 @@ All notable changes to Maigo are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## v0.81.1 (2026-12-04)
+
+### Fix
+
+- **dispatch**: honor explicit model requirements
+- **describe-pr**: show the copyable PR body once
+
 ## v0.81.0 (2026-12-03)
 
 ### Feat
