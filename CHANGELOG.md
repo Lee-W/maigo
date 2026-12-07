@@ -5,6 +5,12 @@ All notable changes to Maigo are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## v0.81.2 (2026-12-07)
+
+### Fix
+
+- **board**: treat successful StatusContext checks as green
+
 ## v0.81.1 (2026-12-04)
 
 ### Fix
