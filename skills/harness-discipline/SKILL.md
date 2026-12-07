@@ -71,7 +71,7 @@ PR 類產物依作者分流（別人的 PR 在 `review/<id>/`、自己的在 `pr
 - **證據必須獨立於嫌疑來源**：斷言資料狀態要先查 git 歷史、判監控工具要取帶外真相、
   分析自產 log 要用結構化欄位而非 substring、定罪某次改動要跑對照組、單點觀測不能
   當全稱結論（換一個會改變結果的觀測點來隔離）——具體案例見
-  [`references/evidence-discipline.md`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/evidence-discipline.md)；接外部資料源前先做有界 PoC 也在該檔（§22）；寫進設定的外部 ref（Actions tag 等）先用 API 確認存在見 §26。
+  [`references/evidence-discipline.md`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/evidence-discipline.md)；接外部資料源前先做有界 PoC 也在該檔（§22）；寫進設定的外部 ref（Actions tag 等）先用 API 確認存在見 §26；寫「新測試修正前必紅」類驗收條件前讀 §28（回歸偵測與護欄測試要分開）。
 - **shell／工具的沉默失敗**：zsh glob 不加引號會讓命令根本沒跑（不是「查無結果」）、
   `uv run` 會無聲換掉 editable install、heredoc 只餵最後一個指令、zsh 的 `path` 變數會蓋掉
   `PATH`、profile alias 讓 `cp`／`mv`／`rm`／`cd` 靜默失效、zsh 的 `$var:x` 修飾符與 BSD `sed` 不認 `\b`——這些都是指令回報成功或根本沒跑，卻沒做到

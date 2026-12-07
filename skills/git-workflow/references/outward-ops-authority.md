@@ -166,3 +166,10 @@ user relies on daily.
 - This governs **who presses run**. Whether to choose a reversible approach is a
   separate rule — see the「破壞性操作先給可逆做法」section (under Scope discipline) of
   [`harness-discipline`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/SKILL.md).
+
+## Auto mode blocks some local git commands: take the alternative path, don't retry with another tool
+
+Claude Code's auto mode permission classifier can block local git commands that rewrite or discard state. When one is blocked, take the alternative path below. Do not switch tools to retry the same action.
+
+- **`git reset --hard` on a branch that has local-only commits** is blocked as irreversible local destruction. The whole command line is blocked, so a backup tag created earlier in the same command line was not created either. Instead: `git switch -c <new branch> <target sha>`, push with `git push <remote> <new branch>:<remote branch>`, and leave the old branch untouched. Case (apache/airflow #76524): aligning a worktree branch to the PR head was blocked this way; the new-branch route finished the same job with no risk.
+- **`git commit --amend`** is blocked as Git Destructive. When the user only said "commit", don't try amend first: make a new commit, or ask whether they want an amend or a new commit. Whether to fixup or squash is the user's call later.

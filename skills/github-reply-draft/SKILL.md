@@ -87,8 +87,12 @@ the reviewer asked why or the change differs from their suggestion, otherwise
 it goes in a note outside the code block for the user to decide on.
 Cut: preamble, restating the reviewer's comment, hedging phrases
 ("hopefully this addresses...", "I believe this should..."), verification
-narrative ("I re-ran the comparison and got the same result"), the process
-of what was done, and anything the reviewer can already see from the diff.
+narrative ("I re-ran the comparison and got the same result"), a disclaimer
+about an unverified version ("I did not test vX"; if the reviewer really needs to
+know something was not verified, state it as one fact in the PR description, not in
+the reply), a courtesy prefix ("Took the wording as suggested;"), the process
+of what was done, and anything the reviewer can already see from the diff. Case (apache/airflow
+#75369): the author cut the disclaimer and courtesy-prefix lines from the drafts they posted.
 
 The user will ask for more, not less — default short.
 

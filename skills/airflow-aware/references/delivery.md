@@ -203,6 +203,10 @@ run exposed it. Both fixes took the same test file to a full pass on two consecu
 is updated back automatically was not verified. The root fix is still a dedicated worktree and venv
 (the dedicated-environment bullet above).
 
+## A cherry-picked provider source fix on a release branch does not reach the PROD image
+
+When the provider version already has a final tag, the distribution build prints `The 'final' tag ... exists. Skipping the package.` and the PROD image installs the already-published version that the constraints pin from PyPI instead of the branch's source. The symptom is that the CI-image unit tests are green while the PROD-type jobs (e2e, docker-compose, K8S) are red. Diagnose: look in the build log for "Skipping the package" and at the provider version in the PROD constraints, then run `git merge-base --is-ancestor <fix> providers-<name>/<ver>` to see whether the published version contains the fix. If it does not, cap the dependency's upper bound on the release branch and re-lock, then remove the cap once a provider release containing the fix is published. Case (#76524): celery 5.7.0 removed a module; the cherry-picked #76591 had no effect on the PROD jobs, and a `<5.7` cap fixed them.
+
 ## Bot-opened CI-upgrade backport PRs: find the main follow-up, and push only with explicit say-so
 
 Applies to a bot-opened `[v3-x-test] Upgrade important CI environment` backport PR whose checks are widely red while the release branch itself is green. The bot regenerates such PRs on its own schedule.
@@ -276,3 +280,4 @@ Scope gate: applies in a checkout where `origin` is a personal or organization f
   `git fetch upstream pull/<n>/head:refs/remotes/upstream/pr/<n>`, then
   `git worktree add --detach .worktrees/review-<n> upstream/pr/<n>`. Take the merge-base against `upstream/main`, not `origin/main`. `git fetch origin pull/<n>/head` fails with `couldn't find remote ref`.
 - **Pass `--repo apache/airflow` to maigo's scripts.** For `review_report.py`, `artifact_path.py` and the like, use the value `gh repo view` returns (`apache/airflow`), not the fork's `<owner>/airflow` taken from `origin`. With the fork's name the artifact path is computed as `review/airflow-<N>` instead of the `apache/airflow` path, and `check-coverage` reports `report_missing_or_legacy` for a report that exists.
+- **Compare your own PR's pushed head against local `HEAD` with `git fetch origin <branch>`.** Your own branch lives on the fork (`origin`), unlike another author's PR head. Run `git cat-file -t <headRefOid>` to confirm the object arrived, then `git range-diff <base>..<pushed> <base>..HEAD` to confirm the patches are equivalent (differing SHAs can be just a rebase).

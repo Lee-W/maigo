@@ -35,6 +35,10 @@ Loaded on demand by [`skills/harness-discipline/SKILL.md`](https://github.com/Le
 3. 用 `&&` 串接的命令鏈，前面一條這樣掛掉會讓後面全部不執行——別讓「後面沒跑」被誤讀成
    「後面沒事」。
 
+### 要展開的 glob：清理指令遇空目錄也會中止
+
+上面的「加引號」適用於**不該展開**的參數。清理用的 `rm -rf dist/*` 本來就要展開，遇到空目錄時 zsh 同樣報 `no matches found` 並讓整行中止。清整個目錄就直接 `rm -rf dist`（或 `dist/*(N)`，但不能寫在 eval 包起來的指令裡）。收尾用 `/bin/ls -d <path>` 證明路徑已不存在：被 git 忽略的產物 `git status` 看不到，清理根本沒跑也顯示 0 行，不能當證據。
+
 ### 同源：zsh 不對未加引號的變數做 word splitting
 
 bash 會依 `IFS` 把未加引號的變數拆成多個字，**zsh 預設不會**。所以 bash 慣用的
@@ -218,5 +222,9 @@ word boundary 或 lookaround 的批次替換，用 `perl -pi -e 's/(?<!\w)old_na
 **規則**：交辦會跑指令的 agent 時，交辦文附上[交辦合約](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/delegation-contract.md)的指標；指令形狀與被擋就停的五條條文在合約第 2、3 節。
 
 **理由**：複合指令會被 harness 內建的安全檢查擋下——檢查器無法確定自己讀對了整條指令，就不能排除危險的刪除，即使那條指令本身沒有任何刪除動作。實例：agent 把整個 provider 的單元測試、`ruff check`、`ruff format --check` 與結尾的 `git status` 串成一條，被擋下；它依規定停手，三項驗收條件沒有結果，多耗一輪來回，拆成每次一條單純指令後全部順利跑完。同一輪另有一次漏了 `--directory`：`uv run` 在主 checkout 執行並在那裡安裝了套件（事後確認工作區乾淨）。
+
+### 下載並執行套件的指令
+
+auto mode 下，交辦文要求 subagent 跑 `npx -y <pkg>` 這類下載並執行套件的指令時，整個 Agent 呼叫會在 spawn 前被擋下，且沒有說明原因。驗證 mermaid 之類產物時，交辦只要求讀檔做語法檢查（引號、括號配對、class 指到的節點 id 存在）；真的要 render，請使用者自己跑（`! npx -y @mermaid-js/mermaid-cli -i <file> -o <file>.svg`）或貼到 GitHub 預覽。不繞過。
 
 相關：第 3 節（heredoc 與複合指令）、第 2 節的「harness 呼叫的測試指令是 argv」講的是別的事，與本節不重疊。

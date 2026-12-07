@@ -58,3 +58,20 @@ Case: a review's naming-enumeration pass ran a two-dot diff against a local
 had touched `sandbox/modal.py`, and two of that commit's pre-existing names
 got flagged as naming violations introduced by the branch under review —
 neither line was written by that branch.
+
+### Restore a ref's tree for a baseline with `checkout-index` or a shared clone, not `git archive`
+
+When you restore a ref's tree in a scratch directory to compare against or diff
+with, don't use `git archive`: it applies `.gitattributes` `export-ignore`, so the
+exported tree is missing files. Use `GIT_INDEX_FILE=<tmp> git read-tree <ref>`
+followed by `git checkout-index -a --prefix=<dir>/` (the real index is untouched,
+no stash), or `git clone --shared --no-checkout` plus sparse-checkout.
+
+How to apply: before comparing, confirm the exported tree contains the paths you
+expect. When the baseline itself fails verification, suspect the export method
+before suspecting the baseline.
+
+Cases (apache/airflow): in #74026 the exported tree lacked `dev/breeze`, so
+`uv lock --check` reported "not a workspace member" and the baseline looked broken;
+in an SDK release-candidate diff against a tag, the `export-ignore`d gradle wrapper
+files were hidden from the comparison.

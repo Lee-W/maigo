@@ -85,7 +85,7 @@ check baked in, not just a hash. See
 
 ### Fold polish / tangled hunks / fix on the surfacing branch
 
-- 尚未 release 的 introducing commit：review 帶來的 polish（rename、docstring、perf nit、補測試）預設 `--amend` 進該 commit，不另開 follow-up；只有真正獨立、或 commit 已在 PR 被 review 中才另開。
+- 尚未 release 的 introducing commit：review 帶來的 polish（rename、docstring、perf nit、補測試）預設 `--amend` 進該 commit，不另開 follow-up；只有真正獨立、或 commit 已在 PR 被 review 中才另開。Claude Code auto mode 的權限 classifier 會把 `--amend` 判成 Git Destructive 擋下；被擋（或使用者只說「commit」）時改開新 commit 或先問，不繞過。
 - 多條 review thread 同時重塑同一個函式／迴圈時，amend 進**最新的 tip**，不要手工重建從未存在過的中間態。偏離 split-amend 計畫時要明講。
 - 由 in-flight branch 自己引出的 lint／type／test 失敗，修在**那條 branch**，不是從 main 另切新 branch。
 
@@ -111,7 +111,7 @@ See
 - 量化改動規模（「刪掉什麼」「diff 多大」）前先確認真正的 merge-target 基準：`git diff upstream/main..HEAD`、`git show upstream/main:<file>`，不要拿 branch tip 當基準。
 - 列舉「這個 diff 新增了哪些行」（命名列舉、洩漏掃描）一律用 `git merge-base <base> HEAD` 或三點式 `git diff <base>...HEAD`，**不用兩點式**——本地 base 前進後兩點式會混進別人的 commit，產生看起來正常的假陽性。
 
-[`references/diff-baselines.md`](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/references/diff-baselines.md)（理由、驗證步驟與案例，陳述 diff 規模或列舉新增行前讀）
+[`references/diff-baselines.md`](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/references/diff-baselines.md)（理由、驗證步驟與案例，陳述 diff 規模或列舉新增行前讀；用 `git archive` 或匯出樹做基線前也讀）
 
 ## Pushing and opening a PR
 

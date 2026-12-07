@@ -445,8 +445,14 @@ fact.
 ### `providers/common/ai`'s sandbox tests fail on macOS, unrelated to branch content
 
 Running `uv run --project providers/common/ai pytest
-providers/common/ai/tests` on macOS locally gets a stable **12 failed / 1380
-passed**, all in
+providers/common/ai/tests` on macOS locally gets a stable set of failures under
+`sandbox/` (`sandbox/test_base.py` and `sandbox/test_sbx.py`; BSD `find` has no
+`-printf`). The count varies with the version (12 and 38 have both been observed),
+so recognise them by location and shape, not by a number. When the PR does not
+touch `sandbox/`, pass
+`--deselect providers/common/ai/tests/unit/common/ai/sandbox` and say so in the
+report. The first observation was a **12 failed / 1380
+passed** run, all in
 `.../tests/unit/common/ai/sandbox/test_base.py::TestDefaultFileOperations`
 (round-trip, binary content, hostile filenames, `list_directory`, oversized
 file). Every failure raises the same shape of `SandboxError` claiming a
@@ -459,7 +465,7 @@ SandboxError: '/private/var/folders/.../pytest-of-<user>/pytest-NNN/<tmpdir>/a.t
 ```
 
 This is not a regression: confirmed by diffing the branch against `main` —
-`sandbox/`'s src and tests were byte-identical, yet the same 12 failed. The
+`sandbox/`'s src and tests were byte-identical, yet the same failures appeared. The
 suspected (unconfirmed) root cause is a macOS `/tmp` → `/private/var`
 realpath mismatch defeating the sandbox's path allowlist check — that's a
 guess, not something read through the comparison logic yet.
@@ -532,7 +538,9 @@ the **first** `git commit` with `files were modified by this hook` — that's
 not a real problem, just the hook's own rewrite landing on disk between the
 first and second attempt. `git add` the reformatted file and commit again;
 the second attempt is green because there is nothing left to rewrap. Keep
-doc-example lines short to begin with to avoid the extra round trip.
+doc-example lines short to begin with to avoid the extra round trip. The reverse also holds: a line you
+split by hand that fits back on one line gets joined again by the hook (observed 2026-11-10). Don't
+split lines by hand; let the hook format them.
 
 ### `ANSWER=no` skips breeze's interactive rebuild prompt (background for several entries below)
 
@@ -678,7 +686,7 @@ Four setup failures in sub-projects look like a regression in the PR but are the
   separately.
 - `uv run --project airflow-core pytest …` fails with `ModuleNotFoundError: airflow_shared` unless
   `PYTHONPATH` lists every `shared/<dist>/src` directory (expand the glob; `PYTHONPATH` does not; the docs-build entry below makes the same point about every
-  `<worktree>/shared/*/src`).
+  `<worktree>/shared/*/src`). `--project providers/common/ai` needs the same: without it the `caplog` / `cap_structlog` fixtures error at setup with `ModuleNotFoundError: airflow_shared` (a large number of errors), so the caplog-dependent tests never ran and the result is not evidence (#76974, #76585).
 - Breeze's own tests run as `uv run --project dev/breeze pytest …` (inferred from its `uv.lock` existing, not run, so `--frozen` should work there).
 - A freshly created verification worktree builds its venv with whatever interpreter `uv` picks, which can be newer than the
   one the main checkout uses (3.15 against 3.12 in the observed case). On that newer version `pyarrow` and
@@ -708,6 +716,7 @@ cd <worktree> && env AIRFLOW_HOME=<fresh-dir> PYTHONPATH=shared/secrets_masker/s
 - In a brand-new worktree, sync once first with `uv run --project task-sdk --python 3.12 --frozen python -c "import numpy"`; otherwise the provider environment lacks `numpy` and collection dies the same way.
 - The pandas and deltalake serde tests can still fail in that environment because `pyarrow` / `deltalake` are missing. Call them unrelated to the PR only after the same tests were run on the base branch.
 - Do not add packages ad hoc with `uv run --with <package>`; a subagent doing that is stopped by the permission classifier.
+- Case: run locally, task-sdk's `test_task_runner.py` hits three environment-caused reds at once: `test_xcom_pull[dataframe_value-*]` lacking `pyarrow`, a `masks_secrets` test lacking `kubernetes`, and `TestTriggerDagRunOperator` red on a non-UTC host (green with `TZ=UTC`, see the "non-UTC host needs `TZ=UTC`" section above). Don't hard-code a total; reconcile against the merge-base baseline described in "A baseline comparison needs a fresh merge-base worktree" above.
 
 ### `verify_completion` in this repo
 

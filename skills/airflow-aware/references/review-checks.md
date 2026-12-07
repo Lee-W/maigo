@@ -1141,6 +1141,18 @@ floor.
 
 Source: 2026-09-29 vendor-provider extra-floor fix (apache/airflow #73532 sibling floor).
 
+**A floor on a shared third-party dependency also moves the whole workspace.** In the uv workspace's
+lowest-direct CI ("Low dep tests: providers"), every workspace member's dependencies count as direct,
+so a floor on a shared third-party package (for example `mcp`) in one provider's extra or dev group
+decides the single version every provider resolves. Too low breaks other providers' drift tests
+(#76000: an extra's `mcp>=2.0.0` made lowest-direct install mcp 2.0.0, and a Databricks test that
+checks an error message only mcp 2.2.0 added went red). Too high can block co-installing with another
+framework (one framework pins `mcp<2.2`). Put a floor that only tests need in the dev group, and keep
+the extra at the floor the code actually needs. Verify with `uv run --with <pkg>==<floor>` on the
+affected test, plus a negative control at the old floor.
+
+Source: 2026-11-13 shared-dependency floor (apache/airflow #76000).
+
 ## 10.34 A provider hook's connection-field parsing: rejected credentials fail closed, nullable form strings accept `null` and JSON, validation errors never echo the value *(Request changes)*
 
 **Scope gate**: applies when a diff touches how a provider hook reads or validates connection

@@ -353,14 +353,25 @@ de-duplicate no longer held and was not rewritten; a comment that only
 explained the next line (`# No SQL-side ORDER BY` above `sorted()`) was called
 "very AI-toned" and the author deleted it because the paragraph below already
 explained; a hunk that only re-wrapped lines was asked to be reverted; a comment
-was flagged as out of date to "revisit". A comment says why, not what the line
+was flagged as out of date to "revisit". A second case (apache/airflow #74451):
+after `common.ai` hooks changed to fail closed instead of falling back, a
+reviewer caught one leftover description of the old mechanism per round for
+three rounds: an `.rst` note and a test docstring, another `.rst` that still
+said it raised `ImportError`, and a test comment that still said it caught
+`TypeError` and fell back. Tests and the docs build pass on all of these. A
+comment says why, not what the line
 does. How to apply: before finishing a PR, for each block touched by a design
 change, grep its old name (the singular, the old mechanism name) and read every
 comment and log line again; before pushing, scan `git diff` for hunks that
-change only wrapping or indentation and revert them. It pairs with the
-enumeration flow in `maigo:change-site-enumeration`. Evidence strength: one PR
-(#71072); medium confidence, to be raised if the same shows up on other PRs or
-other reviewers.
+change only wrapping or indentation and revert them. For a behavior change,
+first list the old mechanism's keywords (a removed exception class, a function
+name, "fallback" / "catches" style wording, a removed environment variable
+name) and grep `src/`, `tests/`, `docs/` and examples for **each one
+separately**; one combined alternation makes it feel scanned while the misses
+stay hidden. It pairs with the
+enumeration flow in `maigo:change-site-enumeration`. Evidence strength: two PRs
+(#71072, #74451); medium confidence, to be raised if the same shows up on other
+reviewers.
 
 **Keep the comments that record a reason through a rewrite or move.** When
 code is rewritten or moved, the comments and docstrings that explain why it is
