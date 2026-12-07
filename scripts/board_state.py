@@ -566,8 +566,18 @@ def _ci_status(rollup: list[dict]) -> str:
         return "green"
     has_pending = False
     for check in rollup:
+        state = check.get("state")
+        if check.get("__typename") == "StatusContext" or (
+            state is not None and not check.get("status")
+        ):
+            # StatusContext 只有 `state`，`conclusion` 永遠是 null——不能當 pending。
+            if state in {"FAILURE", "ERROR"}:
+                return "red"
+            if state in {"PENDING", "EXPECTED"}:
+                has_pending = True
+            continue
         conclusion = check.get("conclusion")
-        status = check.get("status") or check.get("state")
+        status = check.get("status")
         if conclusion in {"FAILURE", "TIMED_OUT", "ERROR"} or status in {
             "FAILURE",
             "ERROR",

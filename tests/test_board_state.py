@@ -221,6 +221,63 @@ class TestClassifyOwnPr:
         assert result.section is bs.Section.WAITING
         assert result.rank is bs.Rank.P8
 
+    @pytest.mark.parametrize(
+        ("rollup", "expected"),
+        [
+            pytest.param([{"state": "SUCCESS", "conclusion": None}], "green", id="ok"),
+            pytest.param(
+                [
+                    {
+                        "__typename": "StatusContext",
+                        "state": "SUCCESS",
+                        "conclusion": None,
+                    }
+                ],
+                "green",
+                id="ok-typename",
+            ),
+            pytest.param([{"state": "PENDING", "conclusion": None}], "pending", id="p"),
+            pytest.param([{"state": "EXPECTED"}], "pending", id="expected"),
+            pytest.param([{"state": "FAILURE", "conclusion": None}], "red", id="fail"),
+            pytest.param([{"state": "ERROR"}], "red", id="error"),
+            pytest.param(
+                [
+                    {"state": "SUCCESS", "conclusion": None},
+                    {"__typename": "CheckRun", "status": "QUEUED", "conclusion": None},
+                ],
+                "pending",
+                id="ok-context-queued-run",
+            ),
+            pytest.param(
+                [
+                    {"state": "SUCCESS", "conclusion": None},
+                    {"status": "COMPLETED", "conclusion": "SUCCESS"},
+                    {"status": "COMPLETED", "conclusion": "SKIPPED"},
+                ],
+                "green",
+                id="ok-context-ok-runs",
+            ),
+        ],
+    )
+    def test_ci_status_status_context(self, rollup, expected):
+        assert bs._ci_status(rollup) == expected
+
+    def test_successful_status_context_is_awaiting_review_not_ci_pending(self):
+        gh_meta = {
+            "state": "OPEN",
+            "isDraft": False,
+            "mergeable": "MERGEABLE",
+            "statusCheckRollup": [
+                {"state": "SUCCESS", "conclusion": None},
+                {"status": "COMPLETED", "conclusion": "SUCCESS"},
+                {"status": "COMPLETED", "conclusion": "SKIPPED"},
+            ],
+            "author": {"login": YOU},
+            "createdAt": "2026-01-01T00:00:00Z",
+        }
+        result = _classify(bs.ItemType.OWN_PR, gh_meta, None)
+        assert result.status is bs.BoardStatus.AWAITING_REVIEW
+
     @staticmethod
     def _meta(author="carol", **extra):
         meta = {
