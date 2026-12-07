@@ -157,7 +157,7 @@ Walk through the previous round's must-fix and evidence-pending **one by one**.
 - "我改了類似的地方" / "順便修了別的" doesn't clear a must-fix
 - New problems found in this round still count — being "round 3" is not a reason to relax
 - When briefing the reviewer for a re-review, ask for the whole changed passage to be checked sentence by sentence and **every** finding listed in one pass. A reviewer who only re-checks the sentence just fixed surfaces one new unsupported claim per round, and a doc fix can drag on for three or four rounds.
-- Mutation／canary 證據是修正輪 evidence 的必要項：暫時拆掉修法本體，對應測試必須轉紅，復原後轉綠，並逐測試點名哪個斷言轉紅；fixture 的 patch 若指向舊 callable，把 stub 改成 `raise AssertionError` 紅的支數必須 > 0。
+- Mutation／canary 證據是修正輪 evidence 的必要項：暫時拆掉修法本體，對應測試必須轉紅，復原後轉綠，並逐測試點名哪個斷言轉紅；fixture 的 patch 若指向舊 callable，把 stub 改成 `raise AssertionError` 紅的支數必須 > 0。反向（宣稱「測試沒覆蓋某行」）見 [`review-judgment.md` §35](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md)。
 - 已審過的 PR 出現新 commit 或新 maintainer review → 對照已存報告做 delta re-review，不從頭審。
 
 細節（delta re-review 兩步檢查、mutation／canary 的完整要求、fixture liveness、單一 subagent 複審的交辦條款）：

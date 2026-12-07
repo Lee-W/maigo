@@ -103,6 +103,9 @@ checked:
   events leave a trail (`update by push`, `rebase (start/pick/finish)`).
 - `gh pr list --head <branch> --state all` — the PR may have been opened by
   someone else already.
+- `ListAgents` — another session, including a peer session the user opened
+  themselves, may already be on the same worktree. If one is, don't touch that
+  worktree; tell the user first.
 
 "I haven't run push this session" is not the same claim as "nobody has
 pushed." State claims are timestamped facts — restate them fresh each time

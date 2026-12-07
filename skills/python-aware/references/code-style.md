@@ -229,6 +229,19 @@ translation and confirm no intermediate `except` swallows it first. Origin:
 apache/airflow #76799, where the plan said only "catch broadly" and review
 found the swallowed disconnect.
 
+### A private attribute of stdlib or a third-party package gets a comment at the use site and a local fail-open
+
+When the code reads a private attribute of the standard library or a third-party
+package (for example `importlib.metadata`'s `dist._normalized_name`), put a
+comment at the use site saying why the private attribute was chosen (speed, or
+staying in step with the stdlib's own normalisation). Wrap the read in its own
+narrow `except`, and when it fails fall back to the slower or unoptimised path.
+Do not leave it to an outer `except` that swallows the error and skips the whole
+record: one package losing a private attribute would then silently drop data.
+This is a different case from the lost-connection rule above: there the failure
+must propagate; here a missing private attribute is expected to degrade, and
+only that read is guarded. Origin: apache/airflow #76890.
+
 ### `raise X from <expr>` silently suppresses the chain when `<expr>` is `None`
 
 `raise X from <expr>` evaluates `<expr>`; when it evaluates to `None`, Python

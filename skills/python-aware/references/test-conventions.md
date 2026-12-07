@@ -324,6 +324,18 @@ one that turns red.
 
 ---
 
+## An async generator stopped after one `__anext__()` never runs its `finally`
+
+A test that calls `await gen.__anext__()` once and stops leaves the async generator suspended at its `yield`, so the
+`finally` block does not run and the resource (client, connection) stays open until garbage collection or forever. An
+assertion that the close was awaited is then unreliable.
+
+1. Run the generator to the end before asserting release: `async for` or `[e async for e in gen]`.
+2. Or change the design: move the loop into a helper that returns the event, and let the generator only
+   `yield await helper()`, so the resource is released before the event is handed over.
+
+---
+
 ## Once logic moves to a shared helper, delete the caller tests that repeat it
 
 After logic is extracted into a shared helper that has its own test module, delete the

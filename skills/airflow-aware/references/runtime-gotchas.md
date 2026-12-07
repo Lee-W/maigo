@@ -191,3 +191,28 @@ How to apply:
    constructed), and check that the test's class is not skipped in CI because an external program is missing.
 3. General rule: before embedding a third-party server or framework in a process you do not own, check whether its
    initialisation resets global state (logging, signal handlers, event-loop policy).
+
+## Moving a trigger to an async client
+
+Scope: the diff changes a trigger (or other async path) so that it calls an async client directly instead of running a
+sync hook through `to_thread`. Skip it where the trigger still wraps the sync hook unchanged.
+
+**A hook's lazy property blocks the triggerer event loop.** A hook property read the first time on an async path (a
+`cached_property` that reads the connection's `extra`, a `platform` or `default_model` property) calls the sync
+`get_connection`, which stalls the triggerer's event loop. An async connection getter such as `get_async_conn` only
+protects its own read. Before touching any such property, preload the connection with
+`get_async_connection(conn_id, hook=self)` (it lives in upstream's `providers/common/compat`), including in the branch
+where the caller supplies its own client. Test it without pre-seeding `_connection`: patch `get_async_connection` with
+an `AsyncMock` and make the instance's `get_connection` raise if it is called.
+
+**Keep one client for the whole wait, matching the sync version's cached client.** Look at how the sync hook keeps its
+client first (usually a `cached_property` reused for the whole wait); the async version must not do worse. Rebuilding
+the client every poll redoes TLS setup and credential resolution each time.
+
+1. `run()` creates one client for the whole wait, inside the `try` that already counts failures (a failed creation is
+   one failed poll, and the next round builds it again).
+2. Close it in `finally`, wrapped in `try/except Exception` with `log.warning(..., exc_info=True)`. Never catch
+   `BaseException`: a failing close would hide the terminal event or a `CancelledError`.
+3. The hook's async methods take a keyword-only `client=`: use it and do not close it when given; open and close their
+   own when not.
+4. `on_kill` makes its single call without passing a client.

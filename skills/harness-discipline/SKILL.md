@@ -130,6 +130,7 @@ prek 局部 hook、grep read-back、diff 範圍確認就夠，不必為此再燒
   列出來當觀察 / 候選，修補留給使用者另外明講。
 - 改 git 歷史、stash、碰未暫存改動屬高風險動作，動之前先確認工作區是不是只有自己
   的改動；不是就停手回報。
+- 回報進度時範圍預設當前 ticket、待辦只列完成條件要求的：[`status-reporting.md`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/status-reporting.md)。
 
 ### 改善建議要先界定審查範圍
 

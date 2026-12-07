@@ -1003,6 +1003,20 @@ assertions would each fail, but one pytest run only shows the first
 
 ---
 
+## §35. A "the tests do not cover this branch" claim needs a remove-and-rerun proof
+
+When a review says "no test pins this branch or line", do not argue it from reading the code: a test often reaches the
+line through a different path. Remove the line (or branch) and run the named test selection (for example
+`-k <keyword>`). Report the removed line, the command, and the pass count that stayed green (for example "with the
+`EXISTS` clause removed, `-k asset_orphaning` is still 4 passed"). Make the mutation in a separate worktree, and after
+restoring it compare with `git diff` or `shasum` to show the file is back.
+
+This is the opposite direction of the mutation canary: a canary shows that some assertion turns red; this shows that
+no assertion does. Two reviewers reproduced the same gap independently this way on apache/airflow #75404, which is far
+more convincing than an inference.
+
+---
+
 ## See also: parallel batch review safety
 
 Read-only discipline for fanning out multiple PRs to parallel reviewers on a
