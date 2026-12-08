@@ -119,7 +119,8 @@ For any task, read the applicable task-specific sections and case studies from t
 | Reference | Read when |
 |---|---|
 | `references/code-style.md` | Airflow-specific style: optional-extra import guard, naming (action verbs, AIP-21, private modules), provider hooks, maintainer preferences, core-symbol version-floor checks, third-party dependency floors, Dag authoring, example-Dag imports that need an extra of their own |
-| `references/runtime-gotchas.md` | attrs eq/hash, (de)serialization field reads, scoped-session lifecycle, embedded-server logging reset, moving a trigger to an async client (lazy hook property, one client per run) |
+| `references/runtime-gotchas.md` | attrs eq/hash, (de)serialization field reads, scoped-session lifecycle, embedded-server logging reset, moving a trigger to an async client (lazy hook property, one client per run), provider code on SQLAlchemy 1.4 |
+| `references/common-ai-durable.md` | Only when the diff touches `providers/common/ai/**/durable` or its tests: fingerprint tests, retry-marker reset, run-scoped state, third-party private attributes |
 | `references/verification-tooling.md` | Before trusting a prek / pytest "Passed"; local false reds (incl. baseline-worktree rule); same-process Sphinx test leaks; attribution; relock pin-back to the documented version; docs screenshot procedure; a delegated breeze run's leftover worktree watcher blocking the agent's later hand-backs |
 | `references/review-checks.md` | Review: start with the trigger index for items 10+, release-tag claims, and DB portability. Any task: read the matching section for lockfile drift or `uv` pin churn, example Dags, secrets-masker tests, provider metadata or migrations, or a worked case study |
 | `references/registry-conventions.md` | A diff touches `dev/registry/` or `registry/`, or adds a `provider.yaml` section |

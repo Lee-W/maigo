@@ -824,3 +824,11 @@ Scope gate: applies when the diff adds or changes a protective check: a size or 
    control first (remove one condition that is known to have a test and confirm it goes red) before reading the other
    mutations, otherwise "all green" may only mean the mutation did not take effect. How serious a single missing test
    is depends on [`review-judgment.md` section 32](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md).
+
+## Flag a call whose return value is discarded only to warm a cache
+
+When a diff calls a function and throws the result away just for its side effect (for example calling
+`self._get_inspector()` to warm a `cached_property` so the next call quietly reuses it), raise it. It makes
+correctness depend on an unwritten implementation detail: the callee must be a `cached_property`, and the
+next call must read the same cache. If the callee is overridden, it fails silently. Suggested change: use
+the returned value directly. Case: apache/airflow #76783, `sql.py:551`. Single data point.

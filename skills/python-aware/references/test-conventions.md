@@ -1047,3 +1047,19 @@ aren't type-checked, so a bare `str` there passing mypy doesn't make it legitima
 ## A `# type: ignore[arg-type]` needed to feed a documented value means the signature promise is wrong
 
 When a test needs `# type: ignore[arg-type]` to pass a value that the docstring, the docs or the changelog promises is accepted (for example a docstring saying `None` is accepted while the annotation is `str`), the defect is the signature and its documentation disagreeing, not the test. Make the annotation, the docstring and the docs state the same promise: either widen the type, or drop the promise and record it in the changelog. Do not leave the `ignore` in place so the test passes.
+
+## Every parametrize case must go red when the fix is removed
+
+Each case of a parametrized regression test has to distinguish "fix present" from "fix absent": remove the fix and that case must turn red. A case that is green either way is dead weight; delete it or replace it with a behaviour assertion (for example `pytest.warns`). Prove it with a mutation run, not by reading the test names. Case: apache/airflow #76793, where the `[False]` and `[True]` cases both passed without the fix and only the signature test went red under mutation.
+
+## A test for a pass-through parameter asserts what the client actually received
+
+When a method exists to hand a timeout (or a request body) to an HTTP client, assert the value the client's transport saw: assert the timeout the transport actually received equals the one passed in, and the full decoded body, not one key of it. A handler that raises a timeout error whose message interpolates the same argument passes even if the method silently falls back to the client's default timeout, which is the failure the parameter exists to prevent. After writing it, mutate the pass-through (swap the timeout, add a body key) and name the assertion that goes red. This applies to pass-through parameters, not to every HTTP test (observed in apache/airflow #75369; the httpx2 form is in [`test-cases.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/test-cases.md)).
+
+## When the expected value is a bool in a parametrized mock test, assert `call_count == expected`
+
+If `expected` is already a bool (or a count) and the code calls the mock zero or one times, write `mock.call_count == expected` instead of branching on `.called`. `.called` cannot tell "called once" from "called twice", so a regression that calls twice still passes; comparing the count also removes the branch. This refines the `mock_calls` / `assert_*` preference above and is only for that shape; one observed review comment (apache/airflow #74483), so don't generalize further.
+
+## `create_autospec` of a Protocol with `__call__`, `instance=True`: a keyword `assert_called_once_with` fails
+
+Mocking a factory defined as a Protocol with a keyword-only `__call__`: `create_autospec(TheProtocol, instance=True, return_value=...)` records calls, but `assert_called_once_with(model_name=..., base_url=...)` fails even though Expected and Actual print identically (a `self` signature-binding problem). `instance=False` passes, but a class autospec checks `__init__`, not `__call__`, so the signature check is weaker. Instead write a named stub `def build_backend(*, model_name, base_url): raise NotImplementedError` and `create_autospec(build_backend, return_value=...)`: the signature check stays and mypy raises no `[empty-body]`. Probed on Python 3.12.8 only (apache/airflow #75369); other Python versions are untested. When replying to a reviewer say "this `instance=True` shape fails", not "autospec can't be used on a Protocol".

@@ -529,6 +529,22 @@ merge base** and run only the `--project` values the worktree under test has run
 The same rule applies when a known-failure list has gone stale and the failure counts differ from it — re-measure the
 baseline this way rather than trusting the list.
 
+**A local "passed" does not mean the sandbox wrapper was tested.** A sandbox backend's
+`TestRunWrapper` class (for example OpenShell's) is skipped as a whole on macOS because the machine has
+no Linux `/proc` and no `setsid` (apache/airflow #73961: 143 passed, 18 skipped). When reviewing such a
+backend, run the skipped class in a Linux container or confirm a Linux CI job ran it, and say in the
+report which tests did not execute.
+
+### Searching `providers/common/ai`: restrict the files and exclude the front-end build output
+
+The plugin's `www/` directory holds a built `dist/main.umd.cjs` (a minified single line tens of thousands of
+characters long) and a `.pnpm-store/`; a recursive grep over the provider buries Python hits under
+browser code (a search for `unload` matched `onunload` there). Use
+`--include='*.py' --include='*.rst' --include='*.yaml' --exclude-dir=www --exclude-dir=node_modules --exclude-dir=.pnpm-store`,
+and before reporting "term X does not exist" run the same command on a term known to exist
+(`ensure_model_ready` worked as the control). If a result line is huge, narrow the search instead of
+reading it.
+
 ### `Run black on docs` reformats long Python inside RST code blocks, failing the first commit
 
 The `Run black on docs` prek hook rewrites Python code embedded in RST
@@ -678,7 +694,7 @@ a worktree root, not to `--project` itself.
 
 ### Sub-project `uv run` quirks that look like the PR broke something
 
-Four setup failures in sub-projects look like a regression in the PR but are the scratch environment:
+Setup failures in sub-projects look like a regression in the PR but are the scratch environment:
 
 - `dev/registry` has no `uv.lock`, so `uv run --project dev/registry pytest …` must **not** carry `--frozen`. The local
   command that works is `uv run --python 3.12 --no-project --with pytest --with packaging --with pydantic --with pyyaml
@@ -696,6 +712,10 @@ Four setup failures in sub-projects look like a regression in the PR but are the
   no `--frozen` and uses `--no-project`. Without `--project`, `uv` builds the root workspace and fails on `confluent-kafka`.
   Put the interpreter, lock and project flags in the delegation brief up front instead of after the first verifier fails
   (observed once in a 10-PR batch, where one verifier lost three checks and two more hit it before the fix was relayed).
+- `uv run --frozen …` fails with `Unable to find lockfile for Python script` on a PEP 723 inline script such as
+  `scripts/ci/prek/update_providers_dependencies.py`; run that script once **without** `--frozen` (it writes the
+  git-ignored `generated/provider_dependencies.json`). The same `uv run --frozen … pytest` run was also seen
+  reporting ``Failed to spawn: `pytest` ``.
 
 When delegating verification to 🟣 Taki, write the sub-project's exact command into the brief (including the `PYTHONPATH`,
 and `--frozen` only for a project that has a `uv.lock`); otherwise the verifier reports the environment error as a PR defect or burns a
@@ -831,6 +851,10 @@ thing standing between an old version and a silently-passing or silently-wrong
 test is the shape that paragraph rules out. The `AIRFLOW_V_3_3_PLUS` convention
 itself is in
 [`code-style.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/code-style.md).
+
+The same Compat jobs also run an older SQLAlchemy (Airflow 2.11 pins `<2.0`):
+see "Provider code still has to work on SQLAlchemy 1.4" in
+[`runtime-gotchas.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/runtime-gotchas.md).
 
 ### A rebase that bumps `uv.lock` makes an installed-package comparison test red — and that's the PR's responsibility, not a false red
 
@@ -1078,6 +1102,11 @@ uv run ...` (a single command, with `env` doing the prefixing) —
 `AIRFLOW_HOME=<dir> uv run ...` without `env` fails with `command not found`
 under `shlex.split` + `subprocess.run`, the same mechanism as that rule's
 `ENV=val cmd` example; it only works under an actual shell.
+
+Instead of a private `AIRFLOW_HOME`, a run can be pointed at a private SQLite file with
+`AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=sqlite:///<scratch>/airflow.db` prefixed to the pytest command (checked
+2026-11-13 on `providers/common/ai` and `providers/common/sql` runs from a worktree). In `.claude/test-command`
+use the `env` form described above. Either way the shared default-home `airflow.db` is left alone.
 
 Two further shapes of the same clash (the Stop hook counts as one more concurrent runner):
 

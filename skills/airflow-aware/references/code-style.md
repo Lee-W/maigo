@@ -86,6 +86,10 @@ private helper introduced deep inside a larger diff is the easiest place
 for a noun-only name to slip past review; don't grant private names a free
 pass just because they're private.
 
+Severity: a violation of this rule is a nit — keep raising it, but it never
+alone drives a must-fix or REQUEST_CHANGES (see the naming section of
+`strict-review/references/review-judgment.md`).
+
 **When delegating the work**: copy this rule verbatim into the implementer's brief and add "check every added or copied method name against it; a sibling file that already uses a noun-style name is not precedent". The same sibling files often violate the rule themselves, and copying them reproduces the violation (apache/airflow #74695: new `_tool_name` methods copied from `ObjectStorageToolset` and `SandboxToolset`, which the reviewer also missed). In the reviewer's brief, make the naming item scan **every `def` the diff adds**, and keep the exemption list to names a framework really dictates (for example a pydantic-ai property such as `tool_name_conflict_hint`), so the reviewer does not end up checking only the exempt names. When a sibling file turns out to violate the rule as well, ask the user whether to rename it in the same change.
 
 ### Provider module names don't repeat the provider prefix (AIP-21)
@@ -242,6 +246,16 @@ environment CI will actually run — not a theoretical one. Case: apache/airflow
 5. When only a newer version is installed locally, check the floor version's
    behaviour (uv cache or its source) before pushing, and expect LowestDeps to
    exercise it.
+
+### A `durable` parameter is named in the operator's `__init__`, not left in `**kwargs`
+
+An operator that supports durable execution declares `durable: bool | None = None` in its own
+`__init__` signature and forwards it to the mixin. Reason: the task-sdk metaclass's
+`_apply_defaults` (`task-sdk/src/airflow/sdk/bases/operator.py`) fills `default_args` only for
+parameters named in the signature (`for arg in sig_cache.parameters`), so a `durable` that stays
+in `**kwargs` never receives a value from `default_args`. Sibling operators (redshift, livy,
+spark, databricks, bigquery, snowflake, glue) already use this form. (apache/airflow #76036,
+#76793.)
 
 ## Validation and enforcement
 

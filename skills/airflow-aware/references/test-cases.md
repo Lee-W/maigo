@@ -255,3 +255,12 @@ where the first CI failure was MySQL-only and the fix then failed on Postgres.
   by breeze's outer exit code and pytest's summary line. Case: #69849's first fix was pushed with
   Postgres marked "not verified", and the Postgres CI job then failed; all three supported
   databases have to be checked.
+
+## httpx2 mock transport: assert the timeout and body the client received
+
+The airflow form of the pass-through assertion rule in
+[`test-conventions.md`](https://github.com/Lee-W/maigo/blob/main/skills/python-aware/references/test-conventions.md):
+for a hook method that hands a timeout to an `httpx2.MockTransport`-backed client, assert
+`request.extensions["timeout"]["read"] == <timeout passed in>` and the full `json.loads(request.content)`.
+Mutation check: swap the timeout and add a body key; the matching assertion must go red (observed on
+apache/airflow #75369, Ollama `load()`).

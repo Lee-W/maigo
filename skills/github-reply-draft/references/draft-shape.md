@@ -22,6 +22,13 @@ How to apply: before writing an inline comment, decide whether there are lines t
 replaced outright. If yes, the block must contain the complete new content of the anchored lines,
 with the reason in one line, in the maintainer's habitual register ("I think", "IIUC").
 
+A suggestion block meant for one-click apply must already be formatter-clean: if the author applies
+it and the repo's formatter then rewrites it, the static check goes red. Example: write
+`if x := f():`, not `if (x := f()):`; ruff format removes the redundant parentheses, so
+`ruff format --check` exits 1 on the applied suggestion (apache/airflow #76991). Check a Python block
+before sending with `uvx ruff format --diff --stdin-filename <path> -` (feed the block on stdin; an
+empty diff means clean; checked 2026-11-24 that it rewrites `if (x := f()):` to `if x := f():`).
+
 ---
 
 ## Mirror the reviewer's bullets one to one

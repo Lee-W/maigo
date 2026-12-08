@@ -311,7 +311,7 @@ just anywhere in the codebase that happens to look similar.
 
 ## 14. Calibrate naming-nit persistence by symbol visibility
 
-The bar for "must rename" scales with a symbol's visibility:
+For naming nits that are matters of taste (not the action-verb convention below) and for public-API naming drift, the bar for "must rename" scales with a symbol's visibility:
 
 - **Private / narrowly-scoped names** (single-underscore prefix, narrow call
   sites within one class): high bar to insist on a rename. Offer one round of
@@ -328,7 +328,16 @@ Apache Airflow's `AGENTS.md` requiring an action-verb prefix on every
 function/method name), don't drop it after one round just because the name
 is private — the convention's own counter-examples are frequently private
 helpers (`_serialize_keys`), so "it's private" carries no exculpatory weight
-here. Keep pushing until the diff's new/changed `def`s comply.
+here. Keep raising it each round until the diff's new/changed `def`s comply —
+but its severity stays **nit** (Suggestion): it never drives REQUEST_CHANGES
+or a must-fix on its own.
+
+The same severity applies to a "this new branch has no test that would go
+red" finding (missing mutation coverage, an untested `except` branch): list
+it as a nit, repeat it if it stays unaddressed, and don't let it alone decide
+the verdict (apache/airflow #76002). Before raising any must-fix, compare
+against `main`: if the behaviour was already the same before the PR, it is
+outside this PR's scope.
 
 When the author proposes an alternative naming/design, evaluate it on its
 merits and switch to it plainly if it's better than the original suggestion

@@ -732,6 +732,7 @@ Before writing or approving a claim about stability, release state, CI or suppor
    - (a) When a doc says "tested with <version>" or "observed with <version>", read the version `uv.lock` resolves for that package. If they differ, write both: the version first observed, and the version the lock and CI use now. Do not rewrite the old observation as the lock's version unless it was re-verified on the new one, and do not add a sentence such as "tested locally with <version>" that cannot be verified. (For the re-lock side see `verification-tooling.md`, "A re-lock from `main`'s lock re-resolves…".)
    - (b) For every sentence that tells users to do something ("limit the loop with the task's `execution_timeout`"), look at the examples in the same PR: if they do not do it, add it, otherwise readers who copy the example lose the protection the doc recommends.
    - (c) After changing an example, check that the way the doc includes it (line range, or START/END markers) still points at the right lines.
+5. **Behaviour or a version that comes from another PR.** For every "version + behaviour" a docs PR describes (for example "Dag run clear also drops state (3.5+)"), find its source: check each PR the body links with `gh pr view` for its state and milestone, and compare against how `main`'s source and the core docs currently describe it. If the source PR is not merged, that is a must-fix: ask the author to wait for it, or drop the dependent clause. A docs PR has no code to test, so "describes behaviour that doesn't exist yet" is only caught by checking the source PR; it is most likely when one author splits two PRs. Case: #76968 stated a behaviour whose source PR #76806 was still OPEN, and the `resumable-tasks` page it linked to said the opposite. Do this in the exploration step whenever the PR mentions a version number or has a `related:` link.
 
 Examples (apache/airflow #74694, #74695): a changelog line said "like every other toolset's" while three toolsets had no `tool_prefix`; another said "shipped in 0.10.0" while the tag showed the class in an earlier release; a plan promised "the changelog records the latest tested version" when no CI job tracked that.
 
@@ -782,6 +783,14 @@ plus a fifth caught while fixing them).
   deleted rather than reworded. See also item 4 of "Status claims in provider
   docs" above (a verifiable tested version is written as both versions), and
   the rule against test-status statements in "When to use X vs Y" below.
+
+## A doc sentence "do X and you get Y" states where Y does not hold; example output omits unstable values
+
+When reviewing or writing docs, ask of every "does / will / can" sentence: when does this not hold? Add one sentence for the exception or the unsupported input; a docs author who writes only the happy path sends readers into the exception (case: a doc told readers to match a retry rule on one exception class while the code raised a different one, #76783; a conversion that did not cover `bytearray` / `memoryview`, #76861). If an example's output contains values that differ on every run (memory addresses, timestamps), omit them or say they vary, so readers don't take them as fixed output (#76877). This section is about stating exceptions; keeping several mentions in sync is in "Status claims in provider docs" above.
+
+## An "upstream task prepares, downstream task uses" example passes the same hook params the downstream operator builds its hook with
+
+When a doc teaches preparing a hook in an upstream task (for example common.ai's `ensure_model_ready` loading an Ollama model first), the example's hook parameters must match what the downstream operator passes when it builds its hook: read the downstream operator's `llm_hook` (`operators/llm.py` and `operators/agent.py`), which passes `model_id` and `fallback_conn_ids`. An example that passes only `llm_conn_id` prepares the connection's default model while the downstream task, which sets `model_id`, runs another one, and the example still looks correct. Before writing, read the line where the downstream operator builds its hook and list the fields it passes; the example and its prose cover the fields that change the result, and say that the rest (such as `fallback_conn_ids`) are out of the example's scope or covered by an existing limitation entry. One data point (the common.ai readiness doc, apache/airflow #75369); don't extend it to other providers' docs.
 
 ## "When to use X vs Y" comparison docs
 

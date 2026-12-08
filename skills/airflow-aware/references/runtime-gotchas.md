@@ -216,3 +216,31 @@ the client every poll redoes TLS setup and credential resolution each time.
 3. The hook's async methods take a keyword-only `client=`: use it and do not close it when given; open and close their
    own when not.
 4. `on_kill` makes its single call without passing a client.
+
+## Provider code still has to work on SQLAlchemy 1.4
+
+`airflow-core` requires `sqlalchemy>=2.0.50`, but providers' dependency floors still reach Airflow
+2.x: common-ai declares `apache-airflow>=2.11.0`, and Airflow 2.11.0 on PyPI requires
+`sqlalchemy<2.0,>=1.4.36`; common-sql's sqlalchemy extra is `>=1.4.54,!=2.1.0`. So "everything is
+SQLAlchemy 2 now" is true of core, not of provider code. A provider that calls a 2.0-only
+SQLAlchemy API (for example `Inspector.get_multi_table_comment`) needs a degrade path such as
+`getattr`; the degrade path can only be deleted if the provider raises its Airflow floor.
+
+**Check the API at 1.4.54 before using it**:
+`uv run --no-project --with 'sqlalchemy==1.4.54' python -c "import sqlalchemy.engine.reflection as r; print(hasattr(r.Inspector, 'get_multi_table_comment'))"`
+prints `False` (checked 2026-11-24).
+
+**The test side has the same trap** (apache/airflow #76799, Compat 2.11.1 / 3.0.6 CI: 5 failed).
+With the source degrade done correctly, a test that sets
+`MagicMock(spec=Inspector).get_multi_table_comment.side_effect = ...` still fails on 1.4 with
+`AttributeError: Mock object has no attribute 'get_multi_table_comment'`: `spec` blocks *getting* an
+attribute the spec class lacks, not *setting* it. Assign the 2.0-only method explicitly on the mock
+(`mock.inspector.get_multi_table_comment = MagicMock(...)`).
+
+**Verifying locally (a simulation, not a real 1.4 run)**: the workspace cannot run provider tests
+on SQLAlchemy 1.4 (`ImportError: mapped_column`, raised in airflow-core). Verification is limited to
+(a) a plain SQLAlchemy 1.4 API probe against a real DB, and (b) running the test file under 2.0 with
+a pytest plugin (kept in the scratchpad) that removes the 2.0-only API, e.g.
+`delattr(Inspector, "get_multi_table_comment")`, then
+`PYTHONPATH=<plugin dir> pytest -p <plugin module> <test file>`. State in the delivery note that
+this is not the same as a real 1.4 run.
