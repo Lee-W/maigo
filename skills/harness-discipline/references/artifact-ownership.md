@@ -87,6 +87,16 @@ Read this file when 你要在 `.maigo/` 寫入這類 markdown 產物、或需要
    [`scripts/migrate_legacy_artifacts.py`](https://github.com/Lee-W/maigo/blob/main/scripts/migrate_legacy_artifacts.py)
    搬過去。
 
+**寫入前先確認 `.maigo` 是 symlink（這條沒有程式碼強制，要自己檢查）**：`artifact_path.py`
+回的 `path:` 是相對於 cwd 的路徑，它不會檢查 `.maigo` 指向哪裡。worktree 的 `.maigo` 若是
+**真目錄**（例如 SessionStart 建 symlink 之前，hook 就先寫了 `_internal/log`），
+[`maigo_state.py link`](https://github.com/Lee-W/maigo/blob/main/docs/reference/state-storage.md)
+只會回報、不會處理，產物就會寫進這個 worktree 自己的目錄，board 與同一個 PR 既有的產物卻都在集中目錄。
+第一次寫產物之前先跑 `test -L .maigo`：失敗就停下，提示使用者跑
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/maigo_state.py" migrate --cwd <worktree>`（先 dry-run，再 `--apply`），
+不要直接寫入。（實例：2026-12-08 apache/airflow #78094，address-comments 的 `pr-comments.md`
+與 `reply-draft.md` 先寫進 worktree 的真目錄，到步驟 8 找 board 時才發現，事後手動搬回集中目錄。）
+
 **最終 review 報告的專用入口**：
 [`scripts/review_report.py publish`](https://github.com/Lee-W/maigo/blob/main/scripts/review_report.py)
 重用 artifact_path 命名，以 canonical source 身分判斷同一份報告，允許同 PR 改標題後
