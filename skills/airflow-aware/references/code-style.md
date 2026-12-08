@@ -51,6 +51,28 @@ install note must list every extra it actually needs, not only the headline one.
 Checking that the Dag parses with only one extra installed needs a second environment; if
 you cannot build one locally, say "not verified" in the report instead of implying it.
 
+### A module-level import in provider source must name a package the provider declares
+
+Scope: a diff that adds an `import` to provider source (not tests) for a package that is not
+in that provider's `pyproject.toml` `dependencies` and only arrives transitively.
+
+A transitive dependency can vanish whenever the upstream package changes its own requirements,
+and a module-level import breaks the whole import chain when it does. Either declare the package
+in `dependencies`, or, when it serves one narrow feature, import it inside the single function that
+uses it.
+
+A hook module that every operator imports is the strictest case. A top-level import of a
+non-core package makes the whole hook module raise `ModuleNotFoundError` in an environment
+without it. `httpx` is not in common.ai's `dependencies` (it declares `httpx2`), so a top-level
+`import httpx` in the pydantic-ai hook would break users who do not have it. A separate sandbox
+module importing it at the top is not a precedent: it is not imported by every operator.
+
+How to check: when a plan says "package X is already pulled in transitively", read the installed
+package's `METADATA` (`Requires-Dist`) first; do not trust a venv that happens to contain it.
+This is the source-side rule. The test-side rule, that a test importing a package must list it in
+the dev dependency group instead of relying on a transitive install, is item 3 of
+[`review-checks.md` 10.39](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/review-checks.md).
+
 ## Naming and constants
 
 ### Sphinx `#:` attribute-doc comments aren't a repo idiom
@@ -330,6 +352,19 @@ convention is the `# type: ignore[arg-type]` at the SDK call (15+ existing sites
 `providers/*/src/airflow/providers/*/hooks/*.py`, e.g. `slack.py`, `docker.py`); `cast(...)` is
 used only where the SDK exports a named alias (e.g. `anthropic.py`'s
 `cast("agent_create_params.Model", ...)`).
+
+### Annotate a common.ai `output_type` parameter as `OutputSpec[Any] | UnionType`
+
+Scope: a common.ai operator or hook parameter that receives `output_type` (`LLMOperator`,
+`AgentOperator`). It accepts a plain type, but also pydantic-ai output markers and output
+functions, so annotate it with pydantic-ai's `OutputSpec`, not bare `type`.
+
+`OutputSpec[Any]` alone makes mypy reject `int | str`: that spelling is a `types.UnionType`, which
+is outside `OutputSpec`. Write `OutputSpec[Any] | UnionType`, put both imports under
+`TYPE_CHECKING`, and say in the docstring that output markers and output functions are accepted.
+Run mypy on a call that passes `int | str` after the change; reading the annotation is not
+evidence. Public sample: apache/airflow #74695. (`review-checks.md` §10.36 covers the XCom-dump
+side of the same helper; this is the type-annotation side.)
 
 ## Tests
 

@@ -1401,7 +1401,9 @@ so they can no longer install a B extra that conflicts with it — including use
    `apache-airflow-providers-B[y]`") or in a dedicated extra; do not widen an existing extra.
 3. When a dependency moves out of an extra, a test that imports the package directly must list
    it explicitly in the provider's dev dependency group instead of relying on the transitive
-   install.
+   install. (The provider-source side of the same idea, a module-level import of an undeclared
+   transitive package, is in
+   [`code-style.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/code-style.md).)
 
 Case: apache/airflow #76797 — widening `databricks[common.ai]` from `common-ai[mcp]` to
 `common-ai[mcp,openai]` made it impossible to combine with `common-ai[llamaindex]`, and also hit

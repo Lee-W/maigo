@@ -109,6 +109,20 @@ How to apply: when reviewing or writing a hook that picks an implementation
 by string, look for the `if name == ...` / `startswith(...)` and ask whether
 the branches share a method set that a Protocol could name.
 
+### A built-in branch only makes sense for a prefix the upstream library actually has
+
+common.ai's `PydanticAIHook.ensure_model_ready()` picks a built-in readiness backend from
+the prefix of the model string (`model_name.partition(":")`); other prefixes raise
+`NotImplementedError` pointing at `backend_factory=`. Before adding a readiness backend for
+another self-hosted server (LM Studio, vLLM, ...), ask what the user's model string looks like.
+Only a prefix pydantic-ai has a provider for (for example `ollama`) is worth a built-in branch.
+LM Studio has no pydantic-ai provider prefix; users connect with `openai:` / `openai-chat:` plus
+`base_url`, so a built-in `lmstudio` branch would never be reached. Ship the backend class and
+document wiring it with `backend_factory=` instead. Check whether a prefix exists by calling
+`infer_provider_class` from the installed pydantic-ai (`ollama` resolves, `lmstudio` raises
+`ValueError: Unknown provider`; observed with pydantic-ai 2.63.0, re-run against the installed
+version), not from memory.
+
 ## common.ai toolset strings and released parameters
 
 - **Hints use the toolset's own tool names.** Any string a model or user sees from a common.ai

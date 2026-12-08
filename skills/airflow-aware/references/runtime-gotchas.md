@@ -244,3 +244,36 @@ a pytest plugin (kept in the scratchpad) that removes the 2.0-only API, e.g.
 `delattr(Inspector, "get_multi_table_comment")`, then
 `PYTHONPATH=<plugin dir> pytest -p <plugin module> <test file>`. State in the delivery note that
 this is not the same as a real 1.4 run.
+
+## Databricks `jobs/runs/get` answers an unknown run with HTTP 400, not 404
+
+Scope: writing or reviewing provider docs, retry logic or a review comment that describes what
+happens when a Databricks run "is not found".
+
+Databricks `jobs/runs/get` returns **400 `INVALID_PARAMETER_VALUE`** (message shaped like
+"Run ... does not exist") for a run it does not recognise, not 404. The Databricks operator module
+detects this by matching the message (`_RUN_MISSING_MESSAGE_PATTERN`) and maps it to its own
+`NOT_FOUND:` state. A helper that only checks `status_code == 404` therefore never sees the
+missing-run case. Snowflake is different: a missing statement handle really is HTTP 404.
+
+How to apply: do not write "Databricks returns 404 when the run is gone". Write "no longer found",
+or state the real 400 `INVALID_PARAMETER_VALUE`; and when a diff adds a missing-run check for
+Databricks, look for the message match instead of a 404 test. Sample: apache/airflow #76968 (a
+review draft first said Databricks and Snowflake both return 404 until the source was read).
+
+## A callable template field is called by the templater with `context=` and `jinja_env=`
+
+Scope: you need an object to be decided at execution time from the task context, and are about to
+change how an operator renders its fields.
+
+When a template field's value is a callable, the templater (task-sdk's `Templater` in
+`sdk/definitions/_internal/templater.py`; Airflow 2.11's `AbstractOperator` rendering does the same)
+calls it as `value(context=context, jinja_env=jinja_env)` and writes the return value back onto
+the field. Other facts about the same path: a dict has only its values rendered, not its keys, and
+a falsy field value is skipped.
+
+So no change to the operator's render flow is needed: store in the field an object with
+`__call__(self, *, context, jinja_env)` and let the templater resolve it. Related in common.ai: a
+toolset declares which of its fields to render via `agent_template_fields` (see
+`AgentOperator._render_toolsets`); this is the opt-in, not a callable precedent. Re-read the two templater symbols when relying on this; the exact
+call shape is framework internals.

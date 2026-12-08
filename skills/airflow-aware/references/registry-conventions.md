@@ -418,6 +418,16 @@ both; see the connection-field touchpoints section above and the
 provider.yaml regen-scope recipe in
 [`references/review-checks.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/review-checks.md).
 
+**Also does not count — the generic `pydanticai` connection type lists only vendors pydantic-ai
+has its own provider module for.** Snowflake Cortex is listed there because pydantic-ai ships a
+`snowflake` provider. An adapter that reaches its vendor through `openai-chat:` (for example
+Databricks Model Serving) is not a separate pydantic-ai module, so it must not be added to that
+list; its vendor information belongs on its own connection type and the model-providers docs
+table. Adding it turns `TestPydanticAIExternalServicesDrift::test_no_declared_vendor_is_absent_upstream`
+red (`provider.yaml declares vendors pydantic-ai doesn't have`). When a precedent adapter "has the
+entry, so ours should too", first check whether a drift test constrains that list: the
+precedent's condition for being listed is what to copy, not the fact that it is listed.
+
 ## Guide-link has two doc readers — working tree and git tag (narrow — read when changing registry Guide-link behavior)
 
 The module card's "Guide" link is derived by
