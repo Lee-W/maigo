@@ -100,7 +100,9 @@ includes Python code blocks embedded in Markdown. Never reason "this hook's
 `types_or` is `[python, pyi]`, so my `.md` change can't be touched by it" —
 that inference only holds for the lint hook. Settle it empirically: revert
 the file, run `prek run ruff-format --all-files`, and see whether it reports
-`files were modified by this hook`.
+`files were modified by this hook`. Running `ruff format` / `ruff check` directly with an
+empty file list does the same discovery from the cwd — see
+[`python-aware`'s `tooling.md`](https://github.com/Lee-W/maigo/blob/main/skills/python-aware/references/tooling.md).
 
 ### prek hooks live in per-distribution configs, not just the root one
 
@@ -1231,6 +1233,52 @@ the conflicted command(s) to verify the regenerated hash matches exactly. A
 global `--check-only` run will likely surface many unrelated pre-existing
 hash mismatches (environment/breeze-shim-version drift) — that's noise, not
 something to fix as part of resolving this conflict.
+
+### Regenerating the OpenAPI specs and the UI TypeScript client without breeze
+
+**Scope gate**: the diff changes an API model, a `Field(description=...)`, or a query-parameter
+description under `airflow-core/src/airflow/api_fastapi/`. The description text is embedded in
+generated artifacts, so every one of them must be regenerated (never hand-edited): the three spec
+files `core_api/openapi/v2-rest-api-generated.yaml`, `core_api/openapi/_private_ui.yaml` and
+`auth/managers/simple/openapi/v2-simple-auth-manager-generated.yaml` (all three written by
+`run_generate_openapi_spec.py`), and the
+UI client under `airflow-core/src/airflow/ui/openapi-gen/` (`schemas.gen.ts`, `types.gen.ts`, and
+JSDoc in the service and query files). The `generate-openapi-spec` prek hook runs through breeze's CI
+image, which often cannot start on a dev machine (see the arm64 entry above); the hook reporting
+"Failed / files were modified" is the normal sign that it regenerated them.
+
+Without breeze:
+
+1. **Specs.** Run `scripts/in_container/run_generate_openapi_spec.py`'s logic in the
+   `airflow-core` project environment (`uv run --project airflow-core python ...`): set
+   `AIRFLOW__CORE__AUTH_MANAGER` to the simple auth manager, put `scripts/in_container` on
+   `sys.path`, `from in_container_utils import generate_openapi_file`, then call
+   `generate_openapi_file(app=create_app(), file_path=<spec>)` once per spec file (the
+   simple-auth-manager spec is the third call in that script — read it for its arguments), with
+   `only_ui=True` for `_private_ui.yaml`. Skip `validate_openapi_file()` locally — it needs
+   `openapi_spec_validator`, which only the container has, and fails with `ModuleNotFoundError`.
+2. **Set `AIRFLOW__API__FALLBACK_PAGE_LIMIT=50` for the run.** `limit` defaults come from
+   `[api] fallback_page_limit`, read when `api_fastapi/common/parameters/base.py` is imported. A
+   local `airflow.cfg` that sets a different value (for example 100) shows up as about 25 unrelated
+   `limit` `default: 50 -> 100` changes; the container uses the default 50. Such a diff has nothing
+   to do with your change. Decisive control: regenerate with the variable set and no model change
+   — if all three spec files come out byte-identical, your own diff is the only source of change.
+3. **UI client.** In `airflow-core/src/airflow/ui`, run the two commands of the `codegen` script in
+   `package.json` (`openapi-merge-cli`, then `openapi-rq -i openapi.merged.json -c axios -o
+   openapi-gen --operationId`). `pnpm codegen` first runs `pnpm install` on some machines and exits
+   1 on the approve-builds prompt; when `node_modules` already exists, call the binaries directly
+   from `./node_modules/.bin/`.
+4. **Clean up.** A pnpm auto-install leaves a `pnpm-lock.yaml` change and a new
+   `pnpm-workspace.yaml`; both are drift, not part of the change — restore or delete them and stage
+   only the generated files by name. For a description-only change the TypeScript diff should touch only
+   description lines, with no structural churn (editing existing description text gives equal
+   insertions and deletions; adding a new description mostly adds lines — #71393 was +15/-3);
+   anything else suggests a codegen version mismatch. `git diff --stat` on the spec files should show only lines about your description.
+
+Not covered (not re-run when this was written): the airflow-ctl generated datamodels
+(`airflow-ctl/src/airflowctl/api/datamodels/generated.py`) come from a `datamodel-codegen` hook
+in `.pre-commit-config.yaml`; read that hook for its exact command rather than copying one from
+here. Case: apache/airflow #71393 (a `Field(description=...)` on a partition-key field).
 
 ### The breeze shim's `uvx` environment cache goes stale when only `dev/breeze/src/` changes
 

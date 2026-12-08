@@ -110,9 +110,11 @@ already there if the variable in question holds the real object.
 ### Function names are verb phrases — private helpers and test helpers too
 
 Name a function after the action it performs: `_read_category`, not
-`_category`; `build_row`, not `row`. A bare noun reads as an attribute, not a
+`_category`; `build_row`, not `row`; `_build_env_shebang_error`, not
+`_unsupported_env_shebang`. A bare noun reads as an attribute, not a
 callable. This holds for private helpers and for helper functions defined in
-test files. Predicates (`is_…`, `has_…`) are the one exception.
+test files (apache/airflow #77638: a noun-named test helper was flagged in one round
+and a noun-named private helper in the next). Predicates (`is_…`, `has_…`) are the one exception.
 
 Copying a sibling file's helper name is not an exemption: a noun-named
 function already in a neighbouring file is a debt, not a convention — don't copy it;
@@ -241,6 +243,26 @@ record: one package losing a private attribute would then silently drop data.
 This is a different case from the lost-connection rule above: there the failure
 must propagate; here a missing private attribute is expected to degrade, and
 only that read is guarded. Origin: apache/airflow #76890.
+
+### A `try` for one step's known failure wraps only that step
+
+When you catch an exception because one specific step is known to raise it (for example
+`reduce(operator.or_, output_type)` raising `TypeError` when the members cannot be combined into
+a union), put only that step inside the `try`. If the next call (for example
+`TypeAdapter(...)`) is inside the same block, a real bug in it raises the same exception type and
+is silently turned into the fallback result (returning the raw value). Add a test showing that
+the same exception type from the *following* call propagates instead of being swallowed.
+
+Which rule applies depends on what you know about the failure:
+
+- **The failure is a known, specific outcome of one step** → this rule: a narrow `except` around
+  that step alone, so nothing else can be mistaken for it. The guarded private-attribute read just
+  above is another instance of wrapping only the one step.
+- **The failure set is open-ended and the goal is to degrade a read failure** → the broad
+  `except Exception` in "A degrading `except Exception`…" above is intended there, and a lost
+  connection still re-raises first.
+
+Origin: apache/airflow #74695 (`rehydrate_pydantic_output`).
 
 ### `raise X from <expr>` silently suppresses the chain when `<expr>` is `None`
 

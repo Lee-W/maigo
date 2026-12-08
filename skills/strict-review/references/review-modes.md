@@ -135,6 +135,12 @@ obviously belong to a different, unrelated PR
 it's a rebase — use the current `gh pr diff <n>` (against `main`) instead to
 see the PR's actual delta.
 
+Decide it with `git merge-base --is-ancestor <old> <new>` first: when the old SHA is not an
+ancestor of the new head, that is a force-push, and the compare range's hundreds of unrelated
+files (230–250 were seen on #76916 and #76783) are rebase noise, not the increment. Take the
+PR's own change from `gh pr diff <n>`, or compare the old and new heads with `git range-diff`,
+and read only the PR's own changed lines as the increment.
+
 ### Pick the delta's endpoints from the stored report and the live PR, not the pasted link
 
 A pasted `.../changes/<oldSha>..<newSha>` link says where the user last looked,

@@ -96,6 +96,35 @@ with `provider.yaml`, so a new unit test asserting the same thing is a duplicate
 
 ---
 
+## Case: patching a property when `check-no-new-unspecced-mocks` is in play
+
+Scope: the diff patches a property (for example a lazily-built `client` property on an
+operator or hook) in a test **and** the change trips, or could trip, the prek hook
+`check-no-new-unspecced-mocks` (`scripts/ci/prek/check_unspecced_mocks.py`). Not a rule for
+every test file.
+
+The hook counts `new_callable=PropertyMock` in `patch` / `patch.object` as a mock with no
+spec. Existing violations are recorded per file in `generated/known_unspecced_mocks.txt`, so
+a new one exceeds the file's allowance and fails. A property has no usable spec, so the fix is
+to build the `PropertyMock` first and install it with `new=`:
+
+```python
+client_mock = PropertyMock(return_value=self.client)  # or side_effect=AssertionError(...)
+with mock.patch.object(EcsBaseOperator, "client", new=client_mock):
+    self.ecs.on_kill()
+client_mock.assert_not_called()  # with new=, client_mock is the installed object, so this still asserts
+```
+
+The checker accepts a non-`DEFAULT` `new=` and does not inspect a bare `PropertyMock(...)`
+call. The condition: the `PropertyMock` returns only a real object (for example a boto3
+client wrapped in a `Stubber`), `None`, or raises. It must never return a `MagicMock` — that
+sidesteps the checker while still leaking a spec-less mock. Do not run the hook's `--generate`
+option to absorb the new violation into the allowlist. Case: two ECS `on_kill` tests carried
+into `main` by #74129 were rewritten this way under apache/airflow #78094 (the hook itself is
+from #77463).
+
+---
+
 ## Parity tests need a one-sided mutation, not just "break both"
 
 Rule: [`python-aware/references/test-conventions.md`](https://github.com/Lee-W/maigo/blob/main/skills/python-aware/references/test-conventions.md#parity-tests-need-a-one-sided-mutation-not-just-break-both) — "Parity tests need a one-sided mutation, not just "break both"".

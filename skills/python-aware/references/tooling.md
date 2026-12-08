@@ -101,3 +101,20 @@ means the old-Python fork is still on the vulnerable version.
   floor, update ruff `target-version` to match, then re-lock.
 - Example: a blog repo's `>=3.10` floor kept the 3.10 fork on old releases of two dependencies; 3.10 was EOL, so
   raising the floor to `>=3.11` removed the fork.
+
+## `ruff format` / `ruff check` with an empty file list works on the whole tree
+
+Given no file arguments, `ruff format` and `ruff check` discover files from the current
+directory themselves. A command such as `ruff format $FILES` therefore rewrites unrelated files
+the moment `$FILES` is empty (a real case in apache/airflow: two `.ipynb` files were reformatted
+and had to be restored).
+
+- List the files by name, each quoted, rather than relying on a variable.
+- When a variable carries the list, test that it is non-empty before the command runs.
+- When delegating a ruff run to someone else, name the files to run on.
+- After the run, `git status` must show no file outside the list as modified.
+
+The prek-hook flavour of the same trap — the hook discards the file list prek computed and does
+its own discovery — is in
+[`airflow-aware`'s `verification-tooling.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/verification-tooling.md)
+("`ruff-format` ignores its declared file list"); this entry is the case of invoking ruff directly.

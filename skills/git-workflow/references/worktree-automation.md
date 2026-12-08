@@ -85,6 +85,15 @@ Migrate it instead of working around it: run
 `--apply` to perform it). To fix a review artifact that was written to a stray physical directory,
 move it into the state root only after confirming the target does not already exist.
 
+The shared state root is a git repository of its own, and **the user commits and pushes it**
+(`maigo_state_sync.py push`) — an agent never commits or pushes the state root. Editing anything under `.maigo` edits the
+state root, so every worktree of the repo sees it at once. Order matters when moving old state
+over: after the user has pushed, run `maigo_state_sync.py status --fetch` (expect nothing ahead and
+nothing uncommitted), and only then `maigo_tidy.py --apply`. `maigo_tidy.py`'s actions that
+delete or move something not covered by its plain rules are asked about one by one, not applied in
+bulk. A leftover directory that is not in `git worktree list` and holds only a log file (for
+example an old compat-check worktree's shell) is not part of the migration: leave it alone.
+
 When a command running inside a worktree needs to read or write the board and the worktree's
 `.maigo` is not a symlink (not yet migrated), it must first resolve the shared main checkout
 root — never assume cwd is it:

@@ -84,6 +84,12 @@ maintainer and reshaped into an `AirflowTools` adapter.
 How to apply: for a new vendor SDK, compare against the existing adapters' shape and guarantee
 list; before proposing an operator, answer "what does it give that `AgentOperator` cannot?"
 
+Naming: an integration for an external specification takes the specification's name, not an
+`Airflow` prefix — `AirflowSkills` reads as "something about Airflow" and was renamed
+`AgentSkills` (#77638). Before settling the name, check whether other framework integrations on
+the same docs page already use that class name (Strands has an `AgentSkills`), and if so say in
+the example which framework's class it is.
+
 ## A hook that delegates to a server or backend dispatches by duck typing, not by name
 
 When a hook hands work to one of several servers or backends, do not branch on

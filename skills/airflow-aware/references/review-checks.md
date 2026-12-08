@@ -252,6 +252,28 @@ entry; misjudging toward "routine" leaves downstream users with an
 unrecorded `ValueError: too many values to unpack` after upgrading. This is
 a convention-conformance input, not a waiver on the checklist item.
 
+**Did the old behaviour promise anything? (single verified sample, medium
+confidence.)** Scope: the diff changes the behaviour of a provider that has
+already released — for example "return a result to the caller or the model"
+becomes "raise / fail the attempt". Whether that is a hand-written changelog
+entry depends on whether the **old behaviour was written down as something
+users can rely on**, not merely on whether behaviour changed. Check the last
+release tag's artifact, not the PR's rewritten text:
+`git show <last release tag>:providers/<p>/docs/<page>` and the old docstring.
+Old docs or docstring present the old behaviour as a usable contract → breaking,
+hand-write the one-line entry (must-fix; providers use no newsfragment). Old
+behaviour is only an implementation detail the docs never mention → raise it as
+a question for the author instead of a must-fix. Sample: apache/airflow #76785
+changed `run_durably` (already in 1.0.0) from returning `final_output=None` plus
+interruptions to raising `UnsupportedToolDeferralError`; the old text described
+that return as supported usage, so it was must-fix. A sibling PR (#76783)
+reached the opposite verdict ("mostly just fails earlier") **without** anyone
+checking whether its old docs made a promise, so the rule rests on the one
+confirmed case — when you apply it, do the `git show` check rather than
+guessing from the size of the change. Complements the "is this breaking"
+paragraph above: that one says what counts by runtime behaviour, this one says
+how to tell a promised behaviour from an incidental one.
+
 **What shape the entry takes** depends on whether the provider's version has
 been cut yet. If `pyproject.toml`'s `version =` for that provider is
 unchanged vs `main`, the release hasn't happened — the entry is a single
@@ -1086,6 +1108,16 @@ comment (e.g. `"apache-airflow-providers-common-compat>=1.12.0",  # use next ver
     of it, and drop the comment (the `hook=` parameter of
     `get_async_connection`, added in common-compat 1.17.0, is the 2026-10-01
     example on apache/airflow #73967). How to choose that floor: see 10.33.
+  - **Decide "is this already released?" from the full tag list, not a hand-typed
+    glob.** Enumerate with `git tag --list | sort -V` (or name the suspected version
+    directly) and read the artifact with `git show <tag>:<path>` /
+    `git ls-tree --name-only <tag>:<dir>`. A filter such as `--list '*2.*' '*3.0*' '*3.1*'`
+    silently skips whole series — it missed `3.2.0`, where the API had shipped, and the
+    change was wrongly judged non-breaking. Trust the artifact read over an existence-probe
+    loop (`git cat-file -e <tag>:<path>` reported "absent" where `git show` returned the
+    file). Status is per symbol: in that case a variadic constructor shipped in 3.2.0
+    (turning it into a list field is breaking) while a kwarg added to the same class was
+    still unreleased (additive).
 - **When something the diff uses is not in any released tag (the first case above): do not
   hand-edit the `>=` floor in the PR; only add the comment.**
   `contributing-docs/13_airflow_dependencies_and_extras.rst` says the floor

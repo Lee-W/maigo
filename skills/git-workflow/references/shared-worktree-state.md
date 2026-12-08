@@ -234,3 +234,46 @@ rebase replays, not versions that were pushed and later overwritten by a force-p
 When comparing kwargs inside a call (e.g. `Log(...)`), grep with both `-B` and `-A` so fields
 that sit before the anchor line (`event=`) aren't missed; if you suspect you missed one, print the
 whole block before concluding.
+
+## A damaged shared object store: missing blobs, `unresolved deltas`, failed fetches
+
+Several worktrees and sessions share one `.git` object store, so an interrupted fetch can leave it
+with objects missing. Recognise it by: `git checkout` → `fatal: unable to read tree (<sha>)`;
+`git fetch` / `git pull` → `pack has N unresolved deltas` plus `invalid index-pack output`; a
+commit → `invalid object <mode> <sha> for '<path>'` (write-tree failed); `fsck` showing a ref
+pointing at a missing object; many `tmp_pack_*` files in `objects/pack/` (`git count-objects -vH`
+lists them as garbage). A normal fetch uses objects the local store "has" as delta bases, so it can
+never complete when they are actually absent, and moving a ref does not bring a missing tree back.
+
+**Hands off first.** Other sessions may be using the store. Do not delete `tmp_pack_*`, and do not
+run `gc` or `prune`; tell the user. Diagnose read-only: `git cat-file -t <sha>`,
+`git fsck --connectivity-only --no-dangling > <file>` (one to two minutes and long, so write it to
+a file).
+
+Pick the smallest fix that fits:
+
+1. **One blob is missing and the worktree holds that exact file** (the commit case): run
+   `git hash-object <path>` (without `-w`) and confirm the hash equals the missing blob's; only then
+   `git hash-object -w <path>` to write that one object and commit again. This repairs only the
+   object the commit needed — the store is still damaged; say so.
+2. **Review verification only, and the shared store cannot fetch**: do not repair it or fetch into
+   it. In a scratch directory create a shallow bare repo — `git init --bare pr.git`, then
+   `git -C pr.git fetch --depth=1 <https URL> +pull/<n>/head:refs/review/pr-<n>-latest`, then
+   `git -C pr.git worktree add --detach <path> refs/review/pr-<n>-latest` — and give that path to the
+   verifier. After fetching, compare `rev-parse` with `gh pr view --json headRefOid`; stale
+   `refs/review/*` left in the shared repo cannot be trusted, since a failed fetch does not update
+   them and they point at old commits.
+3. **The store itself must be repaired** (needs the user's go-ahead for ref rewrites): back up, then
+   move any ref that points at a damaged commit back to a position still present in
+   `.git/packed-refs`, and delete the broken remote-tracking ref (it can be fetched again). Then
+   `GIT_CONFIG_GLOBAL=/dev/null git fetch --refetch --no-tags https://github.com/<org>/<repo>.git
+   <branch>:refs/probe/x` (git 2.36 or newer, takes minutes, run it in the background). Re-run
+   `fsck`; if only the commit-graph fails to parse, move `.git/objects/info/commit-graphs` away.
+   `git update-ref` the branch and remote-tracking refs to the probe's sha and delete the probe ref.
+   Afterwards the main worktree's index and files still sit at the pre-damage commit, so `git status`
+   shows many staged changes: save a patch backup first, then align with `reset --hard` or a stash,
+   with the user's consent. Claude Code's auto mode blocks commands that rewrite `main` or delete
+   refs; ask the user to run those themselves.
+
+The `GIT_CONFIG_GLOBAL=/dev/null` bypass is there because a global gitconfig that rewrites
+`https` remotes to `ssh` makes an agent's fetch fail when the ssh agent refuses to sign.

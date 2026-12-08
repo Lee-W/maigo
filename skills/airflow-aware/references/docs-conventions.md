@@ -572,6 +572,22 @@ it down.")
 
 ---
 
+## A tutorial or example page doesn't explain why the old approach was not used
+
+When rewriting a tutorial or example page, describe only what the example does. Do not add
+a paragraph of the form "The example does not use X, because …" explaining why an earlier
+approach doesn't work. The reader sees the rewritten page and never saw the old version, so
+the aside is noise; and the same warning normally already lives on the authoritative page
+for X (the page that documents X's restrictions), where it belongs. Put "why not X" only on
+X's own page, and let the tutorial at most link forward to the recommended approach. Case
+(apache/airflow, a common.ai self-hosted-models tutorial): after switching the example from
+wrapping an HTTP hook in a generic hook toolset to a dedicated toolset, an added "does not
+wrap `HttpHook.run` in `HookToolset`" paragraph was questioned ("is this needed?") and
+removed on two separate branches, because the hook page's "Restricting the agent" section
+and the OpenAI-agents page already carried the warning.
+
+---
+
 ## Behaviour claims in docs: check every branch before writing them
 
 A sentence of the form "when X happens the system does Y" in a user doc, a docstring or a
@@ -617,7 +633,14 @@ both writing and reviewing:
    applies the fix to all of them. Give wording fixes as a suggestion block the author can
    apply directly. This sits next to the previous section: that one keeps the full
    explanation in the how-to; this one keeps it from being lost in a rewrite
-   (apache/airflow #76968).
+   (apache/airflow #76968). The same applies when a change makes a behaviour exist
+   only on newer dependency versions (for example a harness feature from one minor
+   release up): universal sentences elsewhere ("there is no X", "only Y is used")
+   go stale together. Grep every tool or symbol name **separately** across the whole
+   guide, the docstrings and the migration table, and rewrite each hit into a
+   conditional ("from version N on …"); fixing the one paragraph that introduced the
+   behaviour leaves the rest false (apache/airflow #77638, where three later
+   "there is no `list_skills`" sentences survived the first fix).
 
 ---
 
