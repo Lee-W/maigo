@@ -168,3 +168,17 @@ Three channel-specific shapes for a reply the user will post under their own nam
 - **A Slack reply is one sentence that answers what was asked.** Do not add test scope, limitations or details nobody asked about. Example: asked "how are you testing", the reply is a single line such as "I ran it with a PAT against an open-weight model on a hosted platform." Evidence: one Slack case.
 - **A reply on a dev mailing list states a position, the reason, and any factual correction needed; that is all.** Questions such as "what should happen when evaluation fails" or "has this scenario been measured" are implementation-level and belong to PR review, not the mail. Before drafting, split the points into two piles: what the list should discuss (direction, whether it goes into a given release, design trade-offs) and what the PR should discuss (how one function handles one case). Only the first pile goes in the mail; the second can be offered separately as a draft of PR review comments if the user wants it. Give the short version first; points the user might want go in a separate list outside the draft for them to pick, rather than being put in and then cut. The user rewrites in their own voice, so the draft does not need to be complete, only factually right. A mail comparing two proposed approaches takes one paragraph per approach (position and reason) plus at most one sentence promising a closer look later. Evidence strength: one thread; the user did not state this as a rule, it is generalized from the edits that thread needed, so treat it as medium confidence.
 - **A PR demo reply focuses on the Dag name, the tool calls actually made and the result.** Leave out login and environment details that do not change how the result is read. When what ran is a modified example Dag, say so briefly ("a demo based on ...") so a reviewer does not read it as the shipped example having been verified directly. Evidence: one demo reply for a new agent-runtime example, where what ran was a demo modified from the PR's new example.
+
+---
+
+## A reply that points at an attachment is posted after the attachment
+
+If a reply's text points at something the reviewer must find elsewhere — "attached runs", "see the screenshots below", "logs in the comment above", a gist — the thing it points at must already be on the PR when the reply is posted. Otherwise the reviewer reads a claim they cannot check.
+
+How to apply, in the reply-draft file:
+
+- In that section's 前置條件, write "先貼 <the section that carries the attachment>" and name the section.
+- Write where the attachment is now: a path on this machine, or "on another machine" with its path there. If it is not on this machine, flag it in the 前置條件 column of the 在哪裡回 table too, so the user sees it before pasting anything.
+- If the attachment may never be posted, drop the pointer from the reply text instead of keeping the prerequisite.
+
+Evidence: one PR (apache/airflow#77776). Two replies saying "attached runs" were posted while the four real-database run records they referred to were still unposted and lived only on another machine.
