@@ -92,6 +92,31 @@ git merge-tree --write-tree origin/<baseRefName> HEAD
 `origin/<baseRefName>`；本機有未 push 的 commit，或 `origin/<baseRefName>` 不是最新（必要時請使用者先
 `git fetch`）時，兩者結論可能不一致，不一致時以本機結果為準並向使用者說明。
 
+**`MERGEABLE` 不代表本機 branch 是最新的。** 上面兩條指令都不會發現「本機 branch 缺少 pushed head 上的
+commit」（使用者從另一個 worktree 或另一台機器 push 過、之後本機又 rebase 了舊的那一份）。進步驟 2 之前
+再比對一次：
+
+```bash
+gh pr view <number> --repo <upstream> --json headRefOid -q .headRefOid
+git rev-parse HEAD
+git cherry -v HEAD <headRefOid>
+```
+
+- 兩個 SHA 相同 → 過。
+- SHA 不同、`git cherry` 沒有 `+` 開頭的行 → pushed head 的每支 commit 在本機都有內容相同的 patch
+  （本機只是 rebase 過或多了未 push 的 commit），過。
+- `git cherry` 有 `+` 開頭的行 → pushed head 上有本機沒有的 commit。**停下**，把那幾支的 subject 列給使用者，
+  問要怎麼同步（重設到 pushed head、再視需要 rebase，或由使用者自己處理）。不自行 `git reset`；
+  本機若也有 pushed head 沒有的 commit（反方向再跑一次 `git cherry -v <headRefOid> HEAD`，扣掉 base 上的
+  commit），在問題裡一併列出，因為重設會丟掉它們。
+
+`<headRefOid>` 在本機不存在時，先抓 PR 的 head branch。抓的時候用不帶目的地的 `git fetch <remote> <branch>`；
+repo 設了 `fetch.prune=true` 時，帶 `:refs/remotes/<remote>/<branch>` 目的地的寫法曾把該 tracking ref 刪掉。
+
+意見的 `file:line`、reviewer 看到的程式與「現狀驗證」都以 pushed head 為準，在缺 commit 的 branch 上判斷會全部落空。
+（實例：2026-12-09 apache/airflow #77638 第四輪，本機 branch 少了 pushed head 上的 6 支 commit，含一次類別改名；
+`mergeable` 是 `MERGEABLE`，是比對兩個 SHA 才發現的。）
+
 有衝突時：
 
 1. **先看 repo 慣例再選 rebase 或 merge**：依

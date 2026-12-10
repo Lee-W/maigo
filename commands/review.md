@@ -344,6 +344,9 @@ source 衝突或檔案正在被另一個 session 寫入 → 明確失敗，保�
 只有別人的 PR（`owner: others`）會有 👀 行；自己的 PR 與本地 source 的報告在 `pr/<id>/`，不進 👀 對帳，
 所以 `owner: mine` 時略過下面 👀 專屬的列（`待送出`、⏳、`↩︎ 回你的球` 等狀態轉移）；若該 PR 在 board 上有其他行，
 publisher 回傳的 `path`（`.maigo/pr/<id>/review.md`）照樣寫進對應細節檔 `## 筆記`（寫成檔案相對的 `../pr/<id>/review.md`，獨立成清單項）。
+
+**還沒開 PR 的本地 branch／commit range 不上板**：board 只收 issue 與 PR，`/maigo:board` 刷新時會把 `pr/<branch>/` 的產物列為未歸屬，這是預期行為，不要用 `--add` 或手寫行補進去。收尾改在對話列出每條的 branch、worktree 絕對路徑、`review.md` 路徑與 verdict，並提醒開 PR 之後跑 `/maigo:board` 才會進 🎯。
+（2026-12-04 實例：一次審七條本地 branch，報告都已發佈，板上沒有任何一行，使用者要靠對話裡的清單找回 worktree。）
 GitHub PR review 每跑完一顆並輸出 report 後，依
 [`skills/work-board`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/SKILL.md) 的 upsert 合約
 更新 `.maigo/board.md`：
