@@ -178,6 +178,18 @@ went red, and prove the fix when it is mechanical). Guards:
   unverified, not into a finding.
 - **A non-offset patch difference, or a new commit that touches code or tests, means the
   full pipeline.** Do not compress when in doubt.
+- **Label every carried-over run result with its head and dependency versions.** The
+  report may reuse the previous round's runs, but each item under "Carried over" names
+  the head it ran on and the versions of the dependencies it depends on, and is compared
+  with the current lock first. A rebase can move a lock without touching the PR's own
+  patch (one report kept "library X 2.0.1 accepts any case" as present tense while the
+  head's lock had already moved to 2.1.0; the independent check caught it, apache/airflow
+  #75072). When the versions differ, rerun on the current ones or drop the line.
+- **The draft carries only this round's runs.** A sentence in a review draft that has a
+  version number or a test count is limited to what was run this round on this head;
+  "tests pass locally" is not carried over either. Put that in the drafting delegation's
+  acceptance criteria, and keep "which round and head does the report describe" in the
+  verification check of the draft.
 - **The verdict can still move.** A rebase brings in new `main` content, so the PR's own
   guards can start failing without the author touching a line (for example PR #74296:
   the rebase pulled in four new zh-TW strings with a plain `{{count}}` and the PR's
@@ -203,3 +215,30 @@ slips in a behaviour change, so hand the reviewer these three things only:
 
 Reuse the previous round's rubric, and state in the report which part was actually reviewed this round and which part is
 carried over. Get the combined diff of the merge with `git show --cc <merge-commit>`.
+
+## Reviewing the user's own branch or PR: fix the findings, do not run the per-item gate
+
+Applies only when the thing under review is the user's own local branch, commit range or PR. The user is the author, so
+the point of the review is to clear problems before the PR opens, and asking "fix or not" item by item is an extra round
+trip. For someone else's PR keep the per-item adjudication gate and draft a review as usual.
+
+This section overrides the own-change branch of the per-item adjudication gate in `commands/review.md` section 4.5
+(採納／駁回／標記本 repo 不適用): for the user's own changes the gate is not run by default, and the fix pass below
+takes its place.
+
+After the report is published, go straight into a fix pass instead of the gate:
+
+- Hand the implementer every must-fix, every should-fix and every nit that can be changed. The edits stay in the working
+  tree: no commit, no `git add`, no push.
+- Send the result to a reviewer and a verifier that took no part in the edits; if they find something new, send it back
+  to be fixed, and repeat until both pass. The final summary has no "nit is up to you" item.
+- Two kinds of nit are not changed, and each is listed with its reason: the change would widen the scope, or it needs a
+  trade-off only the user can make.
+- Collect what is the user's to decide into one "left for you" list and do not touch it: design trade-offs, PR title and
+  scope, commit-message wording, whether to write a changelog entry.
+- When the fix has several directions and they differ a lot (a rewrite versus a patch), ask which one before editing.
+
+Evidence: after a self-review of several local branches the user asked for the findings to be fixed without going through
+them one by one and later confirmed that as the default; on a third review round of apache/airflow #77776 the user said they
+do not want nits that could be changed left in. The "default" part was proposed by the orchestrator and accepted, not
+volunteered.

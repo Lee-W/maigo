@@ -237,6 +237,15 @@ With the source degrade done correctly, a test that sets
 attribute the spec class lacks, not *setting* it. Assign the 2.0-only method explicitly on the mock
 (`mock.inspector.get_multi_table_comment = MagicMock(...)`).
 
+**A top-level name can be missing too, and one failed import fails more than one file.** On 1.4.54
+`sqlalchemy.quoted_name` does not exist (`hasattr` is `False`); import it from
+`sqlalchemy.sql.elements`, which works on both lines (checked 2026-12). A test file whose import
+fails at collection also fails every other test file that imports it, so one such import shows up
+as many red files in the two Compat jobs that install 1.4 (Airflow 2.11 and 3.0) while a local
+`uv run` is all green (apache/airflow #77776: 10 test files). For a third-party name in a provider
+or its tests, check that it exists at the oldest supported version, not only at the version the
+workspace resolves.
+
 **Verifying locally (a simulation, not a real 1.4 run)**: the workspace cannot run provider tests
 on SQLAlchemy 1.4 (`ImportError: mapped_column`, raised in airflow-core). Verification is limited to
 (a) a plain SQLAlchemy 1.4 API probe against a real DB, and (b) running the test file under 2.0 with
@@ -244,6 +253,16 @@ a pytest plugin (kept in the scratchpad) that removes the 2.0-only API, e.g.
 `delattr(Inspector, "get_multi_table_comment")`, then
 `PYTHONPATH=<plugin dir> pytest -p <plugin module> <test file>`. State in the delivery note that
 this is not the same as a real 1.4 run.
+
+## CI's SQLite is older than the one a local `uv run` uses
+
+A test that asserts how SQLite behaves can be green locally and red in CI, because the two
+SQLite builds differ (measured 2026-12): the breeze CI image (Python 3.11) ships SQLite 3.46.1,
+while a local `uv run` Python bundles 3.47 or newer. For example, `rowid`, `_rowid_` and `oid`
+used inside a subquery read as NULL on 3.46.1 and raise `no such column` on 3.47.1, so a test
+that expects SQLite to reject (or accept) such a query passes on one and fails on the other
+(apache/airflow #77776: six CI jobs failed, local run all green). Run a test that depends on
+SQLite's behaviour once more with `breeze run pytest <test>` before pushing.
 
 ## Databricks `jobs/runs/get` answers an unknown run with HTTP 400, not 404
 

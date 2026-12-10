@@ -43,6 +43,30 @@ fast builtin method doesn't stop a user subclass from adding an N+1 query.
 
 When a PR changes code the scheduler calls on every evaluation (for example `CronMixin._get_next` / `_get_prev`, or a timetable's next-dagrun computation), the PR attaches before/after microseconds measured on the same machine with the same method (`timeit`), and says whether the new branch is reached on an ordinary day. A branch that looks rare can be the common case: in #75847 a maintainer measured `_get_next` at 2.6x slower because an hourly cron (delta exactly 1h) took the slow path all year; the fix had to bring it back to main's order of magnitude (about 40 µs).
 
+### Work added to the scheduler main loop itself: cheap detection only, enumeration goes elsewhere
+
+The two axes above are about an extension point the loop calls. The loop's own code needs a separate question: for each
+new step in the main loop in `scheduler_job_runner.py`, does it block, and does its amount of work grow with the data
+(a per-item enumeration, a per-row lookup)? If either is true, record it as a finding with what happens as the data
+grows, and propose that the scheduler only do the cheap part, detecting a condition and notifying, while expanding or
+listing the items is left to a callback or to the caller. The maintainers repeated on apache/airflow #68359 that the
+main loop should stay free of blocking and per-item work. The repo's rule
+that bulk writes in the loop are batched covers writes; this covers reads and enumeration. Rubric line: "is the work
+this change adds to the loop bounded, and does it block?"; no bound found is a finding.
+
+### A rotation, ring cursor or fairness structure: simulate it alone with items that keep arriving
+
+For rotation, ring-cursor, claim-in-batches or other fairness structures in the scheduler, a static backlog is not
+enough to review them. Instantiate the structure alone (no database) and feed it an existing backlog of N items plus M
+new items per round that stay pending, for a few hundred rounds. Record: whether a round ends at all; whether the end
+point keeps being pushed back by new items; whether any metric that is only updated "at the end of a round" gets stuck;
+whether items skipped in a round are counted into the next one. Case (apache/airflow #76463): running `_PartitionRing`
+alone with 5,000 pending items plus 240 new ones per round walked to the tail only once in 600 rounds, because new items
+were appended at the tail and kept moving the end; the fix ended each round at the largest id present when it started.
+Three local review rounds had not run this simulation. Put "does a round still end when items keep arriving?" in the
+rubric's edge cases, and ask the verifier for a small database-free script run with the numbers and round counts in the
+report.
+
 ---
 
 ## New `Window` subclass or direction: default to uniform semantics, not calendar special-casing
@@ -132,6 +156,22 @@ version), not from memory.
   minor release must not remove parameters. Restore the removed name as a deprecated alias
   (`warnings.warn(..., AirflowProviderDeprecationWarning, stacklevel=2)`) kept until the next
   major, and make the changelog name every class (hooks included) whose default changed.
+- **A column allowlist check has two name lists; both go through the same name rules.** The check
+  hands one list (the visible columns) to the SQL parser for qualification and judges violations
+  against another (the policy, the allowed set). If a name rule such as case folding, filtering or
+  aliasing is applied to only one list, the checker decides a name "does not exist, so nothing to
+  block" while the policy decides it "is allowed", and the two together can leave a column unchecked, typically on
+  the path where the column sits inside a scalar subquery (apache/airflow #77776). When a diff changes
+  the name rule of one list, require the same change to the other in the same commit, plus a test that
+  goes through the subquery path. When reviewing, first find where each list is built.
+- **`AgentOperator` shallow-copies each toolset (`copy.copy`), so state on a toolset must be rebound,
+  not mutated in place.** A shallow copy shares the same dict or list with the original, so a cache
+  written in place on one run shows up in other runs, most visibly when several `dag.test()` runs
+  share one process. For every container a toolset writes to while a run executes, assign a new
+  container (`self.x = {**self.x, key: value}`) instead of modifying it. When the copy can switch
+  connection or another rendered field (see `agent_template_fields`, for example `_db_conn_id` on
+  `SQLToolset`), that field belongs in the cache key. The test compares both objects: after the
+  copy writes, the original is unchanged (apache/airflow #77776).
 
 ## An adapter that accepts user config must not let it silently replace the adapter's own required settings
 

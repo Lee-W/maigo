@@ -188,6 +188,21 @@ execution mode, through one entry point, or under one set of defaults. Before ap
    the create when one exists, and that existing one keeps the expiry it was created with, so it
    can still expire. For each universal sentence in a doc ask: "and when the code does not perform
    this action?"
+7. When a doc or docstring describes runtime behaviour (cleanup, timeout, kill, retry, replay, counting), every promise
+   carries the condition it holds under:
+   - **Who does it, and what if that process is gone.** Cleanup that runs inside the task process does not happen when
+     that process is killed with SIGKILL.
+   - **Version boundary.** From which version the behaviour exists.
+   - **Time condition.** For example, only if it finishes within the grace period.
+   - **Which path has it.** Going through the operator and calling the same code directly inside a task function can
+     differ.
+
+   Find each condition in the code; a version number or causal chain with no basis in the code is not written. If only
+   the code was read and nothing was run, the wording's certainty matches that. A bare "will", "always" or "must" in a
+   behavioural sentence is the cue to ask "who does it, and when does it not hold?" and to put the answer in the same or
+   the next sentence. When the same behaviour is described in both a docstring and a user-facing page, change both.
+   Case (apache/airflow #77638): a page said a script "is cleaned up" while the code can only do that while the task
+   process is alive, and the first fix for it missed the version and grace-period conditions.
 
 **Why.** Prose written from one reading of the code passes review when the reviewer reads the same path. These misses
 were found by a second reviewer in earlier rounds (three separate PRs).
@@ -219,3 +234,11 @@ was done this time, point out that gap.
 **Rule.** A comment or docstring that says what a third-party parameter controls, or whether a call blocks, must be backed by that API's official documentation; ask for the link, or check it yourself. A defensive "do X, then poll/retry anyway" loop must be explainable in one sentence as protection against a specific situation; if the author can't say which, remove it.
 
 **Why.** Case (apache/airflow #75369): a comment tied a keep-alive parameter to blocking behaviour, they are unrelated, and the whole polling loop built on that belief was deleted.
+
+## 14. Docs describe third-party text instead of quoting it
+
+**Rule.** A document does not quote a third-party library's error message, help text or any other version-dependent string verbatim; it describes the behaviour in its own words. When reviewing a docs PR, "the quoted text matches the source word for word" is not a pass: a verbatim quote is itself the maintenance burden, because it drifts the moment the third party ships a release. Ask for the quote to be replaced by a description; do not stop at checking that the quote is accurate today.
+
+**Why.** Case (apache/airflow #77836): a local review treated "the quoted messages match the source" as passing, while the maintainers considered the quoting itself the cost, and the quoted text was removed afterwards.
+
+**How to check.** For every quoted third-party string in the diff's docs, ask whether the sentence still reads correctly if the string is replaced by a description of what it means; if so, request the description.

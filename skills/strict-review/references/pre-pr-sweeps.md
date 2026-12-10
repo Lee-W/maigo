@@ -207,6 +207,14 @@ twice at once" rather than from reading the happy path. For each new `try`/`exce
   (apache/airflow #76999).
 - **Cost on a hot path.** A new `GROUP BY` in code that runs on every scheduler loop is paid
   at steady state every loop; move it to a periodic callback (apache/airflow #71072).
+- **Only when the diff batch-edits files that carry an automatic-generation marker: did the
+  source change too?** Editing only the output means the next generation run reverts it, and
+  a new hook then fails on the next release wave. Find the template or generator that
+  produces those files (for example the `*.jinja2` templates behind generated provider
+  README and `commits.rst` files), confirm the PR changes it, and confirm a test exists that
+  turns red when that change is removed. A missing source change or missing test is a Major
+  finding (apache/airflow #75838; the same request for fixing the generator instead of each
+  output came up on #74557). Skip when no generated file is touched.
 
 How to apply: put these questions in the self-review prompt itself; checking the diff only
 against a rule list found none of them in the two PRs above.

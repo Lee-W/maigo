@@ -182,3 +182,15 @@ How to apply, in the reply-draft file:
 - If the attachment may never be posted, drop the pointer from the reply text instead of keeping the prerequisite.
 
 Evidence: one PR (apache/airflow#77776). Two replies saying "attached runs" were posted while the four real-database run records they referred to were still unposted and lived only on another machine.
+
+---
+
+## Claims in a reply reach only as far as the evidence does
+
+A reply or PR description that goes to a reviewer states what was run and what happened. Keep every such claim inside the evidence that exists:
+
+- **"Ran" is for a target whose run record contains that statement as it appears in the reply.** A statement covered only by a unit test is written as a test ("a test covers ..."). A statement that was rewritten before it was run says it was rewritten and how.
+- **For a target that was never run (another database, another version), say only what the code allows** ("the toolset allows X"), not what the result is ("X is readable", "X is rejected").
+- **A universal word ("always", "every", "all", "no longer") is kept only after checking that sentence against the code or the run record.** If the code covers fewer paths than the sentence, narrow the sentence. This is the same re-check as Convention 5 in `SKILL.md`, applied to the first draft instead of a carried-over one.
+
+Put these three into the drafting delegation as acceptance criteria, and in the review delegation ask the reviewer to check each universal word and each "ran" target against the record. The independent review of the apache/airflow #77776 reply drafts found the same four mistakes in two rounds in a row: a unit-test-only query written as run, a database that was never run written as readable, a rewritten query written as the original, and "writes are always rejected" written wider than the code.

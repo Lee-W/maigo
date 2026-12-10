@@ -84,6 +84,26 @@ The same evidence rule governs what the docs may say, and is kept with the docs 
 carries no "never run live" note (run it, then remove the note). See "Example outputs and
 measurements in docs come from a real run" and "Status claims in provider docs" there.
 
+## A PR that limits what an agent can read from a database: attach a real-database run before it opens
+
+Reviewers of a PR that restricts data reads (a toolset or similar that filters what a query may touch) ask for a run
+against a real database; unit tests and the checker's own verdict do not settle what the database does (apache/airflow
+#77776 was asked for this only in its second review round). Do it before the PR opens, not after:
+
+- Put a script under `dev/` that is not committed, and run it with `breeze run --backend postgres python
+  /opt/airflow/dev/<script>.py`. In a dedicated schema, create the tables, and for each statement under test print
+  the real toolset's outcome next to the outcome of running the same statement directly on the database. End with the
+  number of statements per verdict and the database version. Write the output under `files/`.
+- Why the direct run matters: the checker rejecting a statement is not what the database does. A few statements behaved
+  differently on PostgreSQL from what the checker alone suggested.
+- The record states its limits: which shapes of statement the access verdicts cover, which dialects were not run
+  against a real server, and whether the runs went through an agent loop at all.
+- Hand the script to a fresh-context verifier to run again and compare against the record; the outputs must match.
+- Put the record in the PR description or a comment only when the restriction is new. If the same PR also closes
+  access that already shipped, keep the per-statement record internal and publish only the neutral rule; see
+  "Neutral public text when a fix closes access that already shipped" in
+  [`github-title-description`'s `verification-discipline.md`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/references/verification-discipline.md).
+
 ## Deprecating a provider class: migrate its example Dags in the same PR
 
 When a PR makes a provider class emit `AirflowProviderDeprecationWarning`, it also moves every

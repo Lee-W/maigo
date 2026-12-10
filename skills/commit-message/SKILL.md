@@ -101,6 +101,8 @@ A commit message, PR text, code comment, test or plan file that ends up in a pub
 - For an example that came from a customer case, build a new one yourself, actually run it, and compute the expected value by an independent method rather than from the code under test.
 - Before committing, grep the draft and any plan file for the tracker's ID pattern. Same family as the trailer rule below: public artifacts carry no internal or harness traces.
 
+A commit that tightens already-released behaviour so that an access restriction can no longer be avoided states only the rule as it is after the fix: no example input that shows how it was avoided, no sentence on what used to be readable. See [`github-title-description` verification discipline](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/references/verification-discipline.md).
+
 ## Stay tool-neutral in provider-neutral projects
 
 In a project that is deliberately provider-neutral, the commit message and any user-visible string or code comment do not name a specific external or competing tool. Describe the behavior generically ("detect another notifier", "an external binary"), and leave the concrete tool name to runtime detection (`shutil.which(...)`), not core logic. Test fixtures use a neutral stand-in (`other-notifier`), not a real product name. Naming a competitor in the commit blurs the decoupled boundary and ties that tool into the project's semantics.

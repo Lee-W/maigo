@@ -179,6 +179,9 @@ statement in it ("every resolved anchor exists", "no other provider changed",
 "all callers") against the commits landed since: a later commit that widens
 the set turns a verified claim into an overclaim without changing a word of
 the draft. Re-verify it for the new set, or narrow it to what was verified.
+The same limit applies to a first draft: "ran" only for what the run record shows, and
+only what the code allows for what was never run (see
+[`draft-shape.md`](https://github.com/Lee-W/maigo/blob/main/skills/github-reply-draft/references/draft-shape.md)).
 
 **Good:**
 
@@ -235,7 +238,15 @@ pre-apply verification habits: running a full before/after check on a
 reviewer's *suggested* fix (not just their cited example) before applying it
 literally, and checking PR review threads before a "unify / clean up" sweep
 touches a line you didn't write — it may be a reviewer-directed change
-already landed via `fixup!`.
+already landed via `fixup!`. When the user pastes a link to a single thread,
+the section "使用者以連結指定單一討論串時：起草前先查現況" in
+[`comment-fetch-and-triage.md`](https://github.com/Lee-W/maigo/blob/main/skills/github-reply-draft/references/comment-fetch-and-triage.md)
+says to check who owns the thread and whether it is resolved before drafting.
+
+A reply draft for a fix that closes access which already shipped states only the
+rule as it is after the fix, with no example input that shows how it was avoided and
+no sentence on what used to be readable; see
+[`github-title-description` verification discipline](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/references/verification-discipline.md).
 
 Draft-shape rules (GitHub `suggestion` blocks for concrete fixes, one bullet per reviewer point,
 every thread listed, every reviewer inline thread given a pasteable reply (one word to one short sentence for done-as-asked points; only pure praise, plain agreement, or a thread the author already replied to is marked 不必回覆), design replies that pitch differentiation, a reply pointing at an attachment posted only after the attachment) live in

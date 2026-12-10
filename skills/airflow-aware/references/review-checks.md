@@ -274,6 +274,19 @@ guessing from the size of the change. Complements the "is this breaking"
 paragraph above: that one says what counts by runtime behaviour, this one says
 how to tell a promised behaviour from an incidental one.
 
+**Sub-case: a security-hardening PR makes a Stable feature reject input that used to work.**
+Scope: the provider documents Stable features (for example `providers/common/ai/docs/stability.rst`,
+which says narrowing what a Stable feature does needs a major release), and the PR's stated reason
+for the narrowing is security hardening. Accept shipping it in a minor release. The exception costs
+users a query that is suddenly refused after an upgrade, so ask the author, as a question, to hand-write
+a behaviour-change note in that provider's `docs/changelog.rst` listing what will now be rejected (the
+changelog is otherwise generated from `git log`, so without this nobody writes it). Do not ask for an
+opt-out switch and do not ask to wait for a major release. Tell hardening apart from other narrowing
+first; only the former gets this exception. The point goes in the review body (it has no diff line to
+anchor on) and counts as one of the reasons for request changes. When PRs are stacked, raise it once on
+each, and the second may point at the first. Basis: a maintainer ruling on apache/airflow #78264 and
+#78265 (SQL validation starting to refuse comments, locking reads and engine-specific functions).
+
 **What shape the entry takes** depends on whether the provider's version has
 been cut yet. If `pyproject.toml`'s `version =` for that provider is
 unchanged vs `main`, the release hasn't happened — the entry is a single

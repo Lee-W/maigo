@@ -114,6 +114,18 @@ alone drives a must-fix or REQUEST_CHANGES (see the naming section of
 
 **When delegating the work**: copy this rule verbatim into the implementer's brief and add "check every added or copied method name against it; a sibling file that already uses a noun-style name is not precedent". The same sibling files often violate the rule themselves, and copying them reproduces the violation (apache/airflow #74695: new `_tool_name` methods copied from `ObjectStorageToolset` and `SandboxToolset`, which the reviewer also missed). In the reviewer's brief, make the naming item scan **every `def` the diff adds**, and keep the exemption list to names a framework really dictates (for example a pydantic-ai property such as `tool_name_conflict_hint`), so the reviewer does not end up checking only the exempt names. When a sibling file turns out to violate the rule as well, ask the user whether to rename it in the same change.
 
+### A `check_*` / `validate_*` function raises when the check fails
+
+A function named `check_*` or `validate_*` that reports failure through its return value (`str | None`, `bool`) reads
+as if it would raise, and callers that ignore the return value silently skip the check. Ask for it to raise when the
+check fails, with a dedicated exception or a built-in one such as `ValueError` (not `AirflowException`, see
+AGENTS.md), and let the call site catch it. When the rename in the section above also applies, ask for both: the name
+starts with a verb (for example `_answer_param` → `_build_answer_param`) and the failure is a raise; give the rename as
+a `suggestion` block. When reviewing a re-pushed version, check that the new `except` catches every exception the
+function can raise (see "重審要專門查「修法本身帶來的新失敗」" in
+[`re-review-details.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/re-review-details.md)).
+Case: apache/airflow #74569, where both points were raised inline and the author took both.
+
 ### Provider module names don't repeat the provider prefix (AIP-21)
 
 AIP-21 dropped the provider prefix from module names inside a provider package:

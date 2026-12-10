@@ -24,6 +24,13 @@ gh pr view <canonical-PR-url> --json number,title,additions,deletions,state,isDr
 
 按 `additions + deletions` **升序**——最少改動先看，一路由小到大。`reviewDecision` 不影響順序。
 
+**只有幾行的小 PR 永遠排最前面。** 使用者可以很快看完，所以這種 PR 的流程先開跑、先拿到驗證名額
+（立希 worktree 的 2–3 個上限見下方「預設」第 2 點），結果在狀態更新、裁決 gate 與 roll-up 裡也先列。
+這條優先於任何領域或主題的排序偏好（例如「某個區塊的 PR 先看」）：即使別顆屬於偏好區塊，小 PR 仍排在前面。
+「小」沒有精確門檻，「幾十行、一兩個檔」是參考，不是切線；後來才加進批次的小 PR 同樣插到前面。
+這條是下方「排序只決定 roll-up 的呈現順序」那句的例外：小 PR 優先還會影響開跑與驗證名額的先後。
+它只管批次內的開跑與呈現順序，不改 board 的加權檔規則（board 順序仍以加權檔為準，見「預設」第 4 點）。
+
 排好後印一張 queue 表給使用者：
 
 ```markdown

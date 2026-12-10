@@ -1209,6 +1209,12 @@ To reproduce a `Compat <older Airflow>` job of a provider such as `providers/com
 3. **`-o pythonpath=` is required.** The root `pyproject.toml` puts `airflow-core/src` on `pythonpath`; that directory exists in the image and shadows the installed airflow (`No module named airflow.providers`). `breeze testing providers-tests --use-airflow-version` hits the same problem.
 4. **The container has no `/opt/airflow/files`** — do not redirect output there. Save breeze's whole stdout on the host and read breeze's outer exit code (no `| tail`, which replaces it).
 
+Three environment failures stop the run before any test executes. Two of them (the stale wheel and the port clash) exit 1, the same code a failing test gives; the mypy prompt ends the run without running mypy. Attach pytest's summary line when reporting a Compat result; no summary line means nothing ran:
+
+- **A stale wheel of the same provider in `dist/`.** An older build of the provider you are testing (for example two versions of common-ai left from earlier days) makes the in-container `uv pip install` stop with `Requirements contain conflicting URLs for package ...`. `dist/` is git-ignored, so `git status` shows nothing. List `dist/` before building; move older versions of the same provider out, and put back anything you did not build once the run is done.
+- **Another breeze container already holds the default ports.** Docker answers `Bind for 0.0.0.0:12322 failed: port is already allocated`. Check `docker ps` first; when another breeze container is up, prefix the command with `SSH_PORT=32322 WEB_HOST_PORT=38080 FLOWER_HOST_PORT=35555` (any free ports) so the two coexist, and leave the other container alone.
+- **`breeze run mypy` in a non-interactive shell.** The first run stops at the "build the image?" prompt and exits without running mypy. Set `ANSWER=yes` (or `ANSWER=no` when an image already exists).
+
 Measured 2026-10-29: `providers/common/ai/tests/unit` on Airflow 3.2.2 — 4092 passed, 420 skipped.
 
 ## 5. Generated files: mutation canary and breeze-generated artifacts

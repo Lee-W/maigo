@@ -59,6 +59,24 @@ or writing the triage file.
   > `gh pr view --json comments` 回傳的 comment 物件**含 `url`**（格式 `<PR-url>#issuecomment-<id>`），
   > 可直接記下供後續使用。
 
+### 使用者以連結指定單一討論串時：起草前先查現況
+
+入口不是整批處理自己的 PR，而是使用者貼了單一連結（`#discussion_r…` 或 `#issuecomment…`）要你回那一串。
+起草之前先用唯讀查詢（上面的 `reviewThreads` GraphQL 查詢，找出含該連結的那串；conversation 留言用 `gh api repos/<owner>/<repo>/issues/comments/<id>`）
+列出並在回報裡寫明：
+
+- 根留言是誰寫的、有哪些回覆、最後一則是誰回的；
+- 該串是否已 resolve、由誰 resolve（只有 review thread 有 resolve 狀態，一般 conversation 留言沒有）。
+
+判斷：
+
+- 未 resolve，或根留言是使用者本人的 → 現況正常，直接起草。
+- 已 resolve，而且根留言不是使用者的 → **先回報現況並問還要不要回**，再決定起草與否。
+  不問就起草，起草與查核的成本會花在一則可能不會貼的文字上，貼出去還會通知串裡的人。
+
+仍要寫時：不重述串裡其他 reviewer 已講過的點；新加的 nit 標明非必要。
+整批處理自己 PR 時的 thread 狀態重抓見 `references/draft-shape.md`，不在此重複。
+
 ---
 
 ## Triage 檔模板（自己的 PR 是 `.maigo/pr/<id>/pr-comments.md`，別人的是 `.maigo/review/<id>/pr-comments.md`，路徑由 [`scripts/artifact_path.py`](https://github.com/Lee-W/maigo/blob/main/scripts/artifact_path.py) 算出，見 [`artifact-ownership`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/artifact-ownership.md)）

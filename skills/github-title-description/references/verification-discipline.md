@@ -118,3 +118,21 @@ that gap into the PR title or description draft. Mention it to the user in the c
 how to check it live in
 [`strict-review` claims and evidence checks, section 11](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/claims-and-evidence-checks.md);
 this file only records the description-side half.
+
+## Neutral public text when a fix closes access that already shipped
+
+Applies when a change tightens behaviour in an already released version that could be used to get around an access
+restriction (a filter, an allowlist, a permission check). Every piece of public text (commit message, PR title and
+description, reply drafts, code comments, test names, docs) states only the rule as it is after the fix. Specifically:
+
+- No example statement or input that shows how the restriction was avoided, and no sentence about what used to be
+  readable or allowed.
+- No words such as bypass, exploit, attack, leak, evade or smuggle.
+- A reproduction record is neither quoted nor mentioned.
+- Internal material (the local review report, the conversation with the user) may be concrete.
+
+Check the other direction too: the neutral wording must still be enough for a reviewer or user to tell that behaviour
+changed (what is now enforced, for which inputs), or a reader cannot tell what the commit does.
+
+When delegating the implementation, the drafting or the review, put these lines into the delegation under a "must not
+write" heading, and have the reviewer read every piece of public text against them, test names and comments included.
