@@ -330,6 +330,18 @@ def test_inline_comments_is_not_listed_as_unregistered(tmp_path):
     ] == []
 
 
+def test_tidy_does_not_offer_cached_diff_as_unregistered(tmp_path):
+    maigo = make_maigo(tmp_path)
+    write(maigo / "pr" / "11" / ".cached-diff.patch")
+    write(maigo / "review" / "13" / ".cached-diff.patch")
+    actions = build(maigo)
+    assert [
+        a.path
+        for a in actions
+        if a.kind == "unregistered" and a.path.endswith(".cached-diff.patch")
+    ] == []
+
+
 def test_summary_is_not_listed_as_unregistered_in_any_group(tmp_path):
     maigo = make_maigo(tmp_path)
     write(maigo / "pr" / "11" / "summary.md")

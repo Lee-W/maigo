@@ -111,6 +111,10 @@ _KNOWN_KINDS = (
     "inline-comments",
 )
 
+# `pr_context_cache.py` 存 PR／branch／range diff 的檔名（與 rubric 同目錄的點開頭機器檔，
+# 跟著 PR 目錄一起封存與搬移）。命名只在這裡定義；`maigo_dir_catalog` 靠它把該檔登記為已知。
+CACHED_DIFF_NAME = ".cached-diff.patch"
+
 # kind → (group 目錄, 檔名 stem)：巢狀佈局 `.maigo/<group>/<id>/<stem>.md`。
 # key 是 `_KNOWN_KINDS` 的子集，恰好不含 plan 同形的 kind（`_PLAN_LIKE_STEMS`）——
 # 它們的 group 由 URL 決定，走下面的 `_PLAN_GROUPS` / `plan_group()`，見 `artifact_path()`。

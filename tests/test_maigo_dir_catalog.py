@@ -350,6 +350,28 @@ class TestScanTree:
         # `scan()` is blind to the non-markdown ones (its semantics stay unchanged)
         assert mdc.scan(maigo_dir).unregistered == ["local-model-dispatch-plan.md"]
 
+    def test_scan_tree_registers_cached_diff_file(self, tmp_path: Path):
+        maigo_dir = tmp_path / ".maigo"
+        _write(maigo_dir / "review" / "42" / "rubric.md")
+        _write(maigo_dir / "review" / "42" / ".cached-diff.patch")
+        _write(maigo_dir / "pr" / "7" / ".cached-diff.patch")
+
+        tree = mdc.scan_tree(maigo_dir)
+
+        assert "review/42/.cached-diff.patch" in tree["nested"]
+        assert "pr/7/.cached-diff.patch" in tree["nested"]
+        assert tree["unregistered"] == []
+
+    def test_scan_tree_cached_diff_in_issue_group_stays_unregistered(
+        self, tmp_path: Path
+    ):
+        maigo_dir = tmp_path / ".maigo"
+        _write(maigo_dir / "issue" / "42" / ".cached-diff.patch")
+
+        tree = mdc.scan_tree(maigo_dir)
+
+        assert tree["unregistered"] == ["issue/42/.cached-diff.patch"]
+
     def test_scan_tree_recognises_topic_and_archive(self, tmp_path: Path):
         maigo_dir = tmp_path / ".maigo"
         _write(maigo_dir / "topic" / "my-topic" / "plan.md")

@@ -71,6 +71,7 @@ from artifact_path import (
     _KNOWN_KINDS,
     _NESTED_LAYOUT,
     _PLAN_LIKE_STEMS,
+    CACHED_DIFF_NAME,
     nested_locations,
 )
 
@@ -104,6 +105,8 @@ _TREE_LOCATIONS = {
     location for kind in _KNOWN_KINDS for location in nested_locations(kind)
 }
 _TREE_GROUP_NAMES = frozenset(group for group, _stem in _TREE_LOCATIONS)
+# `pr_context_cache.py` 的 diff 檔：只出現在有 PR 的 group（review／pr），不是 `.md`。
+_CACHED_DIFF_GROUPS = frozenset({"review", "pr"})
 
 ARCHIVE_DIR = "_archive"
 NESTED_DOT_MAIGO_DIR = ".maigo"
@@ -265,6 +268,13 @@ def _tree_group_dir(root: Path, group: str, tree: dict[str, list[str]]) -> None:
             continue
         for candidate in sorted(id_dir.iterdir()):
             entry = f"{rel}/{candidate.name}"
+            if (
+                group in _CACHED_DIFF_GROUPS
+                and candidate.name == CACHED_DIFF_NAME
+                and not _real_dir(candidate)
+            ):
+                tree["nested"].append(entry)
+                continue
             if not _real_dir(candidate) and candidate.name.endswith(".md"):
                 stem = _ATTEMPT_SUFFIX_RE.sub("", candidate.name[: -len(".md")])
                 if (group, stem) in _TREE_LOCATIONS:

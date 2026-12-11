@@ -14,7 +14,7 @@ description: This skill should be used during /maigo:review to persist current P
 
 `/maigo:review` 的第一步是 🐱 Raana 抓 context，保存到本次 review rubric 檔開頭的機讀
 區段，讓後續角色讀同一份資料。PR 的 CI、留言、thread 狀態與 body 可在 diff 沒變時更新，
-因此 **PR 每次重新抓取**；只有本地 branch／range 在同 source 且 diff sha 未變時還原快取。
+因此 **PR 每次重新抓取**；只有本地 branch／range 在同 source、diff sha 未變且 diff 檔還在時還原快取。完整 diff 不放進 rubric，另存同目錄的 `.cached-diff.patch`（rubric 只留 `Diff file` 欄位）。
 **rubric 檔路徑不再固定**：省略 `--rubric` 時 script 會依 source
 呼叫 [`scripts/artifact_path.py`](https://github.com/Lee-W/maigo/blob/main/scripts/artifact_path.py)
 算出 `.maigo/review/<id>/rubric.md`（自己的 PR 與本地 branch／range 是 `.maigo/pr/<id>/rubric.md`；
@@ -26,7 +26,7 @@ PR 作者由 [`scripts/pr_owner.py`](https://github.com/Lee-W/maigo/blob/main/sc
 
 ## 怎麼跑
 
-機械流程由 script 代勞（cache 偵測 / 驗證 / fetch / truncate / 寫檔一條龍）：
+機械流程由 script 代勞（cache 偵測 / 驗證 / fetch / 寫檔一條龍）：
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr_context_cache.py" <source> \
@@ -37,11 +37,11 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr_context_cache.py" <source> \
 - 在 maigo repo 自身工作時，直接 `python3 scripts/pr_context_cache.py` 即可
 - 省略 `--rubric` 是預設用法——script 自動算路徑；只有需要覆寫既有檔案時才傳 `--rubric`
 
-stdout 第一行是 `cache_hit: true|false`，第二行 `rubric: <path>`（repo-root 相對、給程式讀；把它寫進任何給人讀的檔案——報告正文、細節檔筆記——時要轉成檔案相對路徑，例如同目錄的 `rubric.md`），其後是 cache 區段全文——
+stdout 第一行是 `cache_hit: true|false`，第二行 `rubric: <path>`（repo-root 相對、給程式讀；把它寫進任何給人讀的檔案——報告正文、細節檔筆記——時要轉成檔案相對路徑，例如同目錄的 `rubric.md`），第三行 `diff: <path>`（完整 diff 的檔案，同樣 repo-root 相對；不印 diff 本文，要讀 diff 就讀這個檔），其後是 cache 區段全文——
 含 Source / PR number / Title / Reviewed head（本次 PR commit SHA）/ Body（截 500 行）/ Linked issues / CI status /
-Diff stat / **Review threads（inline review thread，含 resolve 狀態）/ Review
+Diff stat / Diff sha / Diff file（同目錄裸檔名 `.cached-diff.patch`）/ **Review threads（inline review thread，含 resolve 狀態）/ Review
 summaries（`gh pr view --json reviews`）/ Conversation comments（`gh pr view
---json comments`）** / Diff sha / Full diff（截 2000 行）。
+--json comments`）**。diff 檔存完整 diff，不截斷。
 
 Review threads / summaries / comments 只在 `<source>` 是 PR 時抓（branch / range
 diff 沒有對應的 GitHub review thread 可抓）。**未解決（`[OPEN]`）的 thread 在輸出
@@ -53,8 +53,8 @@ reviewDecision，漏看某 PR 上一位 reviewer 對 `isinstance`-based type-swi
 ## 行為摘要
 
 - **PR** → 每次抓取並保存目前的全部 context，`cache_hit: false`。以 `gh pr view` 回傳的 canonical URL／number 統一後續 diff、CI 與 threads 的目標；threads 不取目前 cwd 的 repo，diff stat 使用 additions／deletions／changedFiles metadata。每輪只抓一次 PR diff。
-- **本地 cache hit**（branch／range、Source 相同且 diff sha256 未變）→ 印出快取區段。
-- **本地 cache miss** 或 PR 刷新 → 寫回 rubric 開頭
+- **本地 cache hit**（branch／range、Source 相同、diff sha256 未變，且同目錄的 `.cached-diff.patch` 存在）→ 印出 `diff:` 路徑與快取區段；diff 檔不在（舊格式 rubric、另一組／扁平退路）一律當 miss 重抓。
+- **本地 cache miss** 或 PR 刷新 → 先把完整 diff 寫到 `.cached-diff.patch`，再寫回 rubric 開頭
   `<!-- pr-context-cache:start v1 -->` … `<!-- pr-context-cache:end -->` 區段
   （無檔案 → 建立；無區段 → prepend；有舊區段 → 整段取代）
 

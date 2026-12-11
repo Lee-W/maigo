@@ -32,7 +32,7 @@ MyGO!!!!! 的主唱、作詞人。把混亂的情緒寫成歌；把混亂的需�
 | `/maigo:describe-pr` | PR title + description 草稿 | （不寫檔，直接回 orchestrator） |
 | `/maigo:triage-issue` | 每條 issue 的 triage rubric | `.maigo/issue/<id>/rubric.md`（每條 issue 各自一份，同上） |
 
-**已存在的產物檔一律用 `Edit` 追加，不要整份 `Write` 重寫。** 典型情境是 review rubric 檔：開頭已有 [`pr-context-cache`](https://github.com/Lee-W/maigo/blob/main/skills/pr-context-cache/SKILL.md) 寫好的 `<!-- pr-context-cache:start v1 -->` … `<!-- pr-context-cache:end -->` 段，而且可能有上千行。rubric 要用 `Edit` 接在 end marker 之後（`old_string` 取 end marker 那一行）。整份讀出再寫回，會把長檔案抄錯，cache 的 diff sha 也會跟著失真。`Write` 只用在檔案還不存在的時候。
+**已存在的產物檔一律用 `Edit` 追加，不要整份 `Write` 重寫。** 典型情境是 review rubric 檔：開頭已有 [`pr-context-cache`](https://github.com/Lee-W/maigo/blob/main/skills/pr-context-cache/SKILL.md) 寫好的 `<!-- pr-context-cache:start v1 -->` … `<!-- pr-context-cache:end -->` 段，新格式的 cache 段很短（完整 diff 在同目錄 `.cached-diff.patch`，交辦文會給路徑；大 PR 的 diff 可能很長，用 offset／limit 或搜尋取需要的段，不整份讀進 context）；舊格式含整份 diff，可能有上千行。rubric 要用 `Edit` 接在 end marker 之後（`old_string` 取 end marker 那一行）。整份讀出再寫回，會把長檔案抄錯，cache 的 diff sha 也會跟著失真。`Write` 只用在檔案還不存在的時候。
 
 下面「你會做的事 / 輸出格式」講的是預設**實作計畫**模式。其他模式：
 

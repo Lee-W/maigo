@@ -69,7 +69,7 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
 
 | 種類 | 檔名規則 | 誰寫的 | 正典來源 | 生命週期 |
 |------|----------|--------|----------|----------|
-| `review-rubric` | `.maigo/review/<id>/rubric.md` | 🩵 Tomori | `scripts/artifact_path.py` + [artifact-ownership](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/artifact-ownership.md) | 對照基準，review 全程比對用；review 結束後留存 |
+| `review-rubric` | `.maigo/review/<id>/rubric.md`（完整 PR diff 在同目錄 `.cached-diff.patch`） | 🩵 Tomori | `scripts/artifact_path.py` + [artifact-ownership](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/artifact-ownership.md) | 對照基準，review 全程比對用；review 結束後留存 |
 | `review` | `.maigo/review/<id>/review.md` | orchestrator（`/maigo:review`） | `scripts/review_report.py`（重用 artifact_path 命名） | 同 source 只留最新完整 report；內含原作者（`--author`）、最後 review 時間、reviewed commit 與本地已看完標記；metadata 的 `verdict` 會顯示在 board 的 👀 行尾 |
 | `review-draft` | `.maigo/review/<id>/draft.md` | orchestrator（`/maigo:review` §4.5） | 同上 | 待貼上 GitHub 的 review body 草稿；`board_state.py` 的 `待送出` next_action 在這個檔存在時給 `gh pr review --body-file` 指令，不存在時改提示先起草 |
 | `pr-comments` | `.maigo/review/<id>/pr-comments.md` | orchestrator（`/maigo:address-comments`） | 同上 | PR 既有 review comment 的抓取與分類結果 |
@@ -134,6 +134,10 @@ board 這條線是全 repo 最佳實踐——code 定正典（`board_state.py`�
 本頁不重寫它的行文法，只在型錄裡佔一個位置。索引行的 `@<login>`（GitHub `author.login`）是必填：缺作者的行，
 `board_sync.py` 的嚴格解析會報錯，`refresh` 讀現檔時放寬並補回；補不到就在旁註標 `作者待補`（警告，不是錯誤）。board 的內部狀態（排除紀錄、快照）放在
 `.maigo/_internal/board/`，對帳、discovery 與排除規則見 [work-board skill](../skills/work-board.md) §3a。
+
+PR 目錄（`review/<id>/`、`pr/<id>/`）裡的 `.cached-diff.patch` 是 `pr_context_cache.py` 存的完整 diff，只給機器讀；
+它刻意不放進 `_internal/`，而是留在 PR 目錄，這樣封存、tidy 與 `--split-own-prs` 搬移整個目錄時會一起處理，
+不會留下孤兒 diff。點開頭的檔名讓 `ls` 與 board 的相關檔清單看不到它。
 
 ### `_internal/`：只給機器讀
 

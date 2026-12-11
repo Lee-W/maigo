@@ -28,8 +28,9 @@ source 可以是 GitHub PR URL / PR 編號（需要 gh CLI）、本地 branch �
 或 commit range（如 `main..feature`）。省略 `--rubric` 時會呼叫
 `artifact_path.resolve_for_write()` 依 source 算出這次要用的路徑。
 
-stdout 第一行印 `cache_hit: true|false`，第二行 `rubric: <path>`，其後是
-cache 區段全文（含全部欄位）。若 `resolve_for_write()` 判定同識別碼已被
+stdout 第一行印 `cache_hit: true|false`，第二行 `rubric: <path>`，第三行
+`diff: <path>`（完整 diff 另存在 rubric 同目錄的 `.cached-diff.patch`，不印本文），
+其後是 cache 區段全文（含全部欄位，不含 diff）。本地 source 要 diff 檔存在才算 hit。若 `resolve_for_write()` 判定同識別碼已被
 另一個主題占用（`status: conflict`；PR 有 URL 時改標題是 `same_source`、
 沿用既有檔，所以只剩沒有 PR URL 的 branch／range 會撞到，罕見）→ 印 `status: conflict` /
 `conflict_owner:` / `suggest:` 三行，**exit 3，不寫 cache**——caller 依
@@ -45,20 +46,21 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from artifact_path import resolve_for_write
+from artifact_path import CACHED_DIFF_NAME, resolve_for_write
 from pr_owner import OwnerUnknownError, resolve_owner
 
 CACHE_START = "<!-- pr-context-cache:start v1 -->"
 CACHE_END = "<!-- pr-context-cache:end -->"
-DIFF_LINE_LIMIT = 2000
 BODY_LINE_LIMIT = 500
 
 
@@ -271,9 +273,7 @@ def fetch_context(source: str, kind: str, base: str) -> dict[str, str]:
         "reviews": reviews,
         "comments": comments,
         "diff_sha": hashlib.sha256(diff.encode("utf-8")).hexdigest(),
-        "diff": truncate_lines(
-            diff, DIFF_LINE_LIMIT, f"[diff truncated at {DIFF_LINE_LIMIT} lines]"
-        ),
+        "diff": diff,
     }
 
 
@@ -309,6 +309,7 @@ def render_cache(f: dict[str, str]) -> str:
         f"- **CI status**: {f['ci_status']}\n"
         f"- **Diff stat**: {f['diff_stat']}\n"
         f"- **Diff sha**: {f['diff_sha']}\n"
+        f"- **Diff file**: {CACHED_DIFF_NAME}\n"
         "\n"
         "### Review threads (unresolved marked `[OPEN]`)\n"
         "\n"
@@ -321,12 +322,6 @@ def render_cache(f: dict[str, str]) -> str:
         "### Conversation comments\n"
         "\n"
         f"{f['comments']}\n"
-        "\n"
-        f"### Full diff (cached, first {DIFF_LINE_LIMIT} lines)\n"
-        "\n"
-        "```diff\n"
-        f"{f['diff']}\n"
-        "```\n"
         "\n"
         f"{CACHE_END}"
     )
@@ -350,6 +345,31 @@ def parse_cached_field(section: str, field: str) -> str:
     if re.fullmatch(r"<https?://[^<>\s]+>", value):
         return value[1:-1]
     return value
+
+
+def write_diff(rubric_path: Path, diff: str) -> Path:
+    """Write the full diff next to the rubric (`CACHED_DIFF_NAME`); return its path."""
+    target = rubric_path.parent / CACHED_DIFF_NAME
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        dir=target.parent,
+        prefix=".tmp-",
+        delete=False,
+    ) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(diff)
+            stream.close()
+            # mkstemp creates 0600; match what a plain write_text (the rubric) gets
+            umask = os.umask(0)
+            os.umask(umask)
+            temporary.chmod(0o666 & ~umask)
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return target
 
 
 def write_cache(rubric_path: Path, section: str) -> None:
@@ -493,21 +513,31 @@ def main(argv: list[str] | None = None) -> int:
     # Diff identity cannot establish freshness of PR metadata. Refresh the full
     # PR snapshot every time, fetching its diff only once. Local sources retain
     # their existing diff cache and read-only flat-path fallback.
-    if kind != "pr" and cached and parse_cached_field(cached, "Source") == args.source:
+    # The full diff lives in `CACHED_DIFF_NAME` next to the rubric, so a hit also
+    # needs that file; a fallback copy (other group / flat) never has one → miss.
+    diff_path = rubric_path.parent / CACHED_DIFF_NAME
+    if (
+        kind != "pr"
+        and cached
+        and not read_from_flat_fallback
+        and diff_path.exists()
+        and parse_cached_field(cached, "Source") == args.source
+    ):
         sha_now = current_diff_sha(args.source, kind, args.base)
         if parse_cached_field(cached, "Diff sha") == sha_now:
-            if read_from_flat_fallback:
-                write_cache(rubric_path, cached)
             print("cache_hit: true")
             print(f"rubric: {rubric_path}")
+            print(f"diff: {diff_path}")
             print(cached)
             return 0
 
     fields = fetch_context(args.source, kind, args.base)
     section = render_cache(fields)
+    write_diff(rubric_path, fields["diff"])
     write_cache(rubric_path, section)
     print("cache_hit: false")
     print(f"rubric: {rubric_path}")
+    print(f"diff: {diff_path}")
     print(section)
     return 0
 

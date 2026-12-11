@@ -88,8 +88,8 @@ AskUserQuestion 問使用者「這顆 PR 是你的還是別人的？」，用答
 
 ### 1. 🐱 樂奈 (Raana) — 抓變更 + 周邊 context。「看完了。相關的在這三個檔案。」
 
-**先套 [`skills/pr-context-cache`](https://github.com/Lee-W/maigo/blob/main/skills/pr-context-cache/SKILL.md)**：跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr_context_cache.py" <source>`——context 寫入本次 review rubric 檔（stdout 的 `rubric:` 路徑）開頭的 `<!-- pr-context-cache:start v1 -->` 段。PR 每次刷新 diff、metadata、CI 與討論；本地 branch／range 才在同 source 且 diff sha 未變時還原快取。script 跑不起來，或 `status: conflict`（exit 3） → 依下面指令手動抓（不寫 cache）。`status: owner_unknown`（exit 4，查不到 PR 作者）→ 依上面「判斷 owner」問使用者後，用 `--rubric <path>`（路徑由 `artifact_path.py review-rubric --owner …` 算出）重跑。
-**`status: conflict` 時 rubric 檔裡既有的 cache 區塊是舊 head 的過期快取，不是現況**——現 head 的 diff 以 `gh pr diff` 另存為準，並交代燈／爽世不要引用該區塊。
+**先套 [`skills/pr-context-cache`](https://github.com/Lee-W/maigo/blob/main/skills/pr-context-cache/SKILL.md)**：跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr_context_cache.py" <source>`——context 寫入本次 review rubric 檔（stdout 的 `rubric:` 路徑）開頭的 `<!-- pr-context-cache:start v1 -->` 段；完整 diff 另存同目錄的 `.cached-diff.patch`，stdout 的 `diff:` 行就是它的路徑（rubric 的 cache 段只有 `Diff file` 欄位指過去，不含 diff 本文），🐱 樂奈讀那個檔取 diff，不再從 stdout 或 rubric 讀；大 PR 的 diff 可能很長，用 offset／limit 或搜尋取需要的段，不整份讀進 context。PR 每次刷新 diff、metadata、CI 與討論；本地 branch／range 才在同 source 且 diff sha 未變時還原快取。script 跑不起來，或 `status: conflict`（exit 3） → 依下面指令手動抓（不寫 cache）。`status: owner_unknown`（exit 4，查不到 PR 作者）→ 依上面「判斷 owner」問使用者後，用 `--rubric <path>`（路徑由 `artifact_path.py review-rubric --owner …` 算出）重跑。
+**`status: conflict` 時 rubric 檔裡既有的 cache 區塊是舊 head 的過期快取，不是現況**——現 head 的 diff 以 `gh pr diff` 另存為準，並交代燈／爽世不要引用該區塊；同目錄的 `.cached-diff.patch` 也一樣不可信。
 常見成因（只剩沒有 PR URL 的 branch／range）：重審時舊 rubric 的 H1 被加上 `(re-review, head <sha>)` 之類的註記，與快取要的標題不一致。帶 PR URL 的 rubric 改標題、加註記已不再 conflict（`artifact_path` 回 `same_source`，沿用既有檔）；仍建議重審 rubric 的 H1 保持首次的原標題，head 與重審註記寫進本體第一段，不寫進 H1。
 
 - **取 diff**：
@@ -112,8 +112,8 @@ AskUserQuestion 問使用者「這顆 PR 是你的還是別人的？」，用答
 樂奈的摘要加讀現檔分不出一行是不是這個 commit 新增的。orchestrator 把 diff 存成
 `<scratchpad>/diff-<id>.patch`（`git diff <base>...HEAD > <path>`；PR 來源用
 `gh pr diff <num/url> > <path>`）並把路徑寫進交辦文，要求她用 diff 的**新增行**判斷
-「是不是本次新增」——pr-context-cache 寫進 rubric 的 Full diff 段已覆蓋大部分情況，
-只有走 fallback 手動抓（第 1 步 pr-context-cache 跑不起來）時才需要額外補這份檔案。
+「是不是本次新增」——pr-context-cache 已把完整 diff 存成 rubric 同目錄的 `.cached-diff.patch`，
+把 stdout `diff:` 那行的絕對路徑交給 🩵 燈即可；只有走 fallback 手動抓（第 1 步 pr-context-cache 跑不起來）時才需要另存上面那份 scratchpad diff。
 （實例：一次 review 曾因此把既有內容誤標成本次新增、也誤判 changelog 沒改。）
 
 從 PR description / commit message / linked issue / 變更本身，萃取出 reviewer 的**對照基準**

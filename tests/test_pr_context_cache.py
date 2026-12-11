@@ -67,6 +67,15 @@ def _fields(diff: str = "diff content", source: str = "my-branch") -> dict[str, 
     }
 
 
+def _legacy_section(f: dict[str, str]) -> str:
+    """A cache section in the pre-diff-file format (full diff inline)."""
+    return pcc.render_cache(f).replace(
+        f"\n\n{pcc.CACHE_END}",
+        "\n\n### Full diff (cached, first 2000 lines)\n\n"
+        f"```diff\n{f['diff']}\n```\n\n{pcc.CACHE_END}",
+    )
+
+
 class TestRenderAndParse:
     def test_roundtrip_fields(self):
         section = pcc.render_cache(_fields())
@@ -89,28 +98,28 @@ class TestRenderAndParse:
         assert pcc.parse_cached_field(section, "Title") == "<b>bold</b>"
         assert pcc.parse_cached_field(section, "Body") == "<not a url>"
 
-    def test_closing_fence_is_followed_by_a_blank_line_before_end_marker(self):
+    def test_blank_line_precedes_end_marker(self):
         section = pcc.render_cache(_fields())
-        assert section.endswith(f"```\n\n{pcc.CACHE_END}")
+        assert section.endswith(f"n/a\n\n{pcc.CACHE_END}")
 
     def test_multiline_body_keeps_block_structure_markers(self):
         section = pcc.render_cache({**_fields(), "body": "first\n\n- item\nlast"})
         assert section.startswith(f"{pcc.CACHE_START}\n## PR Context (cached)\n\n")
-        assert section.endswith(f"```\n\n{pcc.CACHE_END}")
-        assert section.count("```diff\n") == 1
+        assert section.endswith(f"\n\n{pcc.CACHE_END}")
+        assert "```" not in section
 
     def test_cache_without_blank_line_before_end_marker_is_still_replaced(
         self, tmp_path: Path
     ):
         rubric = tmp_path / "review-rubric.md"
-        old = pcc.render_cache(_fields(diff="old diff")).replace(
-            f"```\n\n{pcc.CACHE_END}", f"```\n{pcc.CACHE_END}"
+        old = pcc.render_cache({**_fields(), "title": "old title"}).replace(
+            f"\n\n{pcc.CACHE_END}", f"\n{pcc.CACHE_END}"
         )
         rubric.write_text(old + "\n\n# Rubric body\n", encoding="utf-8")
-        pcc.write_cache(rubric, pcc.render_cache(_fields(diff="new diff")))
+        pcc.write_cache(rubric, pcc.render_cache({**_fields(), "title": "new title"}))
         text = rubric.read_text(encoding="utf-8")
         assert text.count(pcc.CACHE_START) == 1 and text.count(pcc.CACHE_END) == 1
-        assert "new diff" in text and "old diff" not in text
+        assert "new title" in text and "old title" not in text
         assert text.endswith("\n\n# Rubric body\n")
 
     def test_parse_missing_field_returns_empty(self):
@@ -120,21 +129,27 @@ class TestRenderAndParse:
     def test_find_cache_section_absent(self):
         assert pcc.find_cache_section("# rubric without cache\n") is None
 
-    def test_rendered_cache_has_no_html_and_keeps_diff_in_fenced_block(self):
+    def test_rendered_cache_points_to_diff_file_without_full_diff(self):
         diff = "+<details>kept as diff content</details>\n-old"
         section = pcc.render_cache(_fields(diff=diff))
-        before_diff, _, after_start = section.partition("```diff\n")
-        fenced, _, after_fence = after_start.partition("\n```\n")
-        assert fenced == diff
-        assert f"### Full diff (cached, first {pcc.DIFF_LINE_LIMIT} lines)\n\n" in (
-            before_diff
-        )
+        assert "Full diff" not in section
+        assert "kept as diff content" not in section
+        assert "```" not in section
+        assert (
+            f"- **Diff sha**: {hashlib.sha256(diff.encode()).hexdigest()}\n"
+            "- **Diff file**: .cached-diff.patch\n"
+        ) in section
         html_lines = [
-            line
-            for line in (before_diff + after_fence).splitlines()
-            if line.lstrip().startswith("<")
+            line for line in section.splitlines() if line.lstrip().startswith("<")
         ]
         assert html_lines == [pcc.CACHE_START, pcc.CACHE_END]
+
+    def test_legacy_section_with_full_diff_still_parses(self):
+        f = _fields(diff="legacy diff", source="https://github.com/o/r/pull/42")
+        section = _legacy_section(f)
+        assert pcc.find_cache_section(f"{section}\n\n# body\n") == section
+        assert pcc.parse_cached_field(section, "Source") == f["source"]
+        assert pcc.parse_cached_field(section, "Diff sha") == f["diff_sha"]
 
 
 class TestWriteCache:
@@ -155,21 +170,21 @@ class TestWriteCache:
 
     def test_replace_existing_cache_section(self, tmp_path: Path):
         rubric = tmp_path / "review-rubric.md"
-        old = pcc.render_cache(_fields(diff="old diff"))
+        old = pcc.render_cache({**_fields(), "title": "old title"})
         rubric.write_text(old + "\n\n# Rubric body\n", encoding="utf-8")
-        new = pcc.render_cache(_fields(diff="new diff"))
+        new = pcc.render_cache({**_fields(), "title": "new title"})
         pcc.write_cache(rubric, new)
         text = rubric.read_text(encoding="utf-8")
         assert text.count(pcc.CACHE_START) == 1
-        assert "new diff" in text
-        assert "old diff" not in text
+        assert "new title" in text
+        assert "old title" not in text
         assert text.endswith("# Rubric body\n")
 
     def test_refresh_replaces_legacy_details_cache_and_keeps_handwritten_rubric(
         self, tmp_path: Path
     ):
         rubric = tmp_path / "review-rubric.md"
-        legacy = pcc.render_cache(_fields(diff="old diff")).replace(
+        legacy = _legacy_section(_fields(diff="old diff")).replace(
             "### Full diff (cached, first 2000 lines)",
             "<details>\n<summary>Full diff (cached, first 2000 lines)</summary>",
         )
@@ -182,8 +197,9 @@ class TestWriteCache:
         pcc.write_cache(rubric, pcc.render_cache(_fields(diff="new diff")))
         text = rubric.read_text(encoding="utf-8")
         assert "<details>" not in text and "<summary>" not in text
-        assert "### Full diff (cached, first" in text
-        assert "old diff" not in text and "new diff" in text
+        assert "Full diff" not in text
+        assert "- **Diff file**: .cached-diff.patch" in text
+        assert "old diff" not in text
         assert text.endswith(handwritten)
 
 
@@ -229,8 +245,8 @@ class TestMainCacheFlow:
         expected_section = pcc.render_cache(fresh)
         assert pcc.find_cache_section(rubric.read_text()) == expected_section
         assert (
-            capsys.readouterr().out
-            == f"cache_hit: false\nrubric: {rubric}\n{expected_section}\n"
+            capsys.readouterr().out == f"cache_hit: false\nrubric: {rubric}\n"
+            f"diff: {rubric.parent / pcc.CACHED_DIFF_NAME}\n{expected_section}\n"
         )
         assert fetch.mock_calls == [mock.call(source, "pr", "main")]
         if legacy:
@@ -247,6 +263,7 @@ class TestMainCacheFlow:
         rubric = tmp_path / "rubric.md"
         diff = "the diff"
         rubric.write_text(pcc.render_cache(_fields(diff=diff)) + "\n", encoding="utf-8")
+        (tmp_path / pcc.CACHED_DIFF_NAME).write_text(diff, encoding="utf-8")
         monkeypatch.setattr(
             pcc,
             "current_diff_sha",
@@ -276,7 +293,9 @@ class TestMainCacheFlow:
         assert pcc.main(["my-branch", "--rubric", str(rubric)]) == 0
         out = capsys.readouterr().out
         assert out.startswith("cache_hit: false")
-        assert "new diff" in rubric.read_text(encoding="utf-8")
+        assert (tmp_path / pcc.CACHED_DIFF_NAME).read_text(
+            encoding="utf-8"
+        ) == "new diff"
 
     def test_source_mismatch_refetches_without_sha_check(
         self,
@@ -325,13 +344,13 @@ class TestMainCacheFlow:
         )
         assert pcc.main(["my-branch"]) == 3
 
-    def test_flat_fallback_cache_hit_writes_new_path_and_leaves_flat_untouched(
+    def test_flat_fallback_is_a_miss_because_it_has_no_diff_file(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture,
     ):
-        """(a) 只有扁平檔、Source+sha 吻合 → cache_hit: true、新路徑寫入、扁平檔不變。"""
+        """(a) 只有扁平檔、Source+sha 吻合 → 扁平檔沒有 diff 檔，當 miss 重抓、扁平檔不變。"""
         flat = tmp_path / "flat-rubric.md"
         diff = "the diff"
         flat.write_text(pcc.render_cache(_fields(diff=diff)) + "\n", encoding="utf-8")
@@ -346,14 +365,11 @@ class TestMainCacheFlow:
             "current_diff_sha",
             lambda *a: hashlib.sha256(diff.encode()).hexdigest(),
         )
-        monkeypatch.setattr(
-            pcc,
-            "fetch_context",
-            lambda *a: pytest.fail("fetch_context called on flat cache hit"),
-        )
+        monkeypatch.setattr(pcc, "fetch_context", lambda *a: _fields(diff=diff))
         assert pcc.main(["my-branch"]) == 0
         out = capsys.readouterr().out
-        assert out.startswith("cache_hit: true")
+        assert out.startswith("cache_hit: false")
+        assert (new_path.parent / pcc.CACHED_DIFF_NAME).read_text() == diff
         assert new_path.is_file()
         assert pcc.find_cache_section(new_path.read_text(encoding="utf-8")) is not None
         assert hashlib.sha256(flat.read_bytes()).hexdigest() == flat_sha_before
@@ -380,8 +396,91 @@ class TestMainCacheFlow:
         assert pcc.main(["my-branch"]) == 0
         out = capsys.readouterr().out
         assert out.startswith("cache_hit: false")
-        assert "new diff" in new_path.read_text(encoding="utf-8")
+        assert (new_path.parent / pcc.CACHED_DIFF_NAME).read_text() == "new diff"
         assert hashlib.sha256(flat.read_bytes()).hexdigest() == flat_sha_before
+
+
+class TestCachedDiffFile:
+    @pytest.mark.parametrize(
+        "source", ["https://github.com/o/r/pull/42", "my-branch", "main..feature"]
+    )
+    def test_main_writes_cached_diff_next_to_rubric(
+        self, source, tmp_path, monkeypatch
+    ):
+        rubric = tmp_path / "review" / "42" / "rubric.md"
+        diff = "diff --git a/x b/x\n+added\n"
+        monkeypatch.setattr(
+            pcc, "fetch_context", lambda *a: _fields(diff=diff, source=source)
+        )
+        assert pcc.main([source, "--rubric", str(rubric)]) == 0
+        text = rubric.read_text(encoding="utf-8")
+        assert "### Full diff" not in text and "+added" not in text
+        assert "- **Diff file**: .cached-diff.patch" in text
+        assert (rubric.parent / ".cached-diff.patch").read_text() == diff
+
+    def test_stdout_prints_diff_path_not_diff_body(self, tmp_path, monkeypatch, capsys):
+        rubric = tmp_path / "rubric.md"
+        diff = "\n".join(f"+line {n}" for n in range(30))
+        monkeypatch.setattr(pcc, "fetch_context", lambda *a: _fields(diff=diff))
+        assert pcc.main(["my-branch", "--rubric", str(rubric)]) == 0
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[0] == "cache_hit: false"
+        assert lines[1] == f"rubric: {rubric}"
+        assert lines[2] == f"diff: {tmp_path / '.cached-diff.patch'}"
+        assert not any(line.startswith("+line ") for line in lines)
+
+    def test_local_cache_hit_requires_diff_file(self, tmp_path, monkeypatch, capsys):
+        rubric = tmp_path / "rubric.md"
+        diff = "the diff"
+        rubric.write_text(pcc.render_cache(_fields(diff=diff)) + "\n")
+        monkeypatch.setattr(
+            pcc,
+            "current_diff_sha",
+            lambda *a: hashlib.sha256(diff.encode()).hexdigest(),
+        )
+        monkeypatch.setattr(pcc, "fetch_context", lambda *a: _fields(diff=diff))
+        assert pcc.main(["my-branch", "--rubric", str(rubric)]) == 0
+        assert capsys.readouterr().out.startswith("cache_hit: false")
+        assert (tmp_path / ".cached-diff.patch").read_text() == diff
+
+    def test_empty_diff_writes_empty_file_and_hits_next_time(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        rubric = tmp_path / "rubric.md"
+        empty_sha = hashlib.sha256(b"").hexdigest()
+        monkeypatch.setattr(pcc, "fetch_context", lambda *a: _fields(diff=""))
+        monkeypatch.setattr(pcc, "current_diff_sha", lambda *a: empty_sha)
+        assert pcc.main(["my-branch", "--rubric", str(rubric)]) == 0
+        assert (tmp_path / ".cached-diff.patch").read_bytes() == b""
+        capsys.readouterr()
+        monkeypatch.setattr(
+            pcc, "fetch_context", lambda *a: pytest.fail("fetch on empty-diff hit")
+        )
+        assert pcc.main(["my-branch", "--rubric", str(rubric)]) == 0
+        assert capsys.readouterr().out.startswith("cache_hit: true")
+
+    def test_cached_diff_has_same_permissions_as_rubric(self, tmp_path):
+        rubric = tmp_path / "rubric.md"
+        pcc.write_cache(rubric, "section")
+        diff_path = pcc.write_diff(rubric, "+x\n")
+        assert (diff_path.stat().st_mode & 0o777) == (rubric.stat().st_mode & 0o777)
+
+    def test_untruncated_diff_is_written_in_full(self, tmp_path, monkeypatch):
+        diff = "\n".join(f"+line {n}" for n in range(2500))
+
+        def fake_run(command, check=True):
+            if command[:2] == ["git", "diff"] and "--stat" not in command:
+                return diff
+            return ""
+
+        monkeypatch.setattr(pcc, "run", fake_run)
+        fields = pcc.fetch_context("my-branch", "branch", "main")
+        assert fields["diff"] == diff
+        rubric = tmp_path / "rubric.md"
+        monkeypatch.setattr(pcc, "fetch_context", lambda *a: fields)
+        assert pcc.main(["my-branch", "--rubric", str(rubric)]) == 0
+        written = (tmp_path / ".cached-diff.patch").read_text()
+        assert written.count("\n") == 2499 and "truncated" not in written
 
 
 def _stub_resolution(**overrides) -> SimpleNamespace:
@@ -584,7 +683,7 @@ class TestResolveRubricPathOwner:
         assert "status: owner_unknown" in out
         assert not (tmp_path / ".maigo").exists()
 
-    def test_other_group_cache_copied_to_new_path_and_old_untouched(
+    def test_other_group_cache_is_a_miss_and_old_untouched(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -604,11 +703,10 @@ class TestResolveRubricPathOwner:
             "current_diff_sha",
             lambda *a: hashlib.sha256(diff.encode()).hexdigest(),
         )
-        monkeypatch.setattr(
-            pcc, "fetch_context", lambda *a: pytest.fail("fetch_context called on hit")
-        )
+        monkeypatch.setattr(pcc, "fetch_context", lambda *a: _fields(diff=diff))
         assert pcc.main(["my-branch"]) == 0
-        assert capsys.readouterr().out.startswith("cache_hit: true")
+        assert capsys.readouterr().out.startswith("cache_hit: false")
+        assert (new_path.parent / pcc.CACHED_DIFF_NAME).read_text() == diff
         assert pcc.find_cache_section(new_path.read_text(encoding="utf-8")) is not None
         assert hashlib.sha256(other.read_bytes()).hexdigest() == before
 

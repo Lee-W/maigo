@@ -12,7 +12,7 @@ repo-root 寫法（`.maigo/review/1/rubric.md`）在 cwd 不是 repo root 時（
 
 - `i/*.md` 細節檔：只處理「`## 判斷` 那一行起到檔尾」（事實區一律不碰；沒有 `## 判斷` 的檔略過）。
 - `review/<id>/` 與 `pr/<id>/` 底下的 `review.md`、`rubric.md`、`pr-comments.md`：整檔，扣除 fenced code、
-  HTML 註解（含 `maigo-review` metadata）與 `pr-context-cache:start`～`:end` 之間整段（PR diff 與 GitHub 原文）。
+  HTML 註解（含 `maigo-review` metadata）與 `pr-context-cache:start`～`:end` 之間整段（GitHub 原文；PR diff 已另存 `.cached-diff.patch`）。
 - **貼文用檔不掃**：`draft.md`、`inline-comments.md`、`reply-draft.md`、`follow-up-issue.md`——它們會貼到 GitHub，
   裡面若有 `.maigo/…` 是內容問題不是 `gf` 問題，改成相對路徑反而會把它貼出去；其他未登記檔名（`plan*.md`、手寫筆記）
   同樣不掃。輸出會印「未掃描：N 個貼文用／未登記檔」讓範圍看得見。

@@ -30,17 +30,17 @@ description: This skill should be used whenever writing, templating or generatin
 - `plan`：[`agents/Tomori.md`](https://github.com/Lee-W/maigo/blob/main/agents/Tomori.md) 的輸出格式段
 - `triage-rubric`：同檔的 triage-issue 模式段
 - `summary`：[`run-summary-template.md`](https://github.com/Lee-W/maigo/blob/main/skills/teammate-flow/references/run-summary-template.md)，`/maigo:go`、`/maigo:team` 收尾由 orchestrator 寫；含三張純文字圖，畫法見下方「純文字圖」
-- `review-rubric`：[`review-templates.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md) 的 rubric 骨架，檔頭夾著 `scripts/pr_context_cache.py` 產生的 cache 區塊
+- `review-rubric`：[`review-templates.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md) 的 rubric 骨架，檔頭夾著 `scripts/pr_context_cache.py` 產生的 cache 區塊（不含 diff；完整 diff 在同目錄 `.cached-diff.patch`）
 - `review`：`scripts/review_report.py` 的 `render_report` 產生檔頭，正文骨架在 `review-templates.md`
 - `review-draft`：[`commands/review.md`](https://github.com/Lee-W/maigo/blob/main/commands/review.md) §4.5，整份會被 `gh pr review --body-file` 送上 GitHub
 - `pr-comments`、`reply-draft`：[`comment-fetch-and-triage.md`](https://github.com/Lee-W/maigo/blob/main/skills/github-reply-draft/references/comment-fetch-and-triage.md) 的兩個模板
 - `board.md`、`i/<slug>.md`：[`skills/work-board/references/format-spec.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/format-spec.md) §1、§1a，nvim 操作見 [`nvim-usage.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/nvim-usage.md)（§6）
 
-不在範圍：`.maigo/_internal/` 與所有 jsonl／json 機器狀態檔，它們只給程式讀。
+不在範圍：`.maigo/_internal/` 與所有 jsonl／json 機器狀態檔，以及 PR 目錄裡的 `.cached-diff.patch`，它們只給程式讀。
 
 本規範只約束**新寫入**的檔案。`.maigo/` 被 gitignore、多為一次性產物，既有檔案不回溯改寫；review 報告與 rubric 的 cache 區塊、細節檔事實區會在下次發佈或刷新時自然換成新格式。讀回端（`board_sync`、`review_report`、`pr_context_cache`、`migrate_legacy_artifacts`）同時接受裸 URL 與 `<URL>`；筆記裡舊的路徑寫法（相對 `.maigo/` 或 repo-root 相對）不會被 refresh 或其他命令改寫，新舊混用可接受；要整理時用 `scripts/rewrite_note_paths.py`（預設乾跑、印出改前改後整行，確認後才 `--apply`，見路徑規則第 6 條）。
 
-**保證的界線**：下列由 script 寫出、有測試鎖住——`board.md`、`i/<slug>.md` 的事實區與新建骨架（刷新時保留區只被壓掉 code fence 外的連續空行與純空白行（後接縮排 code block 的空行不動），其餘逐字保留；自己的 PR 事實區帶入的 PR body 與本地 summary 已單行化、放在清單項內，仍屬保證範圍）、`review.md` 檔頭、`rubric.md` 的 cache 區塊結構（欄位行、fence、marker 前後的空行）。cache 區塊裡 title、body、CI 狀態與 review thread／review／comment 的內容是 GitHub 原文逐字帶入，版面不保證（多行 body 會讓 formatter 在清單前補空行）。其餘（plan、`summary.md`、rubric 骨架、`review.md` 正文、`draft.md`、`inline-comments.md`、`pr-comments.md`、`reply-draft.md`）只靠範本約束，沒有機器擋，模型落筆時可能漂移；`scripts/review_report.py` 的 `publish` 不對正文做正規化，維持逐字寫入。
+**保證的界線**：下列由 script 寫出、有測試鎖住——`board.md`、`i/<slug>.md` 的事實區與新建骨架（刷新時保留區只被壓掉 code fence 外的連續空行與純空白行（後接縮排 code block 的空行不動），其餘逐字保留；自己的 PR 事實區帶入的 PR body 與本地 summary 已單行化、放在清單項內，仍屬保證範圍）、`review.md` 檔頭、`rubric.md` 的 cache 區塊結構（欄位行、marker 前後的空行）。cache 區塊裡 title、body、CI 狀態與 review thread／review／comment 的內容是 GitHub 原文逐字帶入，版面不保證（多行 body 會讓 formatter 在清單前補空行）。其餘（plan、`summary.md`、rubric 骨架、`review.md` 正文、`draft.md`、`inline-comments.md`、`pr-comments.md`、`reply-draft.md`）只靠範本約束，沒有機器擋，模型落筆時可能漂移；`scripts/review_report.py` 的 `publish` 不對正文做正規化，維持逐字寫入。
 
 ## 「預設可用」的前提
 
@@ -83,7 +83,7 @@ description: This skill should be used whenever writing, templating or generatin
 唯一允許的 HTML 註解是 parser 依賴的 marker，以及下列登記過的佔位，每個都**獨佔一行**，位於檔頭、區塊邊界或檔尾：
 
 - review 檔頭 metadata：以 `maigo-review:` 開頭、後接一行 JSON。owner：`scripts/review_report.py` 的 `_METADATA` 解析、`render_report` 的 metadata 行寫入、`acknowledge` 在標記「已看完」時改寫。下游 `scripts/board_sync.py` 與 `scripts/board_state.py` 經 `review_report.metadata()` 讀它。
-- rubric 的 cache 區塊起訖：`pr-context-cache:start v1` 與 `pr-context-cache:end` 兩個 marker。owner：`scripts/pr_context_cache.py` 的 `CACHE_START`、`CACHE_END`；區塊內只認這兩個 marker 與 `- **欄位**: 值` 行。
+- rubric 的 cache 區塊起訖：`pr-context-cache:start v1` 與 `pr-context-cache:end` 兩個 marker。owner：`scripts/pr_context_cache.py` 的 `CACHE_START`、`CACHE_END`；區塊內只認這兩個 marker 與 `- **欄位**: 值` 行（含 `Diff file` 欄位，指向同目錄的 diff 檔）。
 - i/ 細節檔的手寫區佔位：內容為「手寫區」的註解。owner：`scripts/board_refresh.py` 的 `NEW_PRESERVED`（新建細節檔時寫入）。目前沒有程式讀它，是佔位用的既有格式。
 
 新增 marker 必須同時登記進這份白名單，並寫出它的 owner 程式碼位置。理由：沒有登記的註解沒有人會維護，也沒有 parser 保證它存在。
