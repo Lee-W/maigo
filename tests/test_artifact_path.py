@@ -763,20 +763,119 @@ class TestResolveForWrite:
         # canary A 的紅燈斷言：把 conflict 候選改回
         # `artifact_path(kind, f"{identifier}-2")` 會產生
         # `.maigo/review/42-2/rubric.md`（另開資料夾），必須紅在這裡。
+        # 沒有 URL（branch slug 識別碼）時 H1 是唯一訊號，仍回 conflict。
+        _init_git_repo(tmp_path)
+        subprocess.run(
+            ["git", "checkout", "-q", "-b", "feat-x"], cwd=tmp_path, check=True
+        )
+        target = tmp_path / ".maigo" / "review" / "feat-x" / "rubric.md"
+        target.parent.mkdir(parents=True)
+        target.write_text("# Review rubric: A\n", encoding="utf-8")
+        result = ap.resolve_for_write(
+            "review-rubric",
+            "Review rubric: B",
+            cwd=tmp_path,
+            owner="others",
+        )
+        assert result.status == "conflict"
+        assert result.path is None
+        assert result.suggested_path == ".maigo/review/feat-x/rubric-2.md"
+
+    @pytest.mark.parametrize("kind", sorted(ap._NESTED_LAYOUT))
+    def test_same_source_when_url_identifies_nested_kind_and_h1_differs(
+        self, tmp_path: Path, kind: str
+    ):
+        group, stem = ap._NESTED_LAYOUT[kind]
+        pr_url = "https://github.com/Lee-W/maigo/pull/42"
+        owner = "others" if kind in ap._OWNER_SPLIT_KINDS else None
+        if group == "issue":
+            pr_url = _URL
+        expected = ap.artifact_path(kind, "42", owner=owner)
+        target = tmp_path / expected
+        target.parent.mkdir(parents=True)
+        target.write_text("# Old title A\n", encoding="utf-8")
+        result = ap.resolve_for_write(
+            kind,
+            "New title B",
+            url=pr_url,
+            home_repo=_HOME_REPO,
+            cwd=tmp_path,
+            owner=owner,
+        )
+        assert result.status == "same_source"
+        assert result.path == expected
+        assert result.existing_topic == "Old title A"
+        assert result.suggested_path is None
+
+    def test_same_source_rubric_example_from_plan(self, tmp_path: Path):
         target = tmp_path / ".maigo" / "review" / "42" / "rubric.md"
         target.parent.mkdir(parents=True)
         target.write_text("# Review rubric: A\n", encoding="utf-8")
         result = ap.resolve_for_write(
             "review-rubric",
             "Review rubric: B",
-            url=_URL,
+            url="https://github.com/Lee-W/maigo/pull/42",
             home_repo=_HOME_REPO,
             cwd=tmp_path,
             owner="others",
         )
+        assert result.status == "same_source"
+        assert result.path == ".maigo/review/42/rubric.md"
+        assert result.existing_topic == "Review rubric: A"
+
+    def test_same_source_keeps_cross_repo_prefix(self, tmp_path: Path):
+        target = tmp_path / ".maigo" / "review" / "airflow-42" / "rubric.md"
+        target.parent.mkdir(parents=True)
+        target.write_text("# Review rubric: A\n", encoding="utf-8")
+        # 同號但 home repo 的 PR 目錄（`42`）不受跨 repo 的 `airflow-42` 影響
+        other = tmp_path / ".maigo" / "review" / "42" / "rubric.md"
+        other.parent.mkdir(parents=True)
+        other.write_text("# Review rubric: Z\n", encoding="utf-8")
+        result = ap.resolve_for_write(
+            "review-rubric",
+            "Review rubric: B",
+            url="https://github.com/apache/airflow/pull/42",
+            home_repo=_HOME_REPO,
+            cwd=tmp_path,
+            owner="others",
+        )
+        assert result.status == "same_source"
+        assert result.path == ".maigo/review/airflow-42/rubric.md"
+        assert result.existing_topic == "Review rubric: A"
+
+    def test_summary_still_conflicts_when_h1_differs_with_url(self, tmp_path: Path):
+        target = tmp_path / ".maigo" / "issue" / "42" / "summary.md"
+        target.parent.mkdir(parents=True)
+        target.write_text("# Summary: A\n", encoding="utf-8")
+        result = ap.resolve_for_write(
+            "summary", "Summary: B", url=_URL, home_repo=_HOME_REPO, cwd=tmp_path
+        )
+        assert result.status == "conflict"
+        assert result.suggested_path == ".maigo/issue/42/summary-2.md"
+
+    def test_plan_still_conflicts_when_h1_differs_with_url(self, tmp_path: Path):
+        target = tmp_path / ".maigo" / "issue" / "42" / "plan.md"
+        target.parent.mkdir(parents=True)
+        target.write_text("# Plan: A\n", encoding="utf-8")
+        result = ap.resolve_for_write(
+            "plan", "Plan: B", url=_URL, home_repo=_HOME_REPO, cwd=tmp_path
+        )
+        assert result.status == "conflict"
+        assert result.suggested_path == ".maigo/issue/42/plan-2.md"
+
+    def test_nested_kind_without_url_still_conflicts(self, tmp_path: Path):
+        _init_git_repo(tmp_path)
+        subprocess.run(
+            ["git", "checkout", "-q", "-b", "feat-x"], cwd=tmp_path, check=True
+        )
+        target = tmp_path / ".maigo" / "review" / "feat-x" / "rubric.md"
+        target.parent.mkdir(parents=True)
+        target.write_text("# Review rubric: A\n", encoding="utf-8")
+        result = ap.resolve_for_write(
+            "review-rubric", "Review rubric: B", cwd=tmp_path, owner="others"
+        )
         assert result.status == "conflict"
         assert result.path is None
-        assert result.suggested_path == ".maigo/review/42/rubric-2.md"
 
     def test_flat_fallback_when_only_flat_file_exists(self, tmp_path: Path):
         flat = tmp_path / ".maigo" / "review-rubric-42.md"
@@ -902,20 +1001,22 @@ class TestResolveForWrite:
         self, tmp_path: Path
     ):
         # T3：巢狀 kind 同樣遞增，且留在同一個分目錄裡（rubric-3.md，不是 42-3/）。
-        folder = tmp_path / ".maigo" / "review" / "42"
+        _init_git_repo(tmp_path)
+        subprocess.run(
+            ["git", "checkout", "-q", "-b", "feat-x"], cwd=tmp_path, check=True
+        )
+        folder = tmp_path / ".maigo" / "review" / "feat-x"
         folder.mkdir(parents=True)
         (folder / "rubric.md").write_text("# Review rubric: A\n", encoding="utf-8")
         (folder / "rubric-2.md").write_text("# Review rubric: B\n", encoding="utf-8")
         result = ap.resolve_for_write(
             "review-rubric",
             "Review rubric: C",
-            url=_URL,
-            home_repo=_HOME_REPO,
             cwd=tmp_path,
             owner="others",
         )
         assert result.status == "conflict"
-        assert result.suggested_path == ".maigo/review/42/rubric-3.md"
+        assert result.suggested_path == ".maigo/review/feat-x/rubric-3.md"
 
     def test_conflict_suggests_first_free_attempt_not_highest_plus_one(
         self, tmp_path: Path
@@ -1044,6 +1145,36 @@ class TestCli:
         out = capsys.readouterr().out.splitlines()
         assert exit_code == 0
         assert out == ["status: new", "path: .maigo/issue/42/plan.md"]
+
+    def test_cli_same_source_exits_0_and_prints_existing_topic(
+        self, tmp_path: Path, capsys
+    ):
+        target = tmp_path / ".maigo" / "review" / "42" / "rubric.md"
+        target.parent.mkdir(parents=True)
+        target.write_text("# Review rubric: A\n", encoding="utf-8")
+        exit_code = ap.main(
+            [
+                "review-rubric",
+                "--topic",
+                "Review rubric: B",
+                "--url",
+                "https://github.com/Lee-W/maigo/pull/42",
+                "--repo",
+                _HOME_REPO,
+                "--cwd",
+                str(tmp_path),
+                "--owner",
+                "others",
+            ]
+        )
+        out = capsys.readouterr().out.splitlines()
+        assert exit_code == 0
+        assert out[:3] == [
+            "status: same_source",
+            "path: .maigo/review/42/rubric.md",
+            "existing_topic: Review rubric: A",
+        ]
+        assert not any(line.startswith("suggest:") for line in out)
 
     def test_conflict_exits_3_and_omits_path(self, tmp_path: Path, capsys):
         target = tmp_path / ".maigo" / "issue" / "42" / "plan.md"
@@ -1258,16 +1389,18 @@ class TestOwnerResolution:
         assert result.path == ".maigo/pr/7/review.md"
 
     def test_conflict_suggestion_stays_in_owner_group(self, tmp_path: Path):
-        target = tmp_path / ".maigo" / "pr" / "7" / "reply-draft.md"
+        _init_git_repo(tmp_path)
+        subprocess.run(
+            ["git", "checkout", "-q", "-b", "feat-x"], cwd=tmp_path, check=True
+        )
+        target = tmp_path / ".maigo" / "pr" / "feat-x" / "reply-draft.md"
         target.parent.mkdir(parents=True)
         target.write_text("# Reply drafts: A\n", encoding="utf-8")
         result = ap.resolve_for_write(
             "reply-draft",
             "Reply drafts: B",
-            url=self._PR,
-            home_repo="o/r",
             cwd=tmp_path,
             owner="mine",
         )
         assert result.status == "conflict"
-        assert result.suggested_path == ".maigo/pr/7/reply-draft-2.md"
+        assert result.suggested_path == ".maigo/pr/feat-x/reply-draft-2.md"

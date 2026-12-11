@@ -30,7 +30,8 @@ source 可以是 GitHub PR URL / PR 編號（需要 gh CLI）、本地 branch �
 
 stdout 第一行印 `cache_hit: true|false`，第二行 `rubric: <path>`，其後是
 cache 區段全文（含全部欄位）。若 `resolve_for_write()` 判定同識別碼已被
-另一個主題占用（`status: conflict`，罕見）→ 印 `status: conflict` /
+另一個主題占用（`status: conflict`；PR 有 URL 時改標題是 `same_source`、
+沿用既有檔，所以只剩沒有 PR URL 的 branch／range 會撞到，罕見）→ 印 `status: conflict` /
 `conflict_owner:` / `suggest:` 三行，**exit 3，不寫 cache**——caller 依
 `skills/pr-context-cache/SKILL.md` 的 Fallback 段退回手動抓。
 查不到 PR 作者（`pr_owner.py` 失敗）→ 印 `status: owner_unknown` 與指引，

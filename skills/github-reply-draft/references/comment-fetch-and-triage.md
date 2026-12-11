@@ -118,7 +118,7 @@ or writing the triage file.
 [`commands/address-comments.md`](https://github.com/Lee-W/maigo/blob/main/commands/address-comments.md)
 步驟 6 把每條已處理 comment 的回覆草稿**寫成檔案**（檔案是正本；對話只印路徑與「在哪裡回」對照表）。
 路徑 `.maigo/pr/<id>/reply-draft.md`（別人的 PR 是 `.maigo/review/<id>/reply-draft.md`），
-由 `scripts/artifact_path.py reply-draft --owner mine|others` 算出。`status: same_topic` 時以既有檔為底稿：先讀、用 `Edit` 局部更新，不整份 `Write`；仍成立的條目逐字保留，只更新事實，
+由 `scripts/artifact_path.py reply-draft --owner mine|others` 算出。`status: same_topic`（PR 改了標題時是 `status: same_source`，H1 維持 `existing_topic:`）時以既有檔為底稿：先讀、用 `Edit` 局部更新，不整份 `Write`；仍成立的條目逐字保留，只更新事實，
 新的 comment 附加在後，要移除的先在對話列出再移除（見 `commands/address-comments.md` 步驟 6）。
 
 版面規範見 [`vim-friendly-artifacts`](https://github.com/Lee-W/maigo/blob/main/skills/vim-friendly-artifacts/SKILL.md)；回覆內文放在 `text` fenced block 裡（外層 4 個反引號，回覆內含 `suggestion` 區塊時才不會被截斷），一段一行（不手動斷行）。

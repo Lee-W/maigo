@@ -223,8 +223,9 @@ trade-off 對照，不要等使用者問了才展開。已處理的條目在清�
 目錄不存在先 `mkdir -p` 該路徑的父目錄，不是只建 `.maigo`），把被選中的意見寫進去，並擬路由計畫。
 
 **歸屬判斷依 [`artifact-ownership`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/artifact-ownership.md)**（不要自己讀檔頭比對）：
-`status: new` 直接寫；`status: conflict`（同識別碼被另一個 PR 的 triage 佔用，罕見）→ 停下把
-`conflict_owner:` / `suggest:` 呈現給使用者，不要自作主張換名或覆寫。`status: same_topic` 才是
+`status: new` 直接寫；`status: conflict`（沒有 URL 的 branch／range 識別碼撞名，罕見）→ 停下把
+`conflict_owner:` / `suggest:` 呈現給使用者，不要自作主張換名或覆寫。`status: same_topic` 與
+`status: same_source`（PR 改了標題，H1 維持既有檔的 `existing_topic:`、不動）才是
 續跑（例如上次 session 中途中斷）——這時保留既有 work item 的 `Status`（`done` /
 `in-progress` / `blocked`），只在步驟 3 新選中但尚未出現在檔案裡的意見上新增條目，
 **不要把已完成的進度覆寫回 `pending`**（這是本命令特有的加碼規則，對應 `status: same_topic`）。
@@ -292,8 +293,8 @@ triage 檔全欄位骨架（selected 意見 + work items）與路由判斷表（
      逐條貼上時才發現貼不進去。
    - 呼叫 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/artifact_path.py" reply-draft --url <PR url> --repo <owner/name> --owner <owner> --topic "Reply drafts: <PR title> (#<number>)"`
      取得路徑（自己的 PR 是 `.maigo/pr/<id>/reply-draft.md`，別人的是 `.maigo/review/<id>/reply-draft.md`）；
-     歸屬判斷同步驟 4（`status: new` 直接寫、`conflict` 停下問、`same_topic` 續寫）。
-     `same_topic` 時**以既有的 `reply-draft.md` 為底稿**：先讀、用 `Edit` 局部更新，不整份 `Write`——使用者可能手改過措辭。仍成立的條目逐字保留，只更新事實（thread 狀態、連結、head）；本輪新增的 comment 附加在後；要移除的先在對話列出再移除（共用規則見 [`review-templates` 的 Draft hygiene 第 2 條](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)）。
+     歸屬判斷同步驟 4（`status: new` 直接寫、`conflict` 停下問、`same_topic`／`same_source` 續寫，H1 不動）。
+     `same_topic`／`same_source` 時**以既有的 `reply-draft.md` 為底稿**：先讀、用 `Edit` 局部更新，不整份 `Write`——使用者可能手改過措辭。仍成立的條目逐字保留，只更新事實（thread 狀態、連結、head）；本輪新增的 comment 附加在後；要移除的先在對話列出再移除（共用規則見 [`review-templates` 的 Draft hygiene 第 2 條](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)）。
      目錄不存在先 `mkdir -p` 父目錄。
    - 檔案內容依
      `skills/github-reply-draft/references/comment-fetch-and-triage.md`「回覆草稿檔模板」：

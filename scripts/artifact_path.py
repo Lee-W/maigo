@@ -67,7 +67,11 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/artifact_path.py" summary-for-plan \
 會分流的 kind 帶 `--url` 卻沒給 `--owner` → exit 2（先跑 `scripts/pr_owner.py`）；
 沒有 `--url`（本地 branch / range）時預設 `mine`。
 
-stdout 第 1 行 `status: new|same_topic|conflict`；
+stdout 第 1 行 `status: new|same_topic|same_source|conflict`；
+`same_source`（帶 `--url` 的巢狀 kind，既有檔 H1 與 `--topic` 不同，但識別碼來自 URL，
+確定是同一個 PR／issue 改了標題）：exit 0，第 2 行 `path: <原檔>`、第 3 行
+`existing_topic: <既有 H1>`——寫手沿用既有 H1，不用新標題；plan／summary 與沒有 URL 的
+巢狀 kind 不適用，H1 不同仍是 conflict；
 非 conflict 時第 2 行 `path: .maigo/topic/<id>/plan.md`（plan 依 URL 也可能是
 `.maigo/pr/<id>/plan.md` 或 `.maigo/issue/<id>/plan.md`；其他巢狀 kind 則是
 `path: .maigo/review/<id>/rubric.md` 或 `.maigo/pr/<id>/rubric.md` 這類）；
@@ -492,7 +496,7 @@ def _normalize_topic(text: str) -> str:
 
 @dataclass(frozen=True)
 class Resolution:
-    status: str  # "new" | "same_topic" | "conflict"
+    status: str  # "new" | "same_topic" | "same_source" | "conflict"
     path: str | None  # 只有 status != "conflict" 才是可寫入的路徑
     existing_topic: str | None
     incoming_topic: str
@@ -568,6 +572,8 @@ def resolve_for_write(
     topic_slug = None
     if kind in _PLAN_LIKE_STEMS:
         topic_slug = slug if slug is not None else (topic_slug_from_h1(topic) or "")
+    # 識別碼來自 URL（第 1 級）才能證明「同 id ＝ 同 source」；branch／range 的 slug 不行。
+    url_ref = github_ref(url, home_repo) if url else None
     identifier = resolve_identifier(
         cwd, url=url, home_repo=home_repo, topic_slug=topic_slug
     )
@@ -607,6 +613,17 @@ def resolve_for_write(
     if existing_topic == normalized_incoming:
         return Resolution(
             status="same_topic",
+            path=path_str,
+            existing_topic=existing_topic,
+            incoming_topic=normalized_incoming,
+            suggested_path=None,
+            legacy_path=legacy_result,
+            flat_path=flat_result,
+            other_group_path=other_group_result,
+        )
+    if kind in _NESTED_LAYOUT and url_ref:
+        return Resolution(
+            status="same_source",
             path=path_str,
             existing_topic=existing_topic,
             incoming_topic=normalized_incoming,
@@ -715,6 +732,8 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     print(f"path: {resolution.path}")
+    if resolution.status == "same_source":
+        print(f"existing_topic: {resolution.existing_topic}")
     if resolution.legacy_path:
         print(f"legacy_exists: {resolution.legacy_path}")
     if resolution.flat_path:

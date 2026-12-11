@@ -65,7 +65,7 @@ PR 的舊扁平快取不當成即時資料；刷新後寫到新路徑，舊檔�
 ## Fallback
 
 script 跑不起來（找不到路徑、無 gh CLI、git 失敗 → exit 1 + stderr；或路徑歸屬衝突
-`status: conflict` → exit 3，見 artifact-ownership）→ Raana 回退手動抓：依
+`status: conflict` → exit 3，只剩沒有 PR URL 的 branch／range 會撞到；PR 改標題回 `same_source`、沿用既有 rubric，見 artifact-ownership）→ Raana 回退手動抓：依
 `/maigo:review` step 1 列的 `gh pr view / gh pr diff / gh pr checks`
 （或 `git diff` / `git log`）指令直接 fetch，不寫 cache。
 

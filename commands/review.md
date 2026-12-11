@@ -90,7 +90,7 @@ AskUserQuestion 問使用者「這顆 PR 是你的還是別人的？」，用答
 
 **先套 [`skills/pr-context-cache`](https://github.com/Lee-W/maigo/blob/main/skills/pr-context-cache/SKILL.md)**：跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr_context_cache.py" <source>`——context 寫入本次 review rubric 檔（stdout 的 `rubric:` 路徑）開頭的 `<!-- pr-context-cache:start v1 -->` 段。PR 每次刷新 diff、metadata、CI 與討論；本地 branch／range 才在同 source 且 diff sha 未變時還原快取。script 跑不起來，或 `status: conflict`（exit 3） → 依下面指令手動抓（不寫 cache）。`status: owner_unknown`（exit 4，查不到 PR 作者）→ 依上面「判斷 owner」問使用者後，用 `--rubric <path>`（路徑由 `artifact_path.py review-rubric --owner …` 算出）重跑。
 **`status: conflict` 時 rubric 檔裡既有的 cache 區塊是舊 head 的過期快取，不是現況**——現 head 的 diff 以 `gh pr diff` 另存為準，並交代燈／爽世不要引用該區塊。
-常見成因：重審時舊 rubric 的 H1 被加上 `(re-review, head <sha>)` 之類的註記，與快取要的標題不一致；重審 rubric 的 H1 保持首次的原標題，head 與重審註記寫進本體第一段，不寫進 H1。
+常見成因（只剩沒有 PR URL 的 branch／range）：重審時舊 rubric 的 H1 被加上 `(re-review, head <sha>)` 之類的註記，與快取要的標題不一致。帶 PR URL 的 rubric 改標題、加註記已不再 conflict（`artifact_path` 回 `same_source`，沿用既有檔）；仍建議重審 rubric 的 H1 保持首次的原標題，head 與重審註記寫進本體第一段，不寫進 H1。
 
 - **取 diff**：
   - GitHub PR → `gh pr view <num/url> --json title,body,additions,deletions`、`gh pr diff <num/url>`
@@ -105,7 +105,7 @@ AskUserQuestion 問使用者「這顆 PR 是你的還是別人的？」，用答
 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/artifact_path.py" review-rubric --topic "Review rubric: <PR title>" --url <PR url> --repo <owner/name> --owner <owner>` 並處理 ownership 結果，
 `--repo` 取目前 repo 的 `owner/name`（即 `pr_context_cache.py` 的 `repo_slug()`，來源是 `gh repo view --json nameWithOwner -q .nameWithOwner`；它是 cwd 所屬 repo、不是目標 PR 的 repo，與下方「## 輸出」段 `review_report.py publish --repo` 同值）；本地 branch / commit range 沒有 PR url，省略 `--url`/`--repo`/`--owner` 即可，路徑落在 `.maigo/pr/<id>/rubric.md`；有 PR 時自己的 PR 是 `.maigo/pr/<id>/rubric.md`、別人的是 `.maigo/review/<id>/rubric.md`），
 歸屬規則見 [`artifact-ownership`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/artifact-ownership.md)
-（目錄不存在由 orchestrator 先建立該路徑的父目錄），再把絕對路徑、原樣 H1 與 ownership status 交給 🩵 燈。她沒有 Bash，不執行 helper 或 `mkdir`。
+（目錄不存在由 orchestrator 先建立該路徑的父目錄；`status: same_source` 時交付的原樣 H1 取 `existing_topic:` 那行，不是新標題），再把絕對路徑、原樣 H1 與 ownership status 交給 🩵 燈。她沒有 Bash，不執行 helper 或 `mkdir`。
 `rubric:` 印出的是 repo-root 相對路徑，給程式讀；報告正文（`review.md`）要引用 rubric 時改寫成檔案相對的 `rubric.md`（同目錄），不照抄那個路徑——見 [`review-templates`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)。
 
 **派燈之前，先給她一份可讀的 diff 檔**：燈沒有 Bash，跑不了 `git diff` / `git show`，只靠

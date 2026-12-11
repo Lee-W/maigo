@@ -33,7 +33,8 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
   在預設分支（`main` / `master` / `develop` / `trunk`）上，識別碼不用分支名，用
   `--slug`（優先）或 `--topic` 的 H1 slug；兩者都推不出來就報錯，不退回短 SHA。
 - 同一個 group 目錄收同一顆 PR / issue / topic 的所有產物；conflict 的第 2 個 attempt
-  起落在檔名層（`plan-2.md`），不另開目錄。
+  起落在檔名層（`plan-2.md`），不另開目錄。`-N` 只出現在 plan／summary 的多輪與沒有 URL
+  的巢狀 kind；帶 PR／issue URL 的巢狀 kind 改標題回 `same_source`，沿用同一份檔。
 - 頂層 `plan-<id>[-n].md` 是舊形狀，只可讀；`scripts/migrate_legacy_artifacts.py`
   會把它搬到 `topic/<id>/plan[-n].md`（不推測 PR / issue 歸屬）；`-n` 只在同批有
   `plan-<id>.md` 同伴時才當 attempt 後綴。
@@ -41,7 +42,8 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
 ## 帶識別碼命名的產物
 
 所有 kind 全部由 `scripts/artifact_path.py` 的 `_KNOWN_KINDS` 單一正典定義，
-`resolve_for_write()` 負責一般產物的歸屬檢查（最終 review 報告用下述 publisher）——同一路徑撞到不同主題時回
+`resolve_for_write()` 負責一般產物的歸屬檢查（最終 review 報告用下述 publisher）——帶 URL 的巢狀 kind（如 `review-rubric`），
+同一個 PR／issue 改標題導致 H1 不同時回 `status: same_source`（exit 0，另印 `existing_topic:`，寫手沿用既有 H1）；其餘同一路徑撞到不同主題時回
 `status: conflict`，呼叫端必須先問使用者再決定要不要用建議的候選路徑（從第 2 個 attempt 起第一個未被其他主題占用者；也可能指到 H1 相同的既有檔，status 仍是 conflict），
 不擅自覆寫。兩種形狀都是巢狀：
 
@@ -62,8 +64,8 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
 `artifact_path.py` 多印 `other_group_exists:` 供讀取。既有的 `review/<id>/` 可用
 `scripts/migrate_legacy_artifacts.py --split-own-prs` 把自己的 PR 搬進 `pr/<id>/`。
 同一條 issue 的 `triage-rubric` 收進
-`.maigo/issue/<id>/`；conflict 後綴（第 2 個 attempt 起）落在檔名層
-（`rubric-2.md`），不落在目錄層。
+`.maigo/issue/<id>/`；conflict 後綴（第 2 個 attempt 起，plan／summary 多輪與沒有 URL 的
+巢狀 kind 才會用到）落在檔名層（`rubric-2.md`），不落在目錄層。
 
 | 種類 | 檔名規則 | 誰寫的 | 正典來源 | 生命週期 |
 |------|----------|--------|----------|----------|

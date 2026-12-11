@@ -487,6 +487,24 @@ class TestResolveRubricPath:
             None,
         )
 
+    def test_same_source_resolution_returns_existing_rubric_path(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(pcc, "repo_slug", lambda: "o/r")
+        monkeypatch.setattr(pcc, "run", lambda *a, **kw: "Renamed PR")
+        monkeypatch.setattr(pcc, "resolve_owner", lambda url: "others")
+        monkeypatch.setattr(
+            pcc,
+            "resolve_for_write",
+            lambda *a, **kw: _stub_resolution(
+                status="same_source",
+                path=".maigo/review/42/rubric.md",
+                existing_topic="Review rubric: Old title",
+            ),
+        )
+        result = pcc._resolve_rubric_path("42", "pr")
+        assert result == (Path(".maigo/review/42/rubric.md"), None, None)
+
     def test_conflict_prints_owner_and_suggestion_and_returns_none(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
     ):

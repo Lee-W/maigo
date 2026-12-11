@@ -29,7 +29,9 @@ Read this file when 你要在 `.maigo/` 寫入這類 markdown 產物、或需要
    `# Reply drafts: <PR title> (#<number>)`）。
 
    這些範例**必須與各自模板實際寫出的 H1 逐字相同** —— `--topic` 與 H1 對不上，
-   `same_topic` 就不成立，續跑會被誤判成 `conflict`。pr-comments 的權威模板在
+   `same_topic` 就不成立，續跑會被誤判成 `conflict`。例外：帶 PR／issue URL 的巢狀
+   kind，H1 對不上但識別碼來自 URL（同一個 source 改了標題）時回 `same_source`，不再是
+   `conflict`，見第 2、3 點。pr-comments 的權威模板在
    [`skills/github-reply-draft/references/comment-fetch-and-triage.md`](https://github.com/Lee-W/maigo/blob/main/skills/github-reply-draft/references/comment-fetch-and-triage.md)。
 
 2. **一般產物取路徑呼叫**
@@ -51,19 +53,26 @@ Read this file when 你要在 `.maigo/` 寫入這類 markdown 產物、或需要
 
    **寫手沒有 Bash 時由 orchestrator 代跑**：在目標 cwd 呼叫 helper、處理 ownership
    結果並建立父目錄後，交付絕對路徑、原樣 H1 與 status，寫手只用 Write／Edit 寫內容。
+   `status: same_source` 時，交付的 H1 是 stdout 的 `existing_topic:` 那行（既有檔的 H1），
+   不是新標題；寫手沿用既有 H1 續寫，檔頭不改。
    🩵 燈的 plan、review rubric 與 triage rubric 都適用；缺交付資料時回報 orchestrator，
    不靠手算或改工具權限繞過。
 
 3. **`status: conflict`（exit 3）時，停下來問使用者**，把 stdout 的
    `conflict_owner:`（現有檔案屬於誰）與 `suggest:`（候選新檔名）一起呈現給
    使用者，不要自作主張換名或覆寫。`status: same_topic` 才是安全續寫；
+   `status: same_source`（exit 0）同樣照 `path:` 續寫，H1 用 `existing_topic:`；
    `status: new` 直接照 `path:` 那行的路徑寫入。
+
+   `-N` 檔名後綴只出現在兩種情況：plan／summary 的多輪，以及沒有 URL 的巢狀 kind
+   （本地 branch／range 的 slug 可能撞名，H1 是唯一訊號）。帶 URL 的巢狀 kind 改標題
+   不再長 `-N`。
 
    **`suggest:` 已經幫你往下找過空位**：它是從第 2 個 attempt 起，第一個
    「檔案不存在、沒有 H1、或 H1 與本次主題相同」的路徑，不是固定的 `-2`。
    同一個 branch/PR 跑過多輪 `/maigo:go`、`/maigo:quick` 留下 `-2`、`-3`……
    不同主題的產物時，候選會自動跳過它們——`plan` 長成
-   `topic/<slug>/plan-3.md`（或 `pr/<id>/plan-3.md` / `issue/<id>/plan-3.md`）這類；其他巢狀 kind（`review` / `review-rubric` /
+   `topic/<slug>/plan-3.md`（或 `pr/<id>/plan-3.md` / `issue/<id>/plan-3.md`）這類；沒有 URL 的巢狀 kind（`review` / `review-rubric` /
    `review-draft` / `pr-comments` / `reply-draft` / `triage-rubric`）後綴落在檔名層、不是目錄
    層，長成 `review/<id>/rubric-3.md` 這類，不是另開 `review/<id>-3/` 資料夾。
    候選若剛好是 H1 與本次主題相同的既有檔，代表以前已經用同一個主題續寫過，
