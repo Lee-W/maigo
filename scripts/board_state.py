@@ -65,6 +65,13 @@ function-level import 把它換成 `artifact_path("review-draft", ref)` 算出�
 這句提示是寫進細節檔（`.maigo/i/<id>.md`）的內容、不是 shell 指令，所以路徑寫成相對於細節檔的
 `../review/<id>/draft.md`（`gf` 不依賴 cwd）；草稿存在時的 `gh pr review … --body-file .maigo/…` 是要
 貼到 repo root 執行的指令字串，維持 repo-root 相對。
+
+草稿存在時，旗標依 `review.md` 記錄的送出形式（metadata `send_form`，由
+`review_report.py set-send-form` 寫入）決定：`approve`／`comment`／`request-changes` 對應同名的
+`gh pr review` 旗標。gh 對 comment 與 request-changes 要求非空內文、approve 可以不帶，所以內文只有
+空白時，`approve` 給不帶 `--body-file` 的 `gh pr review <n> --approve`，其餘兩種改給提示句而不是會失敗的指令。
+沒有 `send_form`（舊報告、gate 還沒跑）時維持 `--comment --body-file`，與先前逐字相同；
+沒給 `--maigo-root` 時讀不到內文，一律當作有內文。
 """
 
 from __future__ import annotations
@@ -246,6 +253,34 @@ def _missing_draft_action(draft: str) -> str:
     """
     relative = f"../{draft.removeprefix('.maigo/')}"
     return f"尚無草稿：先起草 `{relative}`（`/maigo:review` §4.5 裁決 gate）"
+
+
+_SEND_FORM_FLAGS = {
+    "approve": "--approve",
+    "comment": "--comment",
+    "request-changes": "--request-changes",
+}
+
+
+def _unposted_verdict_action(
+    send_form: object, draft_path: str, draft_text: str | None
+) -> str:
+    """`待送出` command that follows the send form recorded in `review.md`.
+
+    No (or unknown) `send_form` keeps the old `--comment --body-file` string byte for byte.
+    gh requires a non-empty body for comment and request-changes but not for approve, so an
+    empty draft gives a bare `--approve`, and a hint (not a command that would fail) for the
+    other two. `draft_text=None` means the content could not be read; assume it has a body.
+    """
+    flag = _SEND_FORM_FLAGS.get(send_form) if isinstance(send_form, str) else None
+    if flag is None:
+        return f"gh pr review <n> --comment --body-file {draft_path}"
+    if draft_text is not None and not draft_text.strip():
+        if send_form == "approve":
+            return "gh pr review <n> --approve"
+        relative = f"../{draft_path.removeprefix('.maigo/')}"
+        return f"草稿內文是空的：{send_form} 需要內文，先補 `{relative}`"
+    return f"gh pr review <n> {flag} --body-file {draft_path}"
 
 
 _STATUS_META: dict[BoardStatus, StatusMeta] = {
@@ -995,14 +1030,29 @@ def evaluate_items(
         short_action = _STATUS_META[result.status].short_action
         if result.status is BoardStatus.UNPOSTED_VERDICT and next_action is not None:
             ref = github_ref(item_url, repo)
+            send_form = review.get("send_form")
             if ref is not None:
                 artifact_path = _import_artifact_path()
                 draft = artifact_path("review-draft", ref, owner="others")
                 if maigo_root and not (Path(maigo_root) / draft).is_file():
                     next_action = _missing_draft_action(draft)
                     short_action = _MISSING_DRAFT_SHORT_ACTION
+                elif send_form:
+                    draft_text = None
+                    if maigo_root:
+                        try:
+                            draft_text = (Path(maigo_root) / draft).read_text(
+                                encoding="utf-8", errors="replace"
+                            )
+                        except OSError:
+                            draft_text = None
+                    next_action = _unposted_verdict_action(send_form, draft, draft_text)
                 else:
                     next_action = next_action.replace(_REVIEW_DRAFT_PLACEHOLDER, draft)
+            elif send_form:
+                next_action = _unposted_verdict_action(
+                    send_form, _REVIEW_DRAFT_PLACEHOLDER, None
+                )
 
         needs_review = item_type is ItemType.REVIEW_PR and result.status in {
             BoardStatus.PENDING_REVIEW,

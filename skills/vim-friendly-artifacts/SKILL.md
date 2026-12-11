@@ -32,7 +32,7 @@ description: This skill should be used whenever writing, templating or generatin
 - `summary`：[`run-summary-template.md`](https://github.com/Lee-W/maigo/blob/main/skills/teammate-flow/references/run-summary-template.md)，`/maigo:go`、`/maigo:team` 收尾由 orchestrator 寫；含三張純文字圖，畫法見下方「純文字圖」
 - `review-rubric`：[`review-templates.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md) 的 rubric 骨架，檔頭夾著 `scripts/pr_context_cache.py` 產生的 cache 區塊（不含 diff；完整 diff 在同目錄 `.cached-diff.patch`）
 - `review`：`scripts/review_report.py` 的 `render_report` 產生檔頭，正文骨架在 `review-templates.md`
-- `review-draft`：[`commands/review.md`](https://github.com/Lee-W/maigo/blob/main/commands/review.md) §4.5，整份會被 `gh pr review --body-file` 送上 GitHub
+- `review-draft`：[`commands/review.md`](https://github.com/Lee-W/maigo/blob/main/commands/review.md) §4.5，整份會被 `gh pr review --body-file` 送上 GitHub（例外：送出形式為 `approve` 且內文為空時不帶 `--body-file`）
 - `pr-comments`、`reply-draft`：[`comment-fetch-and-triage.md`](https://github.com/Lee-W/maigo/blob/main/skills/github-reply-draft/references/comment-fetch-and-triage.md) 的兩個模板
 - `board.md`、`i/<slug>.md`：[`skills/work-board/references/format-spec.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/format-spec.md) §1、§1a，nvim 操作見 [`nvim-usage.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/nvim-usage.md)（§6）
 

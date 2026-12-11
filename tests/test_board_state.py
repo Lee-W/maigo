@@ -1459,6 +1459,121 @@ class TestMain:
         )
 
 
+class TestUnpostedActionFollowsSendForm:
+    """`待送出` 的指令依 review.md 記錄的送出形式產生（#77139／#78538／#76105 形狀）。"""
+
+    URL = "https://github.com/apache/airflow/pull/58543"
+    HEAD = "a" * 40
+    DRAFT = ".maigo/review/58543/draft.md"
+
+    def _setup(self, tmp_path, verdict, send_form, draft_text):
+        from scripts import review_report
+
+        review_report.publish(
+            tmp_path,
+            self.URL,
+            "apache/airflow",
+            "Fix it",
+            "## Context\nA fix.\n",
+            self.HEAD,
+            verdict,
+            owner="others",
+        )
+        if send_form:
+            review_report.set_send_form(
+                tmp_path,
+                self.URL,
+                "apache/airflow",
+                self.HEAD,
+                send_form,
+                owner="others",
+            )
+        if draft_text is not None:
+            draft = tmp_path / self.DRAFT
+            draft.parent.mkdir(parents=True, exist_ok=True)
+            draft.write_text(draft_text)
+
+    def _evaluate(self, item, root):
+        [out] = bs.evaluate_items(
+            [item],
+            you=YOU,
+            repo="apache/airflow",
+            maigo_root=str(root) if root else "",
+            now=datetime(2026, 11, 1, tzinfo=timezone.utc),
+        )
+        return out
+
+    def _item(self, **extra):
+        return {
+            "type": "👀",
+            "gh_meta": {
+                "state": "OPEN",
+                "isDraft": False,
+                "author": {"login": "carol"},
+                "createdAt": "2026-01-01T00:00:00Z",
+                "headRefOid": self.HEAD,
+                "reviews": [],
+                "comments": [],
+            },
+            "prior_status": "APPROVE",
+            "url": self.URL,
+            **extra,
+        }
+
+    def _action(self, tmp_path):
+        out = self._evaluate(self._item(), tmp_path)
+        assert out["status"] == "待送出"
+        return out["next_action"]
+
+    @pytest.mark.parametrize(
+        ("verdict", "form", "flag"),
+        [
+            ("NEEDS_CHANGES", "approve", "--approve"),
+            ("NEEDS_CHANGES", "comment", "--comment"),
+            ("NEEDS_CHANGES", "request-changes", "--request-changes"),
+            ("APPROVE_WITH_NITS", "approve", "--approve"),
+        ],
+    )
+    def test_unposted_action_follows_send_form(self, tmp_path, verdict, form, flag):
+        self._setup(tmp_path, verdict, form, "a few nits\n")
+        assert self._action(tmp_path) == (
+            f"gh pr review <n> {flag} --body-file {self.DRAFT}"
+        )
+
+    @pytest.mark.parametrize("draft_text", ["", "\n  \n"])
+    def test_unposted_action_empty_draft_approve_has_no_body_file(
+        self, tmp_path, draft_text
+    ):
+        self._setup(tmp_path, "APPROVE", "approve", draft_text)
+        assert self._action(tmp_path) == "gh pr review <n> --approve"
+
+    @pytest.mark.parametrize("form", ["comment", "request-changes"])
+    def test_unposted_action_empty_draft_comment_is_a_hint(self, tmp_path, form):
+        self._setup(tmp_path, "NEEDS_CHANGES", form, "")
+        action = self._action(tmp_path)
+        assert not action.startswith("gh pr review")
+        assert action == (
+            f"草稿內文是空的：{form} 需要內文，先補 `../review/58543/draft.md`"
+        )
+
+    @pytest.mark.parametrize("draft_text", ["body\n", ""])
+    def test_unposted_action_without_send_form_is_unchanged(self, tmp_path, draft_text):
+        self._setup(tmp_path, "NEEDS_CHANGES", None, draft_text)
+        assert self._action(tmp_path) == (
+            f"gh pr review <n> --comment --body-file {self.DRAFT}"
+        )
+
+    def test_unposted_action_send_form_without_root_assumes_a_body(self):
+        out = self._evaluate(self._item(review={"send_form": "approve"}), None)
+        assert out["next_action"] == (
+            f"gh pr review <n> --approve --body-file {self.DRAFT}"
+        )
+
+    def test_missing_draft_still_asks_to_draft_first(self, tmp_path):
+        self._setup(tmp_path, "NEEDS_CHANGES", "approve", None)
+        assert self._action(tmp_path).startswith("尚無草稿：先起草")
+
+
 # ---------------------------------------------------------------------------
 # `--maigo-root` 自動算 local_verdict_at（end-to-end，走 main()/CLI）
 # ---------------------------------------------------------------------------

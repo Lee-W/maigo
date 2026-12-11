@@ -77,7 +77,9 @@ echo '[{"type": "🐛", "gh_meta": {"state": "OPEN"}, "prior_status": null}]' \
 | 沒有本地 report 或已送出 review | `待 review` → `/maigo:review <n>` | 👀 | P4 |
 
 `board_state.py --maigo-root <repo-root>` 讀 report 的明確時間與 head；舊報告才退回 mtime。
-`待送出` 的下一步：`.maigo/review/<id>/draft.md` 存在才給 `gh pr review --body-file` 指令，不存在時
+`待送出` 的下一步：`.maigo/review/<id>/draft.md` 存在才給 `gh pr review` 指令，旗標依 `review.md` 記錄的送出形式
+（`approve`／`comment`／`request-changes`，沒記錄就維持 `--comment --body-file`）；gh 對 comment 與 request-changes
+要求非空內文，所以草稿內文只有空白時，`approve` 給不帶 `--body-file` 的 `--approve`，其餘兩種給提示句。不存在時
 改為「尚無草稿：先起草 …（§4.5 裁決 gate）」——否則使用者照 board 跑指令會因檔案不存在而失敗
 （2026-10 batch 有 5 顆 `待送出` 指向沒起草的 draft.md）。沒給 `--maigo-root` 時無從判斷，維持給指令。
 「這輪已送出」以你的 GitHub review 的 `commit_id` 等於 report 的 `head_sha`、或 `submitted_at` 晚於 report 的 `reviewed_at` 為準；
