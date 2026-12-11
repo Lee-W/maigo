@@ -163,12 +163,18 @@ report 印完後，orchestrator 邀請使用者**逐條**對 must-fix / nit 表�
 - `不提`——不寫進 review，不寫記憶
 - `標記本 repo 不適用 + 理由`——同上，導向 Soyo propose
 
+**送出形式怎麼定**（唯一規則表；值是 `gh pr review` 的旗標名 `approve`／`comment`／`request-changes`）：放進 review 且有 must-fix、PR 沒有 maintainer approve → `request-changes`；PR 已有 maintainer approve → `comment`（[review-judgment §32](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md) 第 1 條）；只有 should-fix／nit → `approve`，但有一則需要作者自行判斷的 nit 時 → `comment`（見 [review-templates](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)）；全部降成建議 → `approve`；零 finding 無聲略過 gate → `approve`。使用者在 gate 選了別的，以使用者為準。
+
+gate 結束後（含下面無聲略過 gate 的路徑），orchestrator 執行
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review_report.py" set-send-form --cwd <repo-root> --repo <owner/name> --source <canonical> --owner <owner> --head <reviewed sha> --send-form <form>`
+把形式記進 `review.md`；失敗就停下回報，不手改 `review.md`。`request-changes` 只允許 verdict 是 NEEDS_CHANGES 或 BLOCKED。
+
 選完後 orchestrator 依 [`skills/github-reply-draft`](https://github.com/Lee-W/maigo/blob/main/skills/github-reply-draft/SKILL.md)
 起草 review 內文與 inline comment（每則 finding 一則 inline，錨點寫成 symbol 而非行號）,呼叫
 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/artifact_path.py" review-draft --url <PR url> --repo <owner/name> --owner <owner> --topic "Review draft: <PR title>"`
 取得落檔路徑（別人的 PR 是 `.maigo/review/<id>/draft.md`，自己的是 `.maigo/pr/<id>/draft.md`），把草稿逐字寫進那個路徑，並把檔案相對的路徑（`../review/<id>/draft.md`，自己的 PR 為 `../pr/<id>/draft.md`）獨立成一個清單項寫進 board 細節檔的
 `## 筆記`（標籤放路徑後面、或路徑包反引號，不要寫成「標籤：路徑」緊貼）。`## 筆記` 的每一行都要帶實際值——路徑放反引號（`.maigo` 內的產物用相對於該檔自己的路徑，原始碼用 repo-root 相對路徑，repo 外與 worktree 用絕對路徑），記 worktree 就寫該 worktree 的絕對路徑，不寫「見某某檔」這種只指向別處的指標行，沒有實際值可寫就不要寫那一行。只起草、不送出。
-board 的 `待送出` 下一步會把整個 `draft.md` 當 `gh pr review --body-file` 送出，所以這個檔案只放
+board 的 `待送出` 下一步依 `review.md` 記錄的送出形式產生 `gh pr review` 指令，內文有東西時把整個 `draft.md` 當 `--body-file` 送出（`approve` 且內文為空時不帶 `--body-file`），所以這個檔案只放
 要貼上去的 review 內文（有內文時含 attribution footer；沒有 nit 的純 APPROVE 內文為空）；說明標題、「不收錄的 finding」清單、inline comment 的
 工作筆記不要混進去，否則會原樣貼上 GitHub。版面依 [`vim-friendly-artifacts`](https://github.com/Lee-W/maigo/blob/main/skills/vim-friendly-artifacts/SKILL.md)（版面、HTML 與路徑規則）。
 
@@ -197,7 +203,7 @@ timeout: 60
 ````
 `````
 
-`draft.md` 不套這條：整份檔案就是 `gh pr review --body-file` 的內文，所以維持裸檔、不包 fence。
+`draft.md` 不套這條：整份檔案就是 `gh pr review` 的內文（依送出形式：`approve` 且內文為空時不帶 `--body-file`），所以維持裸檔、不包 fence。
 
 **重審同一顆 PR：以既有的 `draft.md`、`inline-comments.md`、`rubric.md` 為底稿，先讀再用 `Edit` 修改，不整份 `Write`**——使用者可能手改過。仍成立的 finding 逐字保留，只更新行號、head SHA 與連結；新的 finding 附加在後；要移除的（已解）先在對話列出再移除。共用規則見 [`review-templates` 的 Draft hygiene 第 2 條](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)。**不留 `.bak-<日期>`、`.old` 或加後綴的副本，也不為同一顆 PR 另開檔**；歷史靠 `review.md` 的已解／未解清單與 git。既有的 `inline-comments.md` 若還是舊形狀（內文沒有 fence），舊條目照舊逐字保留、不整份改寫；新附加與本輪改寫的條目用新形狀；fence 形狀的查核只對新形狀條目套用。`inline-comments.md` 沒有可貼的 comment 時，head 那行下面補一行原因（例如「無新 finding；3 個 nit 上輪已貼」），不要只留 head 一行。
 
@@ -229,16 +235,18 @@ def _fingerprint_call_content(call: ToolCallPart) -> str | None:
 - Files 分頁連結的 hash 等於該路徑字串的 SHA-256，行號與標題一致。
 - 草稿裡每句事實陳述都能在 `review.md` 找到，措辭不超過報告的證據等級（實跑、讀碼推論、未驗證），也沒有重複其他 reviewer 已提過的點。
 - 上面各段的格式規則（1–3 句、內文不寫行號與 SHA、命名只給 `suggestion` block、footer 只在 `draft.md`）。
+- `review.md` metadata 的 `send_form` 等於使用者在 gate 的選擇，且 `draft.md` 內文與之相符：`approve` 且無 nit → 空檔；`comment`／`request-changes` → 非空。
 - `inline-comments.md` 每則恰好一個最外層 fenced block：外層反引號數取 4 與（內文最長連續反引號數＋1）中較大者、info string 為 `text`、fence 內只有要貼的文字（`Nit:`／`Non-blocking:` 開頭屬內文；沒有自用分類標籤、備註、連結），標題與 `<URL>` 連結在 fence 外。
 
 有任何一項不過就修正，再送回查核，到通過為止；修正本身也會出錯。向使用者列送出清單時，沒走過查核的草稿要標明。（2026-11-15 實例：15 份草稿多數第一輪沒過；#74421 修正時把測試涵蓋範圍寫過頭，複驗才抓到。）
 
 **只有「標記不適用 + 理由」才觸發 propose + 寫記憶**；其餘選項不寫任何記憶。
 
-**gate 不 block report、不改 verdict**——report 出完後純收集意願，不影響 Soyo 的 `APPROVED` / `NEEDS_CHANGES` / `BLOCKED` 結論（詞彙對照見 [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)）。
+**gate 不 block report、不改 verdict**——gate 決定的是送出形式，記在 `send_form`；report 出完後純收集意願，不影響 Soyo 的 `APPROVED` / `NEEDS_CHANGES` / `BLOCKED` 結論（詞彙對照見 [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)）。
 使用者沉默 / 全採納（外部 PR 為全「放進 review」，仍照常起草） / Soyo 無任何 finding（must-fix、should-fix 與 nit 皆空，即 APPROVED 且無 suggest）→ 無聲略過整個裁決 gate（不問使用者選項），
 但仍照上面同一支 `artifact_path.py review-draft` 呼叫寫一份**最小 draft**（沒有 nit 的純 APPROVE，內文留空，不寫摘要也不寫 footer，與 `review-templates.md` Draft hygiene 第 4 點一致；檔案本身仍要存在）——
 `board_state.py` 的 `待送出` 發送草稿動作指向這個路徑，這步驟讓它永遠存在，不因為零 finding 而跳過；APPROVED 但有 should-fix 或 nit 仍觸發完整 gate（非空）。
+無聲略過時也要呼叫上面的 `set-send-form`，形式照規則表（零 finding → `approve`），否則 board 只能給「尚未決定」的預設指令。
 
 **無次數驅動收斂**：orchestrator 不追蹤「某條 finding 被駁回幾次」、不自動 soften；
 依 [`docs/skills/strict-review`](https://github.com/Lee-W/maigo/blob/main/docs/skills/strict-review.md) 的「user previously accepted X is not evidence」——純駁回記錄不影響下次 review 標準。
@@ -315,13 +323,13 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review_report.py" publish \
 [`scripts/review_report.py`](https://github.com/Lee-W/maigo/blob/main/scripts/review_report.py)
 重用 artifact_path 的命名，生成 `.maigo/review/<id>/review.md`（自己的 PR 與本地 source 是 `.maigo/pr/<id>/review.md`），並統一提供：
 
-- H1、來源、原作者（`**Author:**`）、**最後 review 時間（含時區）**、實際 reviewed commit、verdict。
+- H1、來源、原作者（`**Author:**`）、**最後 review 時間（含時區）**、實際 reviewed commit、verdict、送出形式（`**送出形式：**`，gate 之後由 `set-send-form` 寫入，之前是「尚未決定」）。
 - 正文原樣保留，不插入目錄或 anchor；驗證只擋沒有 H2/H3、正文含 H1、fenced code 沒閉合三種壞輸入（fenced code 範例裡的 `## ` 不算章節）。
 - 同 source 重審直接換成最新完整報告；PR 改標題仍是同一個 source。
 - 新版原子寫入成功後，刪除同目錄 `review-N.md`、舊扁平 `review-<id>.md` 與**另一組**（`pr/` ↔ `review/`）
   同 id 的 `review.md` 中能確認同 source 的過期報告；草稿、rubric、手寫筆記、別顆 PR、無法確認歸屬的檔案保留。
   stdout 列出 `removed` / `retained`；清除不依賴 mtime 猜「同一份」。
-- 新報告清除上一輪「已看完」標記；要由使用者看完這一版再標記。
+- 新報告清除上一輪「已看完」標記；要由使用者看完這一版再標記。送出形式只在同 head 同 verdict 時保留，否則回到「尚未決定」。
 - metadata 的 `findings`（`must_fix`／`should_fix`／`nit` 三個計數）記本次報告的條目數；舊呼叫不帶就沒有這個欄位，也不檢查 verdict。
 - metadata 的 `mode`、`checklist_items`、`verification` 記本次實際完成範圍；項目來自 `hooks/review_modes.json`，不把 `[—]` 的項目列成已查。
   `design-preview` 未跑驗證時填 `skipped`；其他 mode 只有必要驗證確實完成才填 `passed`。

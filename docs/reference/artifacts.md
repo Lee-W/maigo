@@ -70,7 +70,7 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
 | 種類 | 檔名規則 | 誰寫的 | 正典來源 | 生命週期 |
 |------|----------|--------|----------|----------|
 | `review-rubric` | `.maigo/review/<id>/rubric.md`（完整 PR diff 在同目錄 `.cached-diff.patch`） | 🩵 Tomori | `scripts/artifact_path.py` + [artifact-ownership](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/artifact-ownership.md) | 對照基準，review 全程比對用；review 結束後留存 |
-| `review` | `.maigo/review/<id>/review.md` | orchestrator（`/maigo:review`） | `scripts/review_report.py`（重用 artifact_path 命名） | 同 source 只留最新完整 report；內含原作者（`--author`）、最後 review 時間、reviewed commit 與本地已看完標記；metadata 的 `verdict` 會顯示在 board 的 👀 行尾 |
+| `review` | `.maigo/review/<id>/review.md` | orchestrator（`/maigo:review`） | `scripts/review_report.py`（重用 artifact_path 命名） | 同 source 只留最新完整 report；內含原作者（`--author`）、最後 review 時間、reviewed commit、送出形式（`**送出形式：**`，gate 之後由 `set-send-form` 寫入，沒決定前是「尚未決定」）與本地已看完標記；metadata 的 `verdict` 會顯示在 board 的 👀 行尾 |
 | `review-draft` | `.maigo/review/<id>/draft.md` | orchestrator（`/maigo:review` §4.5） | 同上 | 待貼上 GitHub 的 review body 草稿；`board_state.py` 的 `待送出` next_action 在這個檔存在時給 `gh pr review --body-file` 指令，不存在時改提示先起草 |
 | `pr-comments` | `.maigo/review/<id>/pr-comments.md` | orchestrator（`/maigo:address-comments`） | 同上 | PR 既有 review comment 的抓取與分類結果 |
 | `reply-draft` | `.maigo/review/<id>/reply-draft.md`（自己的 PR 在 `.maigo/pr/<id>/`） | orchestrator（`/maigo:address-comments` §6） | 同上 | 每則回覆草稿的正本檔，每則標明在哪裡回（inline thread / PR conversation 底部；只有純稱讚／同意或作者已回覆過的標「不必回覆」，該節只列連結與位置）、連結與前置條件；對話只印路徑與對照表 |
@@ -96,6 +96,12 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
 `review_report.py acknowledge` 記「使用者已看完這版」，不送 GitHub、不改最後 review
 時間；使用者在 board 把 👀 行勾成 `[x]`，下次 `/maigo:board` 刷新就會呼叫它（`--reviewed` 等同勾上）。
 新 head／作者留言讓 board 重新排入待看（👀 行自動取消勾）；新 report 清除上一輪確認。
+
+`review_report.py set-send-form --send-form approve|comment|request-changes` 記錄裁決 gate 決定的送出形式
+（值就是 `gh pr review` 的旗標名），寫進 metadata 的 `send_form` 與檔頭的 `**送出形式：**`；不改 verdict、不改最後 review 時間、不動已看完。
+`--head` 必須等於報告審的那個 commit；`request-changes` 只允許 verdict 是 `NEEDS_CHANGES` 或 `BLOCKED`。
+重新 publish 時，同 head 且同 verdict 才保留送出形式，換 head 或換 verdict 就清掉、回到「尚未決定」。
+沒有這個欄位的舊報告照常可讀。
 
 ### 分目錄前的扁平檔（`flat_exists:`，只可讀）
 

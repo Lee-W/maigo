@@ -12,6 +12,11 @@ explicit `--owner mine|others`; resolve it with `scripts/pr_owner.py`.
 counts, the verdict must follow from them (only a must-fix may block) or nothing is
 written; without them the call behaves as before. The rule is in
 skills/strict-review/references/output-format.md.
+
+`set-send-form` records how the review is sent to GitHub (`approve`, `comment` or
+`request-changes`, the `gh pr review` flag names) after the gate decided it. The
+verdict does not change; the form is kept on a republish only for the same head and
+verdict. Absent means "not decided yet" and old reports stay valid.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ from maigo_state import check_maigo_link_trusted  # noqa: E402
 _METADATA = re.compile(r"^<!-- maigo-review: (.+) -->$", re.MULTILINE)
 VERDICTS = ("APPROVE", "APPROVE_WITH_NITS", "NEEDS_CHANGES", "BLOCKED")
 FINDING_KEYS = ("must_fix", "should_fix", "nit")
+SEND_FORMS = ("approve", "comment", "request-changes")
 VERIFICATION_STATUSES = ("passed", "failed", "unavailable", "skipped", "known_failures")
 
 
@@ -168,6 +174,8 @@ def metadata(text: str) -> dict:
         raise ValueError("Unknown review verdict")
     validate_coverage(value)
     validate_findings(value)
+    if "send_form" in value and value["send_form"] not in SEND_FORMS:
+        raise ValueError(f"send_form must be one of {', '.join(SEND_FORMS)}")
     if "author" in value and not (
         isinstance(value["author"], str) and value["author"].strip()
     ):
@@ -315,6 +323,7 @@ def render_report(title: str, body: str, record: dict) -> str:
         f"**最後 review：** {record['reviewed_at']}\n\n"
         f"**Reviewed commit:** `{record['head_sha']}`\n\n"
         f"**Verdict:** {record['verdict']}\n\n"
+        f"**送出形式：** {record.get('send_form', '尚未決定')}\n\n"
         "**已看完：** 尚未確認\n\n" + "\n".join(lines) + "\n"
     )
 
@@ -376,13 +385,22 @@ def publish(
             previous = path.read_text()
             if not same_source(previous, source):
                 raise ValueError(f"Review ownership conflict: {path}")
-            previous_time = metadata(previous).get("reviewed_at")
+            previous_record = metadata(previous)
+            previous_time = previous_record.get("reviewed_at")
             if previous_time and datetime.fromisoformat(
                 previous_time.replace("Z", "+00:00")
             ) > datetime.fromisoformat(record["reviewed_at"]):
                 raise ValueError(
                     "A newer review was already published; reread before replacing it"
                 )
+            # The gate decided the form for that head and verdict only.
+            if (
+                previous_record.get("send_form")
+                and previous_record.get("head_sha") == head_sha
+                and previous_record.get("verdict") == verdict
+            ):
+                record["send_form"] = previous_record["send_form"]
+                text = render_report(title, body, record)
         atomic_write(path, text)
         # Only recognized report names, never drafts, rubrics, notes or other PRs.
         candidates = [
@@ -469,9 +487,77 @@ def acknowledge(
     return {"path": str(path), **record}
 
 
+def set_send_form(
+    root: Path,
+    source: str,
+    home_repo: str,
+    head_sha: str,
+    send_form: str,
+    owner: str | None = None,
+    expected_reviewed_at: str | None = None,
+) -> dict:
+    """Record the gate's send form without touching review time or the read mark."""
+    if send_form not in SEND_FORMS:
+        raise ValueError(f"send_form must be one of {', '.join(SEND_FORMS)}")
+    path = report_path(root, source, home_repo, owner)
+    with report_lock(path):
+        text = path.read_text() if path.exists() else ""
+        record = metadata(text)
+        if not record or record.get("source") != source:
+            raise ValueError(
+                "Publish a timestamped review for this PR before setting its send form"
+            )
+        if (
+            expected_reviewed_at is not None
+            and record["reviewed_at"] != expected_reviewed_at
+        ):
+            raise ReviewChangedError(
+                "Review changed; reread this version before setting the send form"
+            )
+        if record["head_sha"] != head_sha:
+            raise ValueError(
+                "The send form belongs to the reviewed head; "
+                f"the report is for {record['head_sha']}, not {head_sha}"
+            )
+        if send_form == "request-changes" and record["verdict"] not in (
+            "NEEDS_CHANGES",
+            "BLOCKED",
+        ):
+            raise ValueError(
+                f"request-changes needs a NEEDS_CHANGES or BLOCKED verdict, "
+                f"not {record['verdict']}"
+            )
+        record["send_form"] = send_form
+        replacement = f"<!-- maigo-review: {json.dumps(record, ensure_ascii=False)} -->"
+        text = _METADATA.sub(lambda _: replacement, text, count=1)
+        line = f"**送出形式：** {send_form}"
+        text, replaced = re.subn(
+            r"^\*\*送出形式：\*\* .*?$",
+            lambda _: line,
+            text,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        if not replaced:
+            text, inserted = re.subn(
+                r"^(\*\*Verdict:\*\* .*?\n)",
+                lambda match: f"{match[1]}\n{line}\n",
+                text,
+                count=1,
+                flags=re.MULTILINE,
+            )
+            if not inserted:
+                raise ValueError("Report has no **Verdict:** line to place the form")
+        atomic_write(path, text)
+    return {"path": str(path), **record}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("publish", "acknowledge", "check-coverage"))
+    parser.add_argument(
+        "action",
+        choices=("publish", "acknowledge", "check-coverage", "set-send-form"),
+    )
     parser.add_argument("--cwd", type=Path, default=Path.cwd())
     parser.add_argument("--repo", default="")
     parser.add_argument(
@@ -500,7 +586,15 @@ def main(argv: list[str] | None = None) -> int:
         "--should-fix", type=int, help="Should-fix count (publish only)"
     )
     parser.add_argument("--nit", type=int, help="Nit count (publish only)")
-    parser.add_argument("--expected-reviewed-at", help="Report version to acknowledge")
+    parser.add_argument(
+        "--send-form",
+        choices=SEND_FORMS,
+        help="How the review is sent (set-send-form only)",
+    )
+    parser.add_argument(
+        "--expected-reviewed-at",
+        help="Report version to acknowledge or set the send form on",
+    )
     parser.add_argument(
         "--owner",
         choices=("mine", "others"),
@@ -512,8 +606,28 @@ def main(argv: list[str] | None = None) -> int:
         if not re.fullmatch(r"[0-9a-fA-F]{40,64}", args.head):
             raise ValueError("--head must be a full commit hash")
         source = args.source.rstrip("/")
-        if args.expected_reviewed_at is not None and args.action != "acknowledge":
-            raise ValueError("--expected-reviewed-at is only valid with acknowledge")
+        if args.expected_reviewed_at is not None and args.action not in (
+            "acknowledge",
+            "set-send-form",
+        ):
+            raise ValueError(
+                "--expected-reviewed-at is only valid with acknowledge or set-send-form"
+            )
+        if args.send_form is not None and args.action != "set-send-form":
+            raise ValueError("--send-form is only valid with set-send-form")
+        if args.action == "set-send-form" and (
+            args.mode is not None
+            or args.author is not None
+            or args.checklist_items is not None
+            or args.verification is not None
+            or args.verdict is not None
+            or args.title is not None
+            or args.body_file is not None
+        ):
+            raise ValueError(
+                "set-send-form only takes --source, --head, --owner, "
+                "--send-form and --expected-reviewed-at"
+            )
         if args.action != "publish" and (
             args.checklist_items is not None or args.verification is not None
         ):
@@ -551,6 +665,18 @@ def main(argv: list[str] | None = None) -> int:
                 args.checklist_items,
                 args.verification,
                 findings,
+            )
+        elif args.action == "set-send-form":
+            if not args.send_form:
+                raise ValueError("set-send-form requires --send-form")
+            result = set_send_form(
+                args.cwd.resolve(),
+                source,
+                args.repo,
+                args.head,
+                args.send_form,
+                args.owner,
+                args.expected_reviewed_at,
             )
         elif args.action == "acknowledge":
             if args.mode is not None:

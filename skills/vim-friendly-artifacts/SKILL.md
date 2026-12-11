@@ -82,7 +82,7 @@ description: This skill should be used whenever writing, templating or generatin
 
 唯一允許的 HTML 註解是 parser 依賴的 marker，以及下列登記過的佔位，每個都**獨佔一行**，位於檔頭、區塊邊界或檔尾：
 
-- review 檔頭 metadata：以 `maigo-review:` 開頭、後接一行 JSON。owner：`scripts/review_report.py` 的 `_METADATA` 解析、`render_report` 的 metadata 行寫入、`acknowledge` 在標記「已看完」時改寫。下游 `scripts/board_sync.py` 與 `scripts/board_state.py` 經 `review_report.metadata()` 讀它。
+- review 檔頭 metadata：以 `maigo-review:` 開頭、後接一行 JSON。owner：`scripts/review_report.py` 的 `_METADATA` 解析、`render_report` 的 metadata 行寫入、`acknowledge` 在標記「已看完」時改寫、`set_send_form` 在記錄送出形式時改寫。下游 `scripts/board_sync.py` 與 `scripts/board_state.py` 經 `review_report.metadata()` 讀它。
 - rubric 的 cache 區塊起訖：`pr-context-cache:start v1` 與 `pr-context-cache:end` 兩個 marker。owner：`scripts/pr_context_cache.py` 的 `CACHE_START`、`CACHE_END`；區塊內只認這兩個 marker 與 `- **欄位**: 值` 行（含 `Diff file` 欄位，指向同目錄的 diff 檔）。
 - i/ 細節檔的手寫區佔位：內容為「手寫區」的註解。owner：`scripts/board_refresh.py` 的 `NEW_PRESERVED`（新建細節檔時寫入）。目前沒有程式讀它，是佔位用的既有格式。
 
@@ -90,7 +90,7 @@ description: This skill should be used whenever writing, templating or generatin
 
 **模板裡的說明性註解不放在 code block 內。** 寫給作者看的提示（例如「這欄必填」）改成 code block 外的散文。理由：code block 內的註解會被照抄進產物，變成沒有人負責的 HTML 雜訊。
 
-另外，鍵值檔頭行（`**Source:**`、`**已看完：**` 等）的字面形狀被 `review_report.py` 的 `acknowledge()` 與舊報告判讀依賴，格式不動（`**Source:**` 的 URL 值寫成 `<URL>`）；它們之間以空行隔開，在 nvim 裡就是乾淨的獨立段落。
+另外，鍵值檔頭行（`**Source:**`、`**Verdict:**`、`**送出形式：**`、`**已看完：**` 等）的字面形狀被 `review_report.py` 的 `acknowledge()`、`set_send_form()`（插入點是 `**Verdict:**` 行之後）與舊報告判讀依賴，格式不動（`**Source:**` 的 URL 值寫成 `<URL>`）；它們之間以空行隔開，在 nvim 裡就是乾淨的獨立段落。
 
 ## 路徑規則
 

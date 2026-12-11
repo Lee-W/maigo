@@ -888,7 +888,9 @@ recommended option:
      purpose and does not lower the bar.
    - *A maintainer has already approved* (an approval posted before the
      concern was raised counts too): the local report keeps the real
-     verdict (NEEDS_CHANGES) and its "suggested send form" says comment. The
+     verdict (NEEDS_CHANGES) and its send form is recorded as comment
+     (`review_report.py set-send-form --send-form comment`; the `review.md`
+     header shows it). The
      draft body is empty or one short sentence, with no request-changes
      explanation; the must-fix appears only as an inline comment.
    - *A maintainer has already approved, and the only must-fix is that one

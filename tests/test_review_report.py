@@ -1061,3 +1061,196 @@ def test_legacy_report_without_findings_still_parses_and_ignores_consistency():
     # Reading never enforces consistency: only the write path does.
     record["findings"] = {"must_fix": 0, "should_fix": 5, "nit": 0}
     assert report.metadata(f"<!-- maigo-review: {json.dumps(record)} -->") == record
+
+
+# ---------------------------------------------------------------------------
+# send form: the gate's decision lives in one metadata field
+# ---------------------------------------------------------------------------
+
+
+def _set_form(root, form, head=HEAD, **kwargs):
+    return report.set_send_form(
+        root, URL, "owner/project", head, form, owner="others", **kwargs
+    )
+
+
+def _verdict_publish(root, verdict, head=HEAD):
+    return report.publish(
+        root, URL, "owner/project", "Fix ranges", BODY, head, verdict, owner="others"
+    )
+
+
+def _cli_set_form(tmp_path, *extra):
+    return [
+        "set-send-form",
+        "--cwd",
+        str(tmp_path),
+        "--source",
+        URL,
+        "--repo",
+        "owner/project",
+        "--owner",
+        "others",
+        "--head",
+        HEAD,
+        *extra,
+    ]
+
+
+def test_published_header_shows_send_form_separately_from_verdict(tmp_path):
+    text = Path(publish(tmp_path)["path"]).read_text()
+    assert "\n**Verdict:** APPROVE\n\n**送出形式：** 尚未決定\n\n" in text
+    assert "send_form" not in report.metadata(text)
+
+
+def test_set_send_form_updates_metadata_and_header_only(tmp_path):
+    # The #77139 shape: verdict NEEDS_CHANGES, the gate decided to approve.
+    _verdict_publish(tmp_path, "NEEDS_CHANGES")
+    report.acknowledge(tmp_path, URL, "owner/project", HEAD, "me", owner="others")
+    before = _review_md(tmp_path).read_text()
+    before_record = report.metadata(before)
+    result = _set_form(tmp_path, "approve")
+    after = _review_md(tmp_path).read_text()
+    record = report.metadata(after)
+    assert result["send_form"] == record["send_form"] == "approve"
+    assert "**Verdict:** NEEDS_CHANGES\n\n**送出形式：** approve\n" in after
+    assert record["reviewed_at"] == before_record["reviewed_at"]
+    assert record["acknowledged_at"] == before_record["acknowledged_at"]
+    ack_line = re.search(r"^\*\*已看完：\*\* .*$", before, re.MULTILINE)[0]
+    assert ack_line in after
+    assert {k: v for k, v in record.items() if k != "send_form"} == before_record
+    # Setting twice keeps the last value.
+    _set_form(tmp_path, "comment")
+    assert report.metadata(_review_md(tmp_path).read_text())["send_form"] == "comment"
+
+
+@pytest.mark.parametrize("verdict", ["APPROVE", "APPROVE_WITH_NITS"])
+def test_set_send_form_rejects_request_changes_without_must_fix_verdict(
+    tmp_path, verdict
+):
+    _verdict_publish(tmp_path, verdict)
+    with pytest.raises(ValueError, match="request-changes"):
+        _set_form(tmp_path, "request-changes")
+    assert "send_form" not in report.metadata(_review_md(tmp_path).read_text())
+    _verdict_publish(tmp_path, "BLOCKED")
+    assert _set_form(tmp_path, "request-changes")["send_form"] == "request-changes"
+
+
+def test_set_send_form_rejects_other_head(tmp_path):
+    publish(tmp_path)
+    with pytest.raises(ValueError, match="head"):
+        _set_form(tmp_path, "approve", head="b" * 40)
+    with pytest.raises(report.ReviewChangedError):
+        _set_form(tmp_path, "approve", expected_reviewed_at="2000-01-01T00:00:00+00:00")
+
+
+def test_set_send_form_requires_a_published_report_and_a_free_lock(tmp_path):
+    with pytest.raises(ValueError):
+        _set_form(tmp_path, "approve")
+    publish(tmp_path)
+    (_review_md(tmp_path).parent / ".review-write-lock").mkdir()
+    with pytest.raises(ValueError, match="being updated"):
+        _set_form(tmp_path, "approve")
+
+
+def test_set_send_form_inserts_line_into_report_without_it(tmp_path):
+    path = Path(publish(tmp_path)["path"])
+    path.write_text(path.read_text().replace("**送出形式：** 尚未決定\n\n", ""))
+    assert "送出形式" not in path.read_text()
+    _set_form(tmp_path, "comment")
+    assert "**Verdict:** APPROVE\n\n**送出形式：** comment\n\n" in path.read_text()
+    stripped = re.sub(
+        r"^\*\*(Verdict|送出形式)：?:?.*\n\n", "", path.read_text(), flags=re.M
+    )
+    path.write_text(stripped)
+    with pytest.raises(ValueError, match="Verdict"):
+        _set_form(tmp_path, "approve")
+
+
+def test_republish_same_head_and_verdict_keeps_send_form(tmp_path):
+    _verdict_publish(tmp_path, "NEEDS_CHANGES")
+    _set_form(tmp_path, "approve")
+    second = _verdict_publish(tmp_path, "NEEDS_CHANGES")
+    text = Path(second["path"]).read_text()
+    assert report.metadata(text)["send_form"] == "approve"
+    assert "**送出形式：** approve\n" in text
+    # A re-publish with finding counts replaces findings but keeps the form.
+    third = _publish_counts(tmp_path, "NEEDS_CHANGES", 1, 0, 0)
+    assert report.metadata(Path(third["path"]).read_text())["send_form"] == "approve"
+
+
+@pytest.mark.parametrize("change", ["head", "verdict"])
+def test_republish_new_head_or_verdict_clears_send_form(tmp_path, change):
+    _verdict_publish(tmp_path, "NEEDS_CHANGES")
+    _set_form(tmp_path, "approve")
+    second = _verdict_publish(
+        tmp_path,
+        "NEEDS_CHANGES" if change == "head" else "APPROVE_WITH_NITS",
+        head="b" * 40 if change == "head" else HEAD,
+    )
+    text = Path(second["path"]).read_text()
+    assert "send_form" not in report.metadata(text)
+    assert "**送出形式：** 尚未決定\n" in text
+
+
+def test_acknowledge_preserves_send_form(tmp_path):
+    publish(tmp_path)
+    _set_form(tmp_path, "approve")
+    report.acknowledge(tmp_path, URL, "owner/project", HEAD, "me", owner="others")
+    text = _review_md(tmp_path).read_text()
+    assert report.metadata(text)["send_form"] == "approve"
+    assert "**送出形式：** approve\n" in text
+    report.acknowledge(
+        tmp_path, URL, "owner/project", HEAD, "me", undo=True, owner="others"
+    )
+    assert report.metadata(_review_md(tmp_path).read_text())["send_form"] == "approve"
+
+
+def test_cli_send_form_only_valid_with_set_send_form(tmp_path, capsys):
+    publish(tmp_path)
+    assert report.main(_cli_set_form(tmp_path, "--send-form", "approve")) == 0
+    assert '"send_form": "approve"' in capsys.readouterr().out
+    assert report.main(_cli_set_form(tmp_path)) == 1
+    assert "--send-form" in capsys.readouterr().err
+    bad = _cli_set_form(tmp_path, "--send-form", "approve", "--mode", "quick")
+    assert report.main(bad) == 1
+    assert "set-send-form" in capsys.readouterr().err
+    counts = _cli_set_form(
+        tmp_path,
+        "--send-form",
+        "approve",
+        "--must-fix",
+        "0",
+        "--should-fix",
+        "0",
+        "--nit",
+        "0",
+    )
+    assert report.main(counts) == 1
+    capsys.readouterr()
+    other = _cli_publish(tmp_path, "APPROVE", "--send-form", "approve")
+    assert report.main(other) == 1
+    assert "--send-form" in capsys.readouterr().err
+
+
+def test_metadata_rejects_unknown_send_form():
+    record = {
+        "version": 1,
+        "source": URL,
+        "head_sha": HEAD,
+        "verdict": "APPROVE",
+        "reviewed_at": "2026-01-01T00:00:00+00:00",
+        "send_form": "merge",
+    }
+    with pytest.raises(ValueError, match="send_form"):
+        report.metadata(f"<!-- maigo-review: {json.dumps(record)} -->")
+    record["send_form"] = "request-changes"
+    assert report.metadata(f"<!-- maigo-review: {json.dumps(record)} -->") == record
+
+
+def test_legacy_report_without_send_form_still_reads_and_acknowledges(tmp_path):
+    path = Path(publish(tmp_path)["path"])
+    path.write_text(path.read_text().replace("**送出形式：** 尚未決定\n\n", ""))
+    assert "send_form" not in report.metadata(path.read_text())
+    report.acknowledge(tmp_path, URL, "owner/project", HEAD, "me", owner="others")
+    assert "send_form" not in report.metadata(path.read_text())

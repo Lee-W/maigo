@@ -54,7 +54,7 @@ APPROVED | NEEDS_CHANGES | BLOCKED
 `/maigo:review` 的持久報告另依
 [`review-templates`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)
 產生共用檔頭、最後 review 時間與 reviewed commit；只保留同 source 最新完整報告。
-本地「已看完」與 GitHub 已送出分開記錄，不改變審查 verdict。
+本地「已看完」與 GitHub 已送出分開記錄，不改變審查 verdict。送出形式（approve／comment／request-changes）是裁決 gate 的結果，另記在 metadata 的 `send_form` 與檔頭的 `**送出形式：**`，不改變 verdict。
 
 ## Verdict 判定與詞彙對照
 
