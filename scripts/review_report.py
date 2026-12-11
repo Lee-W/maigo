@@ -7,6 +7,11 @@ Only superseded reports with the same source identity are removed after publishi
 Reports live in `.maigo/review/<id>/` (someone else's PR) or `.maigo/pr/<id>/`
 (your own PR, and local branch / range reviews). A PR URL source needs an
 explicit `--owner mine|others`; resolve it with `scripts/pr_owner.py`.
+
+`publish` may also take `--must-fix/--should-fix/--nit` (all three or none). With
+counts, the verdict must follow from them (only a must-fix may block) or nothing is
+written; without them the call behaves as before. The rule is in
+skills/strict-review/references/output-format.md.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ from maigo_state import check_maigo_link_trusted  # noqa: E402
 
 _METADATA = re.compile(r"^<!-- maigo-review: (.+) -->$", re.MULTILINE)
 VERDICTS = ("APPROVE", "APPROVE_WITH_NITS", "NEEDS_CHANGES", "BLOCKED")
+FINDING_KEYS = ("must_fix", "should_fix", "nit")
 VERIFICATION_STATUSES = ("passed", "failed", "unavailable", "skipped", "known_failures")
 
 
@@ -70,6 +76,55 @@ def validate_coverage(record: dict) -> None:
         raise ValueError("Unknown review verification status")
 
 
+def validate_findings(record: dict) -> None:
+    """Finding counts are optional for old reports; when present they must be sane."""
+    if "findings" not in record:
+        return
+    findings = record["findings"]
+    if (
+        not isinstance(findings, dict)
+        or set(findings) != set(FINDING_KEYS)
+        or any(
+            type(findings[key]) is not int or findings[key] < 0 for key in FINDING_KEYS
+        )
+    ):
+        raise ValueError(
+            "findings must hold non-negative integer must_fix, should_fix and nit"
+        )
+
+
+def check_verdict_matches_findings(verdict: str, findings: dict) -> None:
+    """Write-path rule: only a must-fix may block; the counts decide the verdict."""
+    must_fix = findings["must_fix"]
+    softer = findings["should_fix"] + findings["nit"]
+    if must_fix > 0:
+        if verdict not in ("NEEDS_CHANGES", "BLOCKED"):
+            raise ValueError(
+                f"{verdict} cannot carry {must_fix} must-fix; "
+                "a must-fix means NEEDS_CHANGES or BLOCKED"
+            )
+    elif softer > 0:
+        if verdict != "APPROVE_WITH_NITS":
+            raise ValueError(
+                (
+                    f"{verdict} requires at least one must-fix; "
+                    if verdict in ("NEEDS_CHANGES", "BLOCKED")
+                    else f"{verdict} does not match the counts; "
+                )
+                + f"0 must-fix with {findings['should_fix']} should-fix and "
+                f"{findings['nit']} nit is APPROVE_WITH_NITS"
+            )
+    elif verdict != "APPROVE":
+        raise ValueError(
+            (
+                f"{verdict} requires at least one must-fix; "
+                if verdict in ("NEEDS_CHANGES", "BLOCKED")
+                else f"{verdict} needs at least one should-fix or nit; "
+            )
+            + "no findings is APPROVE"
+        )
+
+
 def check_coverage(record: dict, source: str, head_sha: str, mode: str) -> dict:
     """Reuse only coverage of the requested source, head and required review stages."""
     required = required_checklist(mode)
@@ -112,6 +167,7 @@ def metadata(text: str) -> dict:
     if value.get("verdict") not in VERDICTS:
         raise ValueError("Unknown review verdict")
     validate_coverage(value)
+    validate_findings(value)
     if "author" in value and not (
         isinstance(value["author"], str) and value["author"].strip()
     ):
@@ -286,6 +342,7 @@ def publish(
     mode: str | None = None,
     checklist_items: list[int] | None = None,
     verification: str | None = None,
+    findings: dict | None = None,
 ) -> dict:
     owner = resolve_owner(source, owner)
     path = report_path(root, source, home_repo, owner)
@@ -303,6 +360,10 @@ def publish(
     }
     record.update({key: value for key, value in coverage.items() if value is not None})
     validate_coverage(record)
+    if findings is not None:
+        validate_findings({"findings": findings})
+        check_verdict_matches_findings(verdict, findings)
+        record["findings"] = {key: findings[key] for key in FINDING_KEYS}
     if author is not None:
         if not author.strip():
             raise ValueError("Review author must be a non-empty string")
@@ -434,6 +495,11 @@ def main(argv: list[str] | None = None) -> int:
         "--checklist-items", type=int, nargs="*", help="Items actually reviewed"
     )
     parser.add_argument("--verification", choices=VERIFICATION_STATUSES)
+    parser.add_argument("--must-fix", type=int, help="Must-fix count (publish only)")
+    parser.add_argument(
+        "--should-fix", type=int, help="Should-fix count (publish only)"
+    )
+    parser.add_argument("--nit", type=int, help="Nit count (publish only)")
     parser.add_argument("--expected-reviewed-at", help="Report version to acknowledge")
     parser.add_argument(
         "--owner",
@@ -454,6 +520,20 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(
                 "--checklist-items and --verification are only valid with publish"
             )
+        counts = (args.must_fix, args.should_fix, args.nit)
+        if args.action != "publish" and any(count is not None for count in counts):
+            raise ValueError(
+                "--must-fix, --should-fix and --nit are only valid with publish"
+            )
+        if any(count is None for count in counts) and any(
+            count is not None for count in counts
+        ):
+            raise ValueError(
+                "--must-fix, --should-fix and --nit must be given together"
+            )
+        findings = (
+            dict(zip(FINDING_KEYS, counts)) if args.must_fix is not None else None
+        )
         if args.action == "publish":
             if not args.title or not args.body_file or not args.verdict or args.undo:
                 raise ValueError("publish requires --title, --body-file and --verdict")
@@ -470,6 +550,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.mode,
                 args.checklist_items,
                 args.verification,
+                findings,
             )
         elif args.action == "acknowledge":
             if args.mode is not None:

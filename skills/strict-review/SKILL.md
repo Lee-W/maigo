@@ -13,6 +13,8 @@ description: This skill should be used when performing code review on a diff (wh
 ## Core stance: default BLOCKED
 
 **Verdict starts at BLOCKED.** The implementer must convince you otherwise.
+If you block because evidence is missing, write the missing evidence as a must-fix
+(rule: [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)).
 
 These do **not** count as convincing:
 
@@ -73,7 +75,7 @@ Every review must walk through every item. Output explicitly marks `[x]` or `[ ]
 8. **No defensive bloat** — No try/except or null-check guarding against a case that cannot happen
 9. **No completeness theatre** — No dead code, unused branch, or stub added "to look complete" without being tested
 
-If any item is `[ ]`, verdict stays at NEEDS_CHANGES or BLOCKED.
+每個 `[ ]` 必須對應一條 must-fix；對不上的是 should-fix，不能單獨撐起 NEEDS_CHANGES。規則與詞彙對照見 [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)。
 
 碰 pyproject.toml / git hook / 升 tool 版本的 diff 時，對照 `references/tooling-conventions.md` 的 tooling 慣例把關。
 
@@ -140,7 +142,7 @@ will come back next round.
 
 ## Output format
 
-輸出依序為 `## Verdict`（`APPROVED | NEEDS_CHANGES | BLOCKED`）、`## 前置驗證`、`## Checklist`（9 項逐項 `[x]`／`[ ]` 附缺漏說明）、`## Must-fix`（每項 `file:line` ＋ 問題 ＋ **改法** ＋ **為什麼**）、`## Nit`、`## Evidence pending`、`## Dropped candidates`、`## What's good`，推翻燈的判斷時加 `## Facts corrected from rubric`。
+輸出依序為 `## Verdict`（`APPROVED | NEEDS_CHANGES | BLOCKED`）、`## 前置驗證`、`## Checklist`（9 項逐項 `[x]`／`[ ]` 附缺漏說明）、`## Must-fix`（每項 `file:line` ＋ 問題 ＋ **改法** ＋ **為什麼**）、`## Should-fix`（非阻擋，格式同 Must-fix）、`## Nit`、`## Evidence pending`、`## Dropped candidates`、`## What's good`，推翻燈的判斷時加 `## Facts corrected from rubric`。
 
 `## Dropped candidates` lists the suspicions you examined this round and ruled out, one line each: location, the suspicion, why it does not hold and how you checked it (read the code / ran it). Only candidates you actually examined, at most five; none → `(none)`. A suspicion you could not settle is not dropped: it stays in `## Evidence pending`.
 
@@ -153,7 +155,7 @@ will come back next round.
 
 Walk through the previous round's must-fix and evidence-pending **one by one**.
 
-- Any uncleared item → verdict stays NEEDS_CHANGES or BLOCKED
+- Any uncleared must-fix → verdict stays NEEDS_CHANGES or BLOCKED; an uncleared should-fix does not block (rule: [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md))
 - "我改了類似的地方" / "順便修了別的" doesn't clear a must-fix
 - New problems found in this round still count — being "round 3" is not a reason to relax
 - When briefing the reviewer for a re-review, ask for the whole changed passage to be checked sentence by sentence and **every** finding listed in one pass. A reviewer who only re-checks the sentence just fixed surfaces one new unsupported claim per round, and a doc fix can drag on for three or four rounds.

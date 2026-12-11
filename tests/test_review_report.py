@@ -857,3 +857,207 @@ def test_cli_check_coverage_missing_report_does_not_create_state(tmp_path, capsy
     )
     assert json.loads(capsys.readouterr().out)["reusable"] is False
     assert not (tmp_path / ".maigo").exists()
+
+
+# ---------------------------------------------------------------------------
+# findings counts: the verdict must follow from the number of findings
+# ---------------------------------------------------------------------------
+
+
+def _publish_counts(root, verdict, must_fix, should_fix, nit, **kwargs):
+    return report.publish(
+        root,
+        URL,
+        "owner/project",
+        "Fix ranges",
+        BODY,
+        HEAD,
+        verdict,
+        owner="others",
+        findings={"must_fix": must_fix, "should_fix": should_fix, "nit": nit},
+        **kwargs,
+    )
+
+
+def _cli_publish(tmp_path, verdict, *counts):
+    body = tmp_path / "body.md"
+    body.write_text(BODY)
+    return [
+        "publish",
+        "--cwd",
+        str(tmp_path),
+        "--source",
+        URL,
+        "--repo",
+        "owner/project",
+        "--owner",
+        "others",
+        "--head",
+        HEAD,
+        "--title",
+        "Fix ranges",
+        "--body-file",
+        str(body),
+        "--verdict",
+        verdict,
+        *counts,
+    ]
+
+
+def _review_md(tmp_path):
+    return tmp_path / ".maigo" / "review" / "42" / "review.md"
+
+
+def test_publish_rejects_needs_changes_without_must_fix(tmp_path, capsys):
+    # The 77918 shape: 0 must-fix, 5 should-fix, verdict NEEDS_CHANGES.
+    argv = _cli_publish(
+        tmp_path,
+        "NEEDS_CHANGES",
+        "--must-fix",
+        "0",
+        "--should-fix",
+        "5",
+        "--nit",
+        "0",
+    )
+    assert report.main(argv) == 1
+    assert "requires at least one must-fix" in capsys.readouterr().err
+    assert not _review_md(tmp_path).exists()
+    with pytest.raises(ValueError, match="requires at least one must-fix"):
+        _publish_counts(tmp_path, "BLOCKED", 0, 5, 0)
+
+
+def test_publish_accepts_approve_with_nits_for_should_fix_and_records_findings(
+    tmp_path, capsys
+):
+    argv = _cli_publish(
+        tmp_path,
+        "APPROVE_WITH_NITS",
+        "--must-fix",
+        "0",
+        "--should-fix",
+        "5",
+        "--nit",
+        "0",
+    )
+    assert report.main(argv) == 0
+    capsys.readouterr()
+    record = report.metadata(_review_md(tmp_path).read_text())
+    assert record["findings"] == {"must_fix": 0, "should_fix": 5, "nit": 0}
+
+
+@pytest.mark.parametrize("verdict", ["APPROVE", "APPROVE_WITH_NITS"])
+def test_publish_rejects_must_fix_with_approve_verdicts(tmp_path, verdict):
+    with pytest.raises(ValueError, match="must-fix"):
+        _publish_counts(tmp_path, verdict, 1, 0, 0)
+    assert not _review_md(tmp_path).exists()
+
+
+@pytest.mark.parametrize("counts", [(0, 1, 0), (0, 0, 1), (0, 3, 2)])
+def test_publish_requires_approve_with_nits_when_only_should_fix_or_nit(
+    tmp_path, counts
+):
+    with pytest.raises(ValueError, match="APPROVE_WITH_NITS"):
+        _publish_counts(tmp_path, "APPROVE", *counts)
+    assert _publish_counts(tmp_path, "APPROVE_WITH_NITS", *counts)["findings"]
+
+
+def test_publish_requires_approve_when_no_findings(tmp_path):
+    with pytest.raises(ValueError, match="APPROVE"):
+        _publish_counts(tmp_path, "APPROVE_WITH_NITS", 0, 0, 0)
+    with pytest.raises(ValueError, match="no findings"):
+        _publish_counts(tmp_path, "NEEDS_CHANGES", 0, 0, 0)
+    assert _publish_counts(tmp_path, "APPROVE", 0, 0, 0)["findings"] == {
+        "must_fix": 0,
+        "should_fix": 0,
+        "nit": 0,
+    }
+
+
+@pytest.mark.parametrize("verdict", ["NEEDS_CHANGES", "BLOCKED"])
+def test_publish_accepts_blocking_verdicts_with_must_fix(tmp_path, verdict):
+    assert _publish_counts(tmp_path, verdict, 2, 1, 0)["verdict"] == verdict
+
+
+def test_republish_replaces_findings_instead_of_inheriting(tmp_path):
+    _publish_counts(tmp_path, "NEEDS_CHANGES", 2, 0, 0)
+    second = _publish_counts(tmp_path, "APPROVE", 0, 0, 0)
+    assert report.metadata(Path(second["path"]).read_text())["findings"] == {
+        "must_fix": 0,
+        "should_fix": 0,
+        "nit": 0,
+    }
+    third = publish(tmp_path)
+    assert "findings" not in report.metadata(Path(third["path"]).read_text())
+
+
+def test_cli_finding_counts_must_come_together(tmp_path, capsys):
+    assert report.main(_cli_publish(tmp_path, "APPROVE", "--must-fix", "0")) == 1
+    assert "together" in capsys.readouterr().err
+    assert not _review_md(tmp_path).exists()
+    acknowledge = [
+        "acknowledge",
+        "--cwd",
+        str(tmp_path),
+        "--source",
+        URL,
+        "--repo",
+        "owner/project",
+        "--owner",
+        "others",
+        "--head",
+        HEAD,
+        "--you",
+        "me",
+        "--must-fix",
+        "0",
+        "--should-fix",
+        "0",
+        "--nit",
+        "0",
+    ]
+    assert report.main(acknowledge) == 1
+    assert "only valid with publish" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "findings",
+    [
+        {"must_fix": -1, "should_fix": 0, "nit": 0},
+        {"must_fix": 0, "should_fix": 0},
+        {"must_fix": True, "should_fix": 0, "nit": 0},
+        {"must_fix": 0, "should_fix": 0, "nit": 0, "extra": 1},
+        [0, 0, 0],
+    ],
+)
+def test_metadata_rejects_malformed_findings(findings):
+    record = {
+        "version": 1,
+        "source": URL,
+        "head_sha": HEAD,
+        "verdict": "APPROVE",
+        "reviewed_at": "2026-01-01T00:00:00+00:00",
+        "findings": findings,
+    }
+    with pytest.raises(ValueError, match="findings"):
+        report.metadata(f"<!-- maigo-review: {json.dumps(record)} -->")
+
+
+def test_legacy_publish_without_findings_still_works(tmp_path):
+    result = publish(tmp_path)
+    assert "findings" not in result
+    assert "findings" not in report.metadata(Path(result["path"]).read_text())
+
+
+def test_legacy_report_without_findings_still_parses_and_ignores_consistency():
+    record = {
+        "version": 1,
+        "source": URL,
+        "head_sha": HEAD,
+        "verdict": "NEEDS_CHANGES",
+        "reviewed_at": "2026-01-01T00:00:00+00:00",
+    }
+    assert report.metadata(f"<!-- maigo-review: {json.dumps(record)} -->") == record
+    # Reading never enforces consistency: only the write path does.
+    record["findings"] = {"must_fix": 0, "should_fix": 5, "nit": 0}
+    assert report.metadata(f"<!-- maigo-review: {json.dumps(record)} -->") == record

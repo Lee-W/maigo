@@ -122,11 +122,15 @@ flowchart TD
 
 ## Verdict（🟡 爽世）
 
-APPROVE | REQUEST_CHANGES | BLOCKED
+APPROVE | APPROVE_WITH_NITS | NEEDS_CHANGES | BLOCKED（判定規則見 [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)）
 
 ### Must-fix
 
 - ...（對應 rubric 哪一條）
+
+### Should-fix
+
+- ...（非阻擋；沒有就寫 `(none)`）
 
 ### Nit / Evidence pending
 
@@ -190,15 +194,15 @@ already cover the board side — this note covers only what a *draft* should kee
 
 ### Someone else's PR with only should-fix or nit findings: draft APPROVE and carry the evidenced ones inline as non-blocking
 
-When a review of another contributor's PR ends as "approve with nits" and nothing is must-fix (docs gaps, wording, a missing one-clause mention), the review draft stays APPROVE, and the should-fix and nit findings that have run or read-the-code evidence go into `inline-comments.md` as non-blocking suggestions, with the nits capped at two or three (see "Keep the inline nits to two or three" below). A review that was run and mutation-tested should not go out as a bare approve that looks like a rubber stamp. Anchor each finding on the `+` line that introduces the behavior; a finding with no diff line to anchor on follows item 4 of "Draft hygiene" below (the draft body is only a summary for the user and nothing is sent from it), so tell the user those in the terminal. A nit without evidence is still left out, and a PR with many nits is still collapsed to the few with evidence (see `review-judgment.md` §32).
+When a review of another contributor's PR ends as "approve with nits" and nothing is must-fix (docs gaps, wording, a missing one-clause mention), the verdict is APPROVE_WITH_NITS (see [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)), the review draft is an approve, and the should-fix and nit findings that have run or read-the-code evidence go into `inline-comments.md` as non-blocking suggestions, with the nits capped at two or three (see "Keep the inline nits to two or three" below). A review that was run and mutation-tested should not go out as a bare approve that looks like a rubber stamp. Anchor each finding on the `+` line that introduces the behavior; a finding with no diff line to anchor on follows item 4 of "Draft hygiene" below (the draft body is only a summary for the user and nothing is sent from it), so tell the user those in the terminal. A nit without evidence is still left out, and a PR with many nits is still collapsed to the few with evidence (see `review-judgment.md` §32).
 
 **Why**: approving keeps the author from paying an extra cycle for a nit, and marking each comment non-blocking keeps it from reading as a request for changes. The comments are what show the PR was actually read. The typical case is a gap the PR merely exposed rather than introduced, which a maintainer can also fold into a follow-up of their own.
 
-How to apply: write each nit or should-fix as a short inline comment that says up front it is non-blocking (for example "Non-blocking:" or "Nit:") and leaves the call to the author; keep the verdict APPROVE. Offering a follow-up branch or worktree for the same gaps is an extra option for the user, not a replacement for the inline comments; opening it and pushing it is the user's action, and stack it on the PR head only when the edit depends on the PR's change. If the user asks for a particular nit to be left out, leave it out.
+How to apply: write each nit or should-fix as a short inline comment that says up front it is non-blocking (for example "Non-blocking:" or "Nit:") and leaves the call to the author; the verdict is APPROVE_WITH_NITS. Offering a follow-up branch or worktree for the same gaps is an extra option for the user, not a replacement for the inline comments; opening it and pushing it is the user's action, and stack it on the PR head only when the edit depends on the PR's change. If the user asks for a particular nit to be left out, leave it out.
 
 **When the only defect is an inaccurate sentence in the PR description or commit message, the verdict is not NEEDS_CHANGES.** If the code, the tests and the docs are all correct and every must-fix item concerns the wording of the description or commit message, send the review as APPROVE (or COMMENT) and move the wording point into the non-blocking section. The description becomes the squash commit's body, so it is worth pointing out, but it should not block correct code from merging. Keep NEEDS_CHANGES for defects in behavior, tests or documentation correctness. Evidence is one ruling by the user (apache/airflow #77159, where an independent maintainer also approved and raised the same wording point), so apply it to description-wording-only cases and do not stretch it further; a description claim that would mislead what the reviewer checks stays a must-fix under the "PR title/description is a contract" pattern in `recurring-patterns.md`.
 
-**When the local report has a must-fix, the sent inline comments carry the must-fix items plus at most two or three nits.** The remaining nits, and inferred problems from reading the code that cannot be shown to be reachable, stay in the local report and are not sent; reconsider them in the next round, after the must-fix items are handled. Compared with what was actually sent, two PRs showed the same trade-off: on #74583 (local verdict BLOCKED) 6 of 7 must-fix items were sent and none of the 5 nits or 2 inferred problems; on #77529, 1 of 2 must-fix items and none of the 5 nits. With no must-fix, the default above still holds: the evidenced nits (at most two or three) and should-fix items go inline as non-blocking suggestions under an APPROVE verdict. The `commands/review.md` §4.5 gate is still asked item by item; this rule only sets which option is listed first.
+**When the local report has a must-fix, the sent inline comments carry the must-fix items plus at most two or three nits.** The remaining nits, and inferred problems from reading the code that cannot be shown to be reachable, stay in the local report and are not sent; reconsider them in the next round, after the must-fix items are handled. Compared with what was actually sent, two PRs showed the same trade-off: on #74583 (local verdict BLOCKED) 6 of 7 must-fix items were sent and none of the 5 nits or 2 inferred problems; on #77529, 1 of 2 must-fix items and none of the 5 nits. With no must-fix, the default above still holds: the evidenced nits (at most two or three) and should-fix items go inline as non-blocking suggestions under an APPROVE_WITH_NITS verdict. The `commands/review.md` §4.5 gate is still asked item by item; this rule only sets which option is listed first.
 
 The must-fix items that were left out in those two PRs (a clear-boundary case in one, a PR-description claim in the other) share no feature, so the user decides each one; do not infer a rule from them. One possible reading, from a single data point (#77529): the omitted must-fix there was a PR-description claim that held only on one version, which might mean wording-type findings are also not sent. That is an inference by whoever compiled this note, not a rule the user stated.
 
@@ -249,7 +253,7 @@ batch 內最後一個 PR 跑完後，orchestrator 把「Queue 還剩...」那行
 
 **改了什麼：** <行為層面的改動，每項括號標改在哪些檔案，並附一句為什麼；快結不放圖>
 
-**Verdict：** <APPROVE / REQUEST_CHANGES / BLOCKED> — <能不能上、最大一個 concern>
+**Verdict：** <APPROVE / APPROVE_WITH_NITS / NEEDS_CHANGES / BLOCKED> — <能不能上、最大一個 concern>
 
 ---
 

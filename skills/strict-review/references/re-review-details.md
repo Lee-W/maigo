@@ -1,6 +1,6 @@
 # Strict Review — Re-review 細節
 
-Loaded on demand by [`skills/strict-review/SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/SKILL.md) — 複審（含 delta re-review、mutation／canary／fixture liveness 證據要求）時讀。核心硬規則（未清項目維持 NEEDS_CHANGES／BLOCKED）仍在 SKILL.md。
+Loaded on demand by [`skills/strict-review/SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/SKILL.md) — 複審（含 delta re-review、mutation／canary／fixture liveness 證據要求）時讀。核心硬規則（未清的 must-fix 維持 NEEDS_CHANGES／BLOCKED，未清的 should-fix 不阻擋）仍在 SKILL.md；判定規則見 [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)。
 本檔內文原樣自 SKILL.md 搬出。
 
 When new commits or a new maintainer review arrive on a PR **already

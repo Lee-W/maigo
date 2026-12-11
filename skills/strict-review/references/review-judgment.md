@@ -892,9 +892,9 @@ recommended option:
      draft body is empty or one short sentence, with no request-changes
      explanation; the must-fix appears only as an inline comment.
    - *A maintainer has already approved, and the only must-fix is that one
-     failure path has no test*: downgrade it to a non-blocking comment (the
-     local verdict becomes APPROVE_WITH_NITS) and still list the gap with its
-     evidence. The approver must be a committer. This does not apply to a
+     failure path has no test*: reclassify it as a should-fix (the
+     local verdict follows the counts and becomes APPROVE_WITH_NITS) and still
+     list the gap with its evidence. The approver must be a committer. This does not apply to a
      behaviour error, data loss or a compatibility break, which keep the
      standard above.
 2. **A nit goes in only with run or read-the-code evidence.** Skip points

@@ -159,7 +159,7 @@ report 印完後，orchestrator 邀請使用者**逐條**對 must-fix / nit 表�
 
 - `放進 review`——照 Soyo 的嚴重度送（must-fix → request changes 的理由；nit → 建議）；PR 已有 maintainer approve 時，must-fix 改以 COMMENT 形式起草、body 留空、must-fix 只放 inline，細節見 [review-judgment §32](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md)
 - `降成建議`——must-fix 改以非阻擋的建議送出
-- 預設排序：inline 放 must-fix（有的話）加最多兩三則 nit，其餘 nit 與讀碼推論型問題留在本地報告；只有 nit 時，有證據的 nit（同樣最多兩三則）與 should-fix 預設排「放進 review」第一（以非阻擋建議寫進 inline comment），verdict 仍是 APPROVE，另可額外提議開 follow-up branch／worktree，但不取代 inline——見 [review-templates](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)
+- 預設排序：inline 放 must-fix（有的話）加最多兩三則 nit，其餘 nit 與讀碼推論型問題留在本地報告；只有 nit 時，有證據的 nit（同樣最多兩三則）與 should-fix 預設排「放進 review」第一（以非阻擋建議寫進 inline comment），verdict 是 APPROVE_WITH_NITS（規則見 [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)），另可額外提議開 follow-up branch／worktree，但不取代 inline——見 [review-templates](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)
 - `不提`——不寫進 review，不寫記憶
 - `標記本 repo 不適用 + 理由`——同上，導向 Soyo propose
 
@@ -235,10 +235,10 @@ def _fingerprint_call_content(call: ToolCallPart) -> str | None:
 
 **只有「標記不適用 + 理由」才觸發 propose + 寫記憶**；其餘選項不寫任何記憶。
 
-**gate 不 block report、不改 verdict**——report 出完後純收集意願，不影響 Soyo 的 APPROVE / REQUEST_CHANGES / BLOCKED 結論。
-使用者沉默 / 全採納（外部 PR 為全「放進 review」，仍照常起草） / Soyo 無任何 finding（must-fix 與 nit 皆空，即 APPROVED 且無 suggest）→ 無聲略過整個裁決 gate（不問使用者選項），
+**gate 不 block report、不改 verdict**——report 出完後純收集意願，不影響 Soyo 的 `APPROVED` / `NEEDS_CHANGES` / `BLOCKED` 結論（詞彙對照見 [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)）。
+使用者沉默 / 全採納（外部 PR 為全「放進 review」，仍照常起草） / Soyo 無任何 finding（must-fix、should-fix 與 nit 皆空，即 APPROVED 且無 suggest）→ 無聲略過整個裁決 gate（不問使用者選項），
 但仍照上面同一支 `artifact_path.py review-draft` 呼叫寫一份**最小 draft**（沒有 nit 的純 APPROVE，內文留空，不寫摘要也不寫 footer，與 `review-templates.md` Draft hygiene 第 4 點一致；檔案本身仍要存在）——
-`board_state.py` 的 `待送出` 發送草稿動作指向這個路徑，這步驟讓它永遠存在，不因為零 finding 而跳過；APPROVED 但有 nit 仍觸發完整 gate（nit 非空）。
+`board_state.py` 的 `待送出` 發送草稿動作指向這個路徑，這步驟讓它永遠存在，不因為零 finding 而跳過；APPROVED 但有 should-fix 或 nit 仍觸發完整 gate（非空）。
 
 **無次數驅動收斂**：orchestrator 不追蹤「某條 finding 被駁回幾次」、不自動 soften；
 依 [`docs/skills/strict-review`](https://github.com/Lee-W/maigo/blob/main/docs/skills/strict-review.md) 的「user previously accepted X is not evidence」——純駁回記錄不影響下次 review 標準。
@@ -298,15 +298,17 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review_report.py" publish \
   --owner <owner> --head <reviewed-full-commit-sha> --title <title> --verdict <verdict> \
   --author <login-or-git-author> --body-file <scratchpad/report-body.md> \
   --mode <actual-mode> --checklist-items <actually-reviewed-item-numbers> \
-  --verification <passed-or-failed-or-unavailable-or-skipped-or-known_failures>
+  --verification <passed-or-failed-or-unavailable-or-skipped-or-known_failures> \
+  --must-fix <n> --should-fix <n> --nit <n>
 ```
 
 `--author` 是被審對象的原作者，檔頭會顯示 `**Author:**`：GitHub PR 用
 `gh pr view <canonical-PR-url> --json author --jq .author.login`（檔頭自動加 `@`）；本地 branch / range 用
 `git log --format=%an <range>` 去重後以 `, ` 串接。
 
-`verdict` 使用 `APPROVE` / `APPROVE_WITH_NITS` / `NEEDS_CHANGES` / `BLOCKED`；
-🟡 爽世的 `REQUEST_CHANGES` 對應 `NEEDS_CHANGES`，`APPROVED` 對應 `APPROVE`。PR URL 用 `gh pr view --json url`
+`verdict` 使用 `APPROVE` / `APPROVE_WITH_NITS` / `NEEDS_CHANGES` / `BLOCKED`，與 🟡 爽世詞彙的對照見 [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)。
+`--must-fix`／`--should-fix`／`--nit` 照最終報告的條目數填（三個要一起給）；publisher 依規則檢查 verdict，
+不符就拒絕寫入、不建立 `review.md`（例：0 條 must-fix 配 `NEEDS_CHANGES`）。裁決 gate 的「降成建議」不改這三個數。PR URL 用 `gh pr view --json url`
 的 canonical 值，`--repo` 是 board 所在 repo；跨 repo 不拿目標 repo 冒充 home repo。PR URL source 必須帶 `--owner`
 （沒帶會失敗並指向 `scripts/pr_owner.py`）；本地 branch / range 省略即為 `mine`。
 
@@ -320,6 +322,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review_report.py" publish \
   同 id 的 `review.md` 中能確認同 source 的過期報告；草稿、rubric、手寫筆記、別顆 PR、無法確認歸屬的檔案保留。
   stdout 列出 `removed` / `retained`；清除不依賴 mtime 猜「同一份」。
 - 新報告清除上一輪「已看完」標記；要由使用者看完這一版再標記。
+- metadata 的 `findings`（`must_fix`／`should_fix`／`nit` 三個計數）記本次報告的條目數；舊呼叫不帶就沒有這個欄位，也不檢查 verdict。
 - metadata 的 `mode`、`checklist_items`、`verification` 記本次實際完成範圍；項目來自 `hooks/review_modes.json`，不把 `[—]` 的項目列成已查。
   `design-preview` 未跑驗證時填 `skipped`；其他 mode 只有必要驗證確實完成才填 `passed`。
   舊呼叫不帶這三個參數仍能發佈，但 coverage 為未知，不能憑同 head 自動略過後續完整審查。
