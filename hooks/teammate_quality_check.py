@@ -79,10 +79,11 @@ def _extract_soyo_must_fix_keys(out: str) -> set[str]:
         if not items and section_text.strip() and not _is_no_must_fix(section_text):
             raise ValueError("Must-fix 段無法解析；請用 -、1. 或 #1 列出具體 finding。")
     else:
-        # Fallback: lines that mention 'must-fix' keyword
+        # Fallback: lines that mention 'must-fix' keyword, outside Should-fix
+        # (prose there may mention must-fix without listing one)
         items = [
             line.strip()
-            for line in out.splitlines()
+            for line in _without_section(out, "Should-fix").splitlines()
             if re.search(r"must[-\s]?fix", line, re.IGNORECASE)
         ]
 
@@ -240,6 +241,14 @@ def _without_section(out: str, heading: str) -> str:
     )
 
 
+def _section_has_items(out: str, heading: str) -> bool:
+    """True when ``## <heading>`` lists at least one real item (not "(none)")."""
+    section = _report_section(out, heading)
+    if section is None:
+        return False
+    return any(not _is_no_must_fix(item) for item in _MUST_FIX_LINE_RE.findall(section))
+
+
 def _report_verdict(out: str, choices: str) -> str | None:
     """Read the verdict section; accept one standalone legacy verdict otherwise."""
     section = _report_section(out, "Verdict")
@@ -296,29 +305,40 @@ def check_soyo(out: str, *, retry_scope: RetryScope | None = None) -> None:
             "block",
             f"爽世 (Soyo) 的 checklist 略過了 mode={mode} 的必要項目，或略過項缺少 skipped by mode={mode} 原因。",
         )
-    if verdict in {"APPROVED", "READY"} and any(mark == " " for mark, _ in rows):
+    has_unchecked = any(mark == " " for mark, _ in rows)
+    if verdict == "READY" and has_unchecked:
         emit("block", f"爽世 (Soyo) 的 checklist 仍有 [ ]，不能給 {verdict}。")
+    if (
+        verdict == "APPROVED"
+        and has_unchecked
+        and not _section_has_items(out, "Should-fix")
+    ):
+        emit(
+            "block",
+            "爽世 (Soyo) 的 checklist 仍有 [ ]，卻給了 APPROVED 又沒有列 ## Should-fix。"
+            "每個 [ ] 要對應一條 must-fix（改判 NEEDS_CHANGES），或列進 ## Should-fix（非阻擋）。",
+        )
 
     if not triage and verdict != "APPROVED":
         # Dropped candidates are suspicions ruled out; they are neither findings
         # nor pending evidence, so they must not count as either.
         findings_text = _without_section(out, "Dropped candidates")
-        if not re.search(
-            r"(must[-\s]?fix|改法|evidence|待補)", findings_text, re.IGNORECASE
-        ):
-            emit(
-                "block",
-                f"爽世 (Soyo) 給出 {verdict} 卻沒列 must-fix 或 evidence 待補。要擋就要說擋什麼、怎麼改。",
-            )
 
         cwd = maigo_root(os.getcwd())
         try:
             keys = _extract_soyo_must_fix_keys(findings_text)
         except ValueError as error:
             emit("block", f"爽世 (Soyo) 的 {error}")
+        if not keys:
+            emit(
+                "block",
+                f"爽世 (Soyo) 給出 {verdict} 卻沒列 must-fix。"
+                "沒有 must-fix 的條目是 should-fix，verdict 應為 APPROVED（有 should-fix 或 nit 時另列 ## Should-fix／## Nit）；"
+                "要擋就寫成一條 must-fix（Evidence pending 不單獨撐起阻擋，改法寫「附上 X 的實跑證據」）。",
+            )
         if keys:
-            # Evidence-only NEEDS_CHANGES/BLOCKED is not an approval: only
-            # APPROVED below may write the empty record that resets a streak.
+            # A blocking verdict needs a parsed must-fix; only APPROVED below may
+            # write the empty record that resets a streak.
             counts = _soyo_record_and_count(_soyo_log_path(cwd), keys, retry_scope)
             over_limit = {
                 k: c for k, c in counts.items() if k in keys and c >= SOYO_RETRY_LIMIT

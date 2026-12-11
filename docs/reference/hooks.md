@@ -366,8 +366,8 @@ python3 scripts/token_usage_summary.py --days 30    # 自訂觀察期間
 | **Soyo** | `## Loaded memory entries` 段 | 「缺 memory 載入回報」 |
 | **🟡 Soyo** | `## Verdict` 內的 review verdict：`APPROVED` / `NEEDS_CHANGES` / `BLOCKED`；triage：`READY` / `NEEDS_INFO` / `DUP` / `CLOSE` | 「沒下 verdict」 |
 | **🟡 Soyo** | `## Checklist (mode=<name>)` 段依序保留至少 9 項；依 [共用模式資料](https://github.com/Lee-W/maigo/blob/main/hooks/review_modes.json) 核對 full／quick／design-preview／compliance-only／test-only；code-review 的每個略過項附一致的 `skipped by mode=<name>`，triage 非 bug 情境可略過 2–4 | 「checklist 不完整、mode 矛盾或略過必要項目」 |
-| **🟡 Soyo** | `APPROVED` / `READY` 時不可有 `[ ]` | 「尚有未通過項目」 |
-| **🟡 Soyo** | review 非 APPROVED 時：`must-fix` / `改法` / `evidence` / `待補` 之一 | 「擋下卻沒列 must-fix」 |
+| **🟡 Soyo** | `READY` 時不可有 `[ ]`；`APPROVED` 有 `[ ]` 時必須有非空的 `## Should-fix`（每個 `[ ]` 對應 must-fix 或 should-fix，見 [Verdict 判定與詞彙對照](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)） | 「尚有未通過項目」 |
+| **🟡 Soyo** | review 的 `NEEDS_CHANGES` / `BLOCKED` 至少一條可解析的 must-fix；只有 should-fix 或 Evidence pending 不能撐起阻擋（沒有 `## Must-fix` 標題時退回比對含 must-fix 字樣的行，但 `## Should-fix` 段內的不算） | 「擋下卻沒列 must-fix」 |
 | **Soyo** | 同 must-fix key 連續 ≥ 2 次 | block reason 前綴 `⚠️ RETRY LIMIT REACHED (Soyo):` |
 | **Taki** | `exit <number>` 模式 | 「沒貼 exit code」 |
 | **🟣 Taki** | `## Verdict` 內只有一個 `PASS` 或 `FAIL` | 「沒給最終 verdict」 |
@@ -423,7 +423,7 @@ SubagentStop 的 payload 帶 `agent_transcript_path` 時，hook 取出 transcrip
 
 ### 🟡 Soyo must-fix 計次
 
-🟡 Soyo verdict 非 APPROVED 時，hook 從輸出抽 must-fix 條目，以
+🟡 Soyo verdict 為 `NEEDS_CHANGES` / `BLOCKED` 時，hook 從輸出抽 must-fix 條目，以
 backtick 內的 file path（去掉 `:line`）當 key；沒有檔案引用時用 normalized 文字。
 這是格式層的近似 key；是否為同一個語意問題仍由 orchestrator 依 failure-handling 判斷。
 

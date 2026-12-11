@@ -449,6 +449,62 @@ class TestCheckSoyo:
         result = self._run(MEMORY + "## Verdict\nAPPROVED\n" + "\n".join(rows), capsys)
         assert result["decision"] == "block"
 
+    _UNCHECKED = CHECKLIST.replace("[x]", "[ ]", 1)
+    _SHOULD_FIX = "## Should-fix (non-blocking)\n" + "".join(
+        f"- `src/mod{n}.py:{n}` — gap {n}\n  → **改法：** do {n}\n  → **為什麼：** reason\n"
+        for n in range(1, 6)
+    )
+
+    def test_needs_changes_with_only_should_fix_blocks(self, capsys):
+        # The 77918 shape: 0 must-fix, 5 should-fix, verdict NEEDS_CHANGES.
+        result = self._run(
+            MEMORY
+            + "## Verdict\nNEEDS_CHANGES\n"
+            + self._UNCHECKED
+            + "## Must-fix\n（無）\n"
+            + self._SHOULD_FIX,
+            capsys,
+        )
+        assert result["decision"] == "block"
+        assert "should-fix" in result["reason"]
+        assert "APPROVED" in result["reason"]
+
+    def test_approved_with_unchecked_item_and_should_fix_passes(self, capsys):
+        result = self._run(
+            MEMORY
+            + "## Verdict\nAPPROVED\n"
+            + self._UNCHECKED
+            + "## Must-fix\n（無）\n"
+            + self._SHOULD_FIX,
+            capsys,
+        )
+        assert result.get("decision") is None
+
+    def test_approved_with_unchecked_item_without_should_fix_blocks(self, capsys):
+        result = self._run(MEMORY + "## Verdict\nAPPROVED\n" + self._UNCHECKED, capsys)
+        assert result["decision"] == "block"
+        assert "Should-fix" in result["reason"]
+
+    @pytest.mark.parametrize("section", ["", "## Should-fix\n(none)\n"])
+    def test_approved_with_unchecked_item_and_empty_should_fix_blocks(
+        self, section, capsys
+    ):
+        result = self._run(
+            MEMORY + "## Verdict\nAPPROVED\n" + self._UNCHECKED + section, capsys
+        )
+        assert result["decision"] == "block"
+
+    def test_blocked_with_must_fix_and_should_fix_still_passes(self, capsys):
+        result = self._run(
+            MEMORY
+            + "## Verdict\nBLOCKED\n"
+            + self._UNCHECKED
+            + "## Must-fix\n- `src/a.py:3` — broken\n  → **改法：** fix\n"
+            + self._SHOULD_FIX,
+            capsys,
+        )
+        assert result.get("decision") is None
+
     def test_prose_verdict_does_not_override_final_verdict(self, capsys):
         result = self._run(
             MEMORY + "Previous report: BLOCKED\n## Verdict\nAPPROVED\n" + CHECKLIST,
@@ -580,7 +636,9 @@ class TestSoyoRetryCount:
         )
         with pytest.raises(SystemExit):
             tqc.check_soyo(out, retry_scope=scope)
-        assert json.loads(capsys.readouterr().out).get("decision") is None
+        # Evidence pending alone no longer carries a blocking verdict: it is
+        # rejected, and the rejection neither writes the log nor resets the streak.
+        assert json.loads(capsys.readouterr().out).get("decision") == "block"
         assert log.read_bytes() == before
         assert tqc._soyo_record_and_count(log, {"src/app.py"}, scope) == {
             "src/app.py": 2
@@ -627,6 +685,22 @@ class TestSoyoRetryCount:
         assert len(keys) == 1
         key = next(iter(keys))
         assert key != ""
+
+    @pytest.mark.parametrize("verdict", ["NEEDS_CHANGES", "BLOCKED"])
+    def test_should_fix_prose_mentioning_must_fix_does_not_count(self, verdict, capsys):
+        out = (
+            MEMORY
+            + f"## Verdict\n{verdict}\n"
+            + CHECKLIST
+            + "## Should-fix (non-blocking)\n"
+            + "- `src/a.py:3` — gap; this is not a must-fix item\n"
+            + "  → **改法：** do it\n"
+        )
+        with pytest.raises(SystemExit):
+            tqc.check_soyo(out, retry_scope=tqc.RetryScope("run", "review"))
+        result = json.loads(capsys.readouterr().out)
+        assert result["decision"] == "block"
+        assert "沒列 must-fix" in result["reason"]
 
     def test_extract_must_fix_keys_empty_returns_empty_set(self):
         assert tqc._extract_soyo_must_fix_keys("") == set()
