@@ -5,6 +5,20 @@ All notable changes to Maigo are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## v0.82.0 (2026-12-11)
+
+### Feat
+
+- **board**: give the send command that matches the recorded send form
+- **review**: record how a review is sent in review.md and show it in the header
+- **hooks**: block a Soyo NEEDS_CHANGES that lists no must-fix
+- **review**: reject a review verdict that its finding counts contradict
+- **review**: keep the cached PR diff out of rubric.md
+
+### Fix
+
+- **artifacts**: keep one rubric per PR when the PR title changes
+
 ## v0.81.2 (2026-12-07)
 
 ### Fix
