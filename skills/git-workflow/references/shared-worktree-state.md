@@ -277,3 +277,37 @@ Pick the smallest fix that fits:
 
 The `GIT_CONFIG_GLOBAL=/dev/null` bypass is there because a global gitconfig that rewrites
 `https` remotes to `ssh` makes an agent's fetch fail when the ssh agent refuses to sign.
+
+## Another session may be working on the same PRs or writing the same `.maigo` state
+
+The user often runs several sessions on one repo, and they share one `.maigo` (the central state directory). Another
+session can be reviewing or fixing the same PR, or can write that PR's draft, detail file or the board while this session
+is mid-review. Check twice: before the batch starts, and before each write into `.maigo`.
+
+**Before starting a batch** ("review all of these PRs", "fix all of these PRs"): for each PR, check whether a session is
+already on it:
+- `git status --short` in that PR's worktree shows uncommitted changes;
+- the branch head moved recently;
+- the modification time of that PR's report and draft under the state directory is recent.
+
+When someone is already on a PR, leave it out, tell the user which PRs and on what evidence before starting, and proceed
+with the rest. Mention the skipped PRs once more in the closing summary, but do not review, change or push them. Case
+(apache/airflow, a batch of 8 PRs): the user only said "I think another session is on this" after the work had begun; one
+PR had already been reviewed by the other session, which was editing five files in its worktree. A little later both
+sessions would have edited the same worktree.
+
+**Before writing into `.maigo`** (a draft, a note, a board refresh): do not assume the files are as this session last saw
+them.
+- Before writing `draft.md` or `inline-comments.md` under `.maigo/review/<number>/`, check whether either file already
+  exists. If it exists and this session did not write it, do not overwrite it: read it, list how it differs from the
+  version in hand, and ask the user which one to keep. Write the copy command as "skip and report if the target exists",
+  not as an unconditional copy.
+- If `board_sync.py refresh` aborts because a detail file "changed during the refresh", it wrote nothing; run it once
+  more. Do not fall back to editing the board by hand.
+- When writing the `## 筆記` (notes) section of a detail file, append only; do not rewrite existing lines.
+
+Case (apache/airflow batch review): about 3 minutes after one PR's report was published, a draft appeared under that PR's
+folder that this session had not written (four inline comments, one of them a point this session's report did not cover
+and had not verified). Because the copy command checked for an existing file first, nothing was overwritten, and the user
+chose to keep the existing one. The next day the first board refresh aborted because another detail file changed during
+it, and the rerun succeeded.

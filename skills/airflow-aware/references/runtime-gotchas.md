@@ -296,3 +296,44 @@ So no change to the operator's render flow is needed: store in the field an obje
 toolset declares which of its fields to render via `agent_template_fields` (see
 `AgentOperator._render_toolsets`); this is the opt-in, not a callable precedent. Re-read the two templater symbols when relying on this; the exact
 call shape is framework internals.
+
+## An asset's name and its URI each map to exactly one active asset
+
+Only one asset is active per name, and only one per URI; `Asset.ref` must resolve to the active one. When reviewing docs,
+warnings or error messages about asset resolution, conflicts or aliases, check the wording against this first: any
+sentence like "another asset with the same name but a different URI is recorded separately" is wrong. Case (apache/airflow
+#77759, two corrections from the user): a doc said an asset ref "only matches the asset Airflow found" (it should say the
+active one), and an alias/outlet conflict warning said the other one is "recorded as another asset" (there is only one
+active asset).
+
+## The secrets masker registers values by key name, and the name rules differ by version
+
+State of this entry: the version rules below were read from release-tag sources through 3.4.0 in a 2026-12 session
+(apache/airflow #78344, `HttpToolset`); they are not re-checked automatically, so re-read the tags before relying on them for
+a newer release.
+
+The masker does not hide a secret just because it looks like one. A value must first be registered: reading a connection
+makes `Connection.extra_dejson` pass the extra to `mask_secret`, and the masker decides by key name whether to register
+each value; the connection password is registered when the connection loads. A registered value becomes `***` anywhere it
+appears in the same process. A value passed straight to a hook or toolset as an argument (for example `headers=`) is not
+registered automatically; call `mask_secret` yourself, and even then only keys whose name counts as sensitive are
+registered.
+
+Name rules per version (from the tag sources of `should_hide_value_for_key`):
+- 2.11 and 3.0 to 3.2: lower-case then substring match, with no handling of `-`. `Authorization` and `X-Auth-Token` match;
+  `X-API-Key` does not.
+- 3.3.0 on: non-word characters are first replaced by `_`, so `X-API-Key` matches.
+- 3.4.0 adds camelCase splitting.
+- `[logging] min_length_masked_secret` exists from 3.0; 2.11 does not have it.
+
+Case: a self-review saw the key passed through `headers=` masked, but the same value was also in the connection extra and had
+been registered earlier in the same process; rerunning each scenario in its own process with a fresh value showed the key
+returning to the model in clear text. The docs' version note was then wrong twice, once saying `X-API-Key` is masked only on
+the unreleased main because only 3.2.2 had been checked.
+
+How to apply:
+- For any claim "this value is masked", ask where the value is registered, and whether the key name matches on the lowest
+  version the provider supports.
+- Test masking with one process per scenario, a value that appears nowhere else, and a non-sensitive key name as a control.
+- Before writing a version boundary in docs, read the source of every tag up to the latest release, and write it at minor
+  level ("3.3 and later") without naming patch versions.

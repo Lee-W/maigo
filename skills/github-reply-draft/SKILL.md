@@ -223,6 +223,9 @@ different footers and the checker twice asked the user to confirm. This replaces
 `<Agent Name and Version>` placeholder above for review bodies only; replies in a discussion
 thread carry no footer.
 
+Exception: in apache/airflow the repo's own rules require the footer, so a draft there carries it by default; see
+[`airflow-aware`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/SKILL.md) (`references/delivery.md`).
+
 This convention is about replies, except that the review-body footer wording above also applies to
 the `draft.md` that `/maigo:review` writes; the rest of that draft's footer handling stays in
 `commands/review.md`. PR descriptions follow

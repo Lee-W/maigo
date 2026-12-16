@@ -143,6 +143,23 @@ Write plain prose describing user impact instead (e.g. "Sync
 "Docs: Sync..."). If `check-no-conventional-commit-message` fails, drop
 the leading type-like prefix and retry — don't reach for `--no-verify`.
 
+## Reply and review-body drafts for apache/airflow end with a `Drafted-by:` footer
+
+When drafting a reply or review body for apache/airflow, end it with a `Drafted-by:` line as the repo's `AGENTS.md`
+("Commits and PRs") and its `airflow-pr-draft-summary` skill require: a blank line, `---`, then the footer. This takes
+precedence over `github-reply-draft` Convention 6, which defaults to no footer.
+
+- Put the complete footer string in the delegation text so every draft carries it verbatim (see Convention 6 for the
+  reason).
+- The user confirms the model string before pasting; the `Generated-by:` line in the PR description must match it.
+- Wording such as "reviewed by ... before posting" assumes the user read each draft; remind them of that in the draft's
+  notes.
+- Other repos keep the default of no footer; when a repo explicitly asks for one, ask the user first.
+
+Case (apache/airflow #77776, third round): the orchestrator found the repo rule conflicting with maigo's default, switched
+to adding the footer on its own and told the user afterwards; the user kept it and agreed to carry it on every apache/airflow
+draft from then on.
+
 ## A test that is also green on `main` needs a stated reason, or its own PR
 
 Source: apache/airflow #76015 — a reviewer ran each new test against `main`'s
@@ -268,6 +285,26 @@ After #77494, the type checker reads a single-column select as `Select[int]`, no
 1. Right after the rebase or takeover, before editing anything, run `prek run mypy-airflow-core --files <the airflow-core files the PR changes>` and confirm `Run mypy for airflow-core` shows Passed. For provider files use `breeze run mypy <files>` (the prek mypy hooks do not cover `providers/`).
 2. For a `Select[tuple[X]]` mismatch, change the annotation to `Select[X]` as #77494 does, and write new annotations in that shape.
 3. Land the fix as its own commit, apart from any review-comment change, and say in the summary to the user that the rebase surfaced it.
+
+## A rebase with an unchanged patch still needs the full checks re-run
+
+Scope gate: any rebase of your own branch onto a newer base.
+
+The general rule is
+[`post-rebase-recheck`](https://github.com/Lee-W/maigo/blob/main/skills/post-rebase-recheck/SKILL.md); the Airflow commands are:
+
+- Before pushing, run `prek run --from-ref upstream/main --stage pre-commit`, and for a PR that touches the front end also
+  run `tsc` and the related `vitest` in `airflow-core/src/airflow/ui`. A `range-diff` showing `=` for every commit proves
+  only that the patch is unchanged, not that it still passes on the new base.
+- A rebase-only re-review does not stop at `range-diff`: the verification step still runs full prek, mypy and the front-end
+  `tsc`.
+- When the PR adds a required parameter or prop, find every caller on the new base after the rebase.
+- `prek run --from-ref` stashes unstaged changes and checks HEAD, so a fix not yet committed must be listed with `--files`.
+
+Cases (apache/airflow #71392 and #71393): after a rebase the patches were identical, yet both PRs' CI would have gone red.
+In one, `main` had gained the `check-no-new-unspecced-mocks` hook and the PR's tests contained mocks without a spec. In the
+other, the PR added a required prop to `TriggerDAGForm`, and a test file added to `main` afterwards also renders that
+component without passing it, giving 5 TS2741 errors. Both were seen only by running the checks during a self-review.
 
 ## Review-time diff basis: `origin` may be a stale fork, and a stacked PR's base is not `main`
 

@@ -75,7 +75,7 @@ A PR that changes a per-call scheduler hot path (cron `_get_next` / `_get_prev`,
 
 ### 7. Testing
 
-- **Airflow override**: **do not use `caplog`** — see the "Testing" section of `AGENTS.md` for the prescribed pattern (typically a mock log handler asserted directly).
+- **Airflow override**: do not assert on raw log text (`caplog.text`); structured `caplog` assertions (`"event" in caplog`, `{"event": ..., "field": ...} in caplog`) are fine and preferred — see the "Testing" section of `AGENTS.md`. Provider tests also run on released Airflow: `references/verification-tooling.md` (use `caplog.records`/`messages`, not `caplog.entries`).
 - **DB-touching tests must be marked `@pytest.mark.db_test`**.
 - **A change touching SQL semantics, primary-key numbering or rows a test leaves behind**: no hard-coded primary keys in tests, and run the whole test file on SQLite, Postgres and MySQL before pushing — `references/test-cases.md`.
 - **Test paths mirror source paths**: `airflow-core/src/airflow/foo/bar.py` ↔ `airflow-core/tests/unit/foo/test_bar.py`.
@@ -86,7 +86,7 @@ A PR that changes a per-call scheduler hot path (cron `_get_next` / `_get_prev`,
 
 - Write commit messages and PR titles from the **user-impact perspective**, not which files were touched. Imminent fixes (obvious bugs, small refactors) can go straight to a PR.
 - **Before any commit message or PR text, load the repo's `airflow-pr-draft-summary` skill** — it takes precedence over `maigo:commit-message` (body states the why, subject ≤70 chars, not Conventional Commits, no `Co-Authored-By`).
-- Agent-opened PRs include a `Generated-by:` footer (see the "Pull requests" section of `AGENTS.md`).
+- Agent-opened PRs include a `Generated-by:` footer (see the "Pull requests" section of `AGENTS.md`). **Reply and review-body drafts also end with a `Drafted-by:` footer here**, overriding `github-reply-draft` Convention 6's no-footer default — `references/delivery.md`.
 - **Newsfragments are only required** for changes to `airflow-core/`, `chart/`, or `dev/mypy/`.
 - A docs-page PR attaches a before/after screenshot at PR-open time; **never prefix a doc-only commit subject with `Docs:`** (it trips the conventional-commit hook) — `references/delivery.md`.
 - Review fixes on a PR branch land as `git commit --fixup=<main commit>`, no trailer, no push; the user squashes and pushes, possibly mid-review, so re-read `git log -1` first — `references/delivery.md`.

@@ -54,3 +54,23 @@ The use-site comment and local fail-open for such a read are in
 When reviewing, for each `_`-prefixed third-party attribute access ask "which test goes red if this is
 renamed?" (apache/airflow #76877: the private-attribute write was already guarded by 5 `TestToolsetIds`
 tests, and an unreachable `validate_tool_arguments` branch was deleted).
+
+## Ids and digests used for durable replay or approval resume must be stable across processes and unique
+
+When the diff generates an id or digest for a toolset or capability (it is compared later, on durable replay or when an
+approval resumes), check four things:
+
+1. An input containing a `set`, or an object with the default `repr`, must not give a different id under a different
+   `PYTHONHASHSEED`.
+2. The id must not be recomputed on every later read from a nested dict that a hook or driver modifies in place.
+3. Automatic numbering must skip ids that are already taken, including those inside a nested chain.
+4. When the user brings a custom path such as an `AirflowDurability`, a component without an id must not make the task fail.
+
+Cases (two PRs, four inline comments): #78860, where an input like
+`{"session_parameters": {"QUERY_TAG": {"a", "b", "c", "d"}}}` gave three different ids under three `PYTHONHASHSEED` values,
+and nested dicts handed to the hook by reference were the same dicts the id was recomputed from; #78943, where the numbering
+ignored ids already taken (two `online_evaluation_0`) and a custom `AirflowDurability` left a component with no id and failed
+the task. A local review caught only the custom-durability point; the hash-seed and in-place-modification points were missed.
+
+How to verify: have the verifier compute the id once under each of several `PYTHONHASHSEED` values, and read it again after
+modifying the nested parameters in place once the id has been obtained.

@@ -98,6 +98,23 @@ reads the table and the repo's test-path configuration, and does not mutate anyt
 - Pin assertions to the behaviour's output (a return value, an argument passed on, a call count), not only to a type.
 - Cleanup paths count: when a `finally` branches on a flag (raise if cleanup fails, or only log so the original failure
   wins), each branch needs a test in which the cleanup action really fails, and inverting the condition turns both red.
+- Three shapes of a test that stays green when the guarded behaviour is gone (seen on apache/airflow #77776, #78540, and
+  #78764 / #77758). Ask of every new test: "with the fix removed, which assertion turns red?"
+  - **A branch that depends on a dialect (or any enumerated parameter) tested only with the default value.** Swapping the
+    dialect argument leaves the suite green. Add one row per branch that holds only for that dialect (for example an
+    identifier folded to upper case for one dialect), assert the full return value rather than only "was rejected", and
+    mutate each branch to take the default path to confirm a test turns red. Such a bug lets bad input through instead of
+    raising, so without the test there is no signal at all. The same PR drew the same request for the set-operation
+    unwrapping loop and for the path where two related parameters are set together.
+  - **The only assertion that could fail is on log text, or is a `not called` that never really triggers.** Rewording
+    the log message turns the test into a no-op. Replace it with an `autospec=True` patch and assert the call is (or is
+    not) made. The apache/airflow rule against asserting raw log text is in the repo-aware skill
+    ([`airflow-aware`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/SKILL.md)).
+  - **Test data that makes neither order nor the kept fragment observable.** Moving the guarded step (a delete moved
+    before the call it must follow) or removing it still passes, because no assertion pins "deleted once" or the
+    ordering, or a masking step passes whether it runs before truncation, after it, or never. Make the property
+    observable: put the secret inside the part that is kept, and make the second run fail at the step whose order
+    matters. When reviewing, ask "if the guarded step is moved or dropped, does this still pass?"
 
 ## (c) Behaviour that has already been released
 

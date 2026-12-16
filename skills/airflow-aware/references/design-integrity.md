@@ -338,6 +338,9 @@ How to check: when reviewing a new or changed field of this kind, list the decla
 layer (SDK definition, core model, serialized form, each place the scheduler or another consumer
 reads it, the tests) instead of reading one definition.
 
+For guard-type parameters (allow-lists, filters, state selection), the matching input-validation checklist is 10.43 in
+[`review-checks.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/review-checks.md).
+
 ## CLI and REST design consistency
 
 Before designing a new CLI command's semantic, filter, or default, **grep

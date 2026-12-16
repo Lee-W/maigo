@@ -58,6 +58,7 @@ agent 收到指引時，skill 內容會 on-demand 被拉進來，訊號明確（
 | [`harness-discipline`](../skills/harness-discipline.md) | orchestrator | orchestrator 在 **Claude Code harness** 下執行任何 `/maigo:*` 命令時 | 委派門檻（≥4 檔/≥400 行/≥3 檔同修）、回報合約、task-state 防失焦、驗證獨立性（fresh-context 驗證） |
 | [`change-site-enumeration`](../skills/change-site-enumeration.md) | Tomori / Anon / Soyo | Tomori 規劃期、Anon 實作期（不沿用 plan 清單）、Soyo review 期、orchestrator 對使用者宣告 scope 前 | 「有幾處要改」的宣告要由解析權威來源得出，不能由清單轉述 / reviewer 點名位置 / grep 符號名得出；依改動形狀（使用者可見行為 / 平行程式碼收表 / 常數改 arity / 下游對稱性）查表選枚舉方法 |
 | [`pr-sync-check`](../skills/pr-sync-check.md) | — (orchestrator 直跑) | `/maigo:quick` 收尾、`teammate-flow`（`/maigo:go` / `/maigo:team` 收尾）、`/maigo:address-comments` 步驟 6 Finale | 改動收尾時核對當前 branch 已開 PR 的 title/description 是否仍符合實際 diff，脫鉤就套 `github-title-description` 邏輯草擬更新交給使用者複製貼上，絕不代跑 `gh pr edit` |
+| [`post-rebase-recheck`](../skills/post-rebase-recheck.md) | — (orchestrator 直跑) | 自己的 branch／PR rebase 到新 base 後、push 或宣告完成前（repo 專屬指令在 repo-aware skill，如 `airflow-aware`） | rebase 後 patch 沒變（`range-diff` 全是 `=`）也要重跑完整檢查：新 base 可能新增檢查或呼叫端；新增必填參數／prop 要在新 base 找所有呼叫端 |
 
 ## Skill 相依圖
 
@@ -117,6 +118,7 @@ graph LR
         harness_discipline["harness-discipline"]
         change_site_enum["change-site-enumeration"]
         pr_sync_check["pr-sync-check"]
+        post_rebase_recheck["post-rebase-recheck"]
     end
 
     airflow_refs["airflow-aware/references/<br/>review-checks.md"]
@@ -213,6 +215,7 @@ graph LR
     commitizen_aware --> python_aware
     strict_review -.-> python_aware
     airflow_aware --> airflow_refs
+    airflow_aware --> post_rebase_recheck
     strict_review -.->|case studies| airflow_refs
 
     commit_message --> copyable

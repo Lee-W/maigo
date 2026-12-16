@@ -159,3 +159,18 @@ How to apply: when a diff touches `asyncio`, fork, or a thread-local event loop,
 `requires-python` first and judge the behaviour on its lowest version, not only on the version you
 run locally. If that version is below 3.12, ask that the fork guard cover the inherited-loop case
 and that a fork test exercise it.
+
+## A callable's name in a log, error message or `__repr__`: fall back to the type name, never `repr()`
+
+When a user-supplied callable's name goes into a log line, an exception message or your own `__repr__`, do not write
+`getattr(fn, "__qualname__", repr(fn))`. A `functools.partial` and an object that defines `__call__` have no
+`__qualname__`, and `repr()` prints the arguments bound inside the partial or the object's own `__repr__`, either of which
+can contain a secret. Use a name that cannot carry data: `getattr(fn, "__qualname__", None) or type(fn).__qualname__`.
+Case (apache/airflow #78608, a toolset's `spec` callable, found in a self-review).
+
+How to apply:
+- Writing or reviewing such code, change any `repr(...)` used as a name fallback on sight.
+- A test with only a lambda or a plain function never reaches the fallback (both have `__qualname__`). Bind a fake secret
+  with `functools.partial`, add a callable object with a custom `__repr__` that contains it, and assert that neither the
+  log records nor the `repr` of the result contain that string.
+- A check that "this log line never prints a secret" must cover the name path, not only the logged data fields.

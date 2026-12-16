@@ -37,6 +37,16 @@ exit 0 and zero modifications means the false signal is real. Escape hatch:
 `git commit --no-verify`, then separately run the commit-msg hook against
 the already-written message so it isn't silently skipped.
 
+### `prek run --files` on a provider file starts breeze through `check-provider-yaml-valid`
+
+Observed on `providers/common/ai` only; whether other providers behave the same was not verified. In a 2026-12 review of
+a local branch there, a verifier ran `prek run --files …` on the changed provider files and the `check-provider-yaml-valid`
+hook started breeze and a docker buildx build; the verifier killed it and later confirmed no process was left behind. The
+hook is not part of `ruff` / `ruff-format`, so only a `prek run --files` that names no hook reaches it, and a brief saying
+"do not run breeze" does not stop it. When local disk space is tight, do not run breeze. When delegating local
+verification of provider files, pass `--skip check-provider-yaml-valid` on every `prek run --files …`, and list that hook in
+the result as not run (it needs breeze). The other hooks ran to completion with the skip.
+
 ## 2. Coverage gaps — prek passing doesn't mean the thing you care about ran
 
 Beyond false greens, several prek hooks have **narrower real coverage than
@@ -858,6 +868,41 @@ The same Compat jobs also run an older SQLAlchemy (Airflow 2.11 pins `<2.0`):
 see "Provider code still has to work on SQLAlchemy 1.4" in
 [`runtime-gotchas.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/runtime-gotchas.md).
 
+For a **private** (underscore-prefixed) Airflow symbol that a test imports, see the next sub-section instead of rules 1 and 2 above.
+
+### A provider test that imports a private Airflow symbol: skip on whether the symbol exists, not on a version flag
+
+Boundary: for a public 3.3-only symbol, use the version flag as in the rules above; for a private symbol, the skip
+condition is whether the symbol can be found. A flag such as `AIRFLOW_V_3_x_PLUS` cannot express a backport of a private
+helper to some patch releases only.
+
+Case (apache/airflow #78608): a test imported `_serialize_template_field` from
+`airflow.sdk.execution_time.task_runner` and was gated only on "Airflow 3.0 or later"; on Compat 3.0.6 it raised
+`ImportError`. Checking release tags one by one showed the helper exists from 3.1.6 and from 3.2.0, and not in 3.0.0 to 3.1.5
+(2026-12-10).
+
+How to apply:
+- First find from which version the symbol exists: for each release tag run `git grep -c <symbol> <tag> -- <file path>`.
+- Put the skip inside that one test, not on the whole module. The condition is that the symbol cannot be obtained
+  (`getattr(module, name, None) is None` leads to `pytest.skip`, with the missing symbol named in the reason).
+- After the change, reproduce Compat once on a version that skips and once on a version that runs, and confirm one is SKIPPED
+  and the other PASSED.
+
+### A provider test uses `caplog.records` / `caplog.messages`, not `caplog.entries`
+
+`caplog.entries` exists only on the repo's own structlog-based capture (`devel-common/src/tests_common/test_utils/logs.py`).
+The Compat job installs a released Airflow, where `caplog` is pytest's own `LogCaptureFixture`, and reading `entries` fails
+with `AttributeError: 'LogCaptureFixture' object has no attribute 'entries'`.
+
+`caplog.records` and `caplog.messages` exist on both sides, and `record.getMessage()` works on both. The structlog-based
+`records` carry only the event text, so extra fields are not available through them. Do not fall back to `caplog.text`: the
+repo's `AGENTS.md` rules out asserting raw log text.
+
+Case (apache/airflow #78608): two parametrized cases of one test failed on Compat 2.11.1 and 3.0.6 because of `entries`;
+after switching to `records` / `messages` they passed on the two versions reproduced locally (2026-12-10). A run on `main`
+sources is green, so only a Compat reproduction shows it. When writing or reviewing a provider test, change any `caplog.entries`
+you see.
+
 ### A rebase that bumps `uv.lock` makes an installed-package comparison test red — and that's the PR's responsibility, not a false red
 
 When a PR carries a test that compares against an **installed** third-party
@@ -1206,6 +1251,7 @@ To reproduce a `Compat <older Airflow>` job of a provider such as `providers/com
 1. **Do not use the documented `breeze shell --use-airflow-version <X> --mount-sources providers-and-tests`.** It installs the *published* `common-compat` (1.15.0 at the time of writing), so tests that import `SET_DURING_EXECUTION` / `AIRFLOW_V_3_4_PLUS` break at import — an environment failure, not a test result.
 2. **Build the wheels first, as CI does.** `breeze release-management prepare-provider-distributions --include-not-ready-providers --skip-tag-check --distribution-format wheel common.ai common.compat common.sql` writes them to the git-ignored `dist/`. Then run
    `env ANSWER=no breeze shell --use-distributions-from-dist --distribution-format wheel --use-airflow-version <X> --install-airflow-with-constraints --providers-skip-constraints --mount-sources tests "cd /opt/airflow; python -m pytest <tests> -q -p no:cacheprovider -rs -o pythonpath="`.
+   **Warning: `prepare-provider-distributions` runs `git clean -fdx` in that provider's directory** (the log shows `Removing …`). Uncommitted new files in the worktree (a new test file, a new helper, a new directory) and ignored build output (`.build/`, `www/node_modules`, `www/dist`) are deleted, and the command still exits 0 with no prompt. Case (2026-12, a verification worktree carrying an uncommitted fix, `common.ai` wheel): two untracked new test files were deleted; a hash list taken beforehand showed it, and copying the files back from the source worktree restored them. The test count then drops instead of a test failing, so it goes unnoticed unless you reconcile. Before building, run `git status --short` and look for `??`. If there are any, either copy the untracked files outside the worktree, build, copy them back and check with `shasum -c`, or build in a worktree where everything is committed. When briefing a verifier to reproduce Compat, put this in the brief.
 3. **`-o pythonpath=` is required.** The root `pyproject.toml` puts `airflow-core/src` on `pythonpath`; that directory exists in the image and shadows the installed airflow (`No module named airflow.providers`). `breeze testing providers-tests --use-airflow-version` hits the same problem.
 4. **The container has no `/opt/airflow/files`** — do not redirect output there. Save breeze's whole stdout on the host and read breeze's outer exit code (no `| tail`, which replaces it).
 
@@ -1216,6 +1262,23 @@ Three environment failures stop the run before any test executes. Two of them (t
 - **`breeze run mypy` in a non-interactive shell.** The first run stops at the "build the image?" prompt and exits without running mypy. Set `ANSWER=yes` (or `ANSWER=no` when an image already exists).
 
 Measured 2026-10-29: `providers/common/ai/tests/unit` on Airflow 3.2.2 — 4092 passed, 420 skipped.
+
+### A test fixture, skip guard or version branch that looks redundant: check the oldest Compat version before deleting it
+
+When a review or fix judges a fixture, skip guard or version branch in a provider test to be redundant, first confirm it is
+still unnecessary on the oldest Compat version. "The test is still green with it removed in the current environment" shows
+only that the current dependency set does not need it. Provider tests run on several released Airflow versions, each with
+different third-party versions, and a helper often exists for one of those sets without a comment saying so.
+
+Case (2026-12, common.ai object-storage workspace tests): a review called the module-level `anyio_backend` fixture
+(returning `"asyncio"`) redundant, because test IDs stayed asyncio after removing it. That holds with anyio 4.12.1 (the
+Airflow 2.11.1 environment). In the Airflow 3.0.6 environment, anyio is 4.10.0; without the fixture every test is
+parametrized once more with trio, the environment has no trio, and 185 tests failed. Changing the fixture to return `"trio"`
+on the host reproduces the same 185 failures.
+
+How to apply: when a review finding says "this test helper is redundant", mark its evidence level as inference from reading
+the code and require a real run on the oldest Compat version before it is deleted. For a helper that stays, add a one-line
+comment saying which version's behaviour it guards against, so it is not judged redundant again.
 
 ## 5. Generated files: mutation canary and breeze-generated artifacts
 

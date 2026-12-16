@@ -902,3 +902,45 @@ numbers drift, so always re-run the grep rather than trusting a list. The places
 Verification: `breeze build-docs common.ai` (the dotted short name) succeeds with no unresolved reference in the log,
 and the new link renders as an internal reference in the built HTML. Run prek by listing each file explicitly; the
 `update-providers-build-files` hook needs Docker.
+
+## New `common.ai` public API or format/operator: check each doc claim per variant, then sweep the family's overview docs
+
+Scope gate: applies when a diff under `providers/common/ai` adds a public method, a format or an operator, and writes docs
+or docstrings for it. The adapter case above is a special case of the second half.
+
+**Check each doc claim against every variant.** Do not check only the main operator in the diff. For every statement the
+docs or docstring make, confirm it holds for: a mapped task, each template field (are they all used as given?), a
+sibling operator that does not have the method (for example `LLMBatchOperator`), and a non-task environment (a whole-file
+script, a subclass that builds its own agent inside `execute()`). Case (apache/airflow #77073, a new public
+`build_agent()`): a maintainer left 8 inline comments, every one of the shape "the docs say X, the behaviour is Y" (no such
+method on a mapped task, template fields not all used as given, no such method on a sibling operator, a whole-file script
+needing `PYTHONPATH`), and the author changed each. Evidence: the same shape recurred on two later PRs, so it is no longer a
+single-PR data point.
+- Add to the review rubric: "each claim in the docs holds for each variant above". Also check that the tests use
+  `autospec=True` and actually compare the call made by `execute()`.
+- A claim about masking, validation or security must not be wider than the implementation: check it sentence by sentence
+  against the real backend and the real coverage. Case (#78764): the docs said inputs were validated beforehand, but the
+  vector store's `from_params` does not connect. Case (#77758): a task printing `password=hunter2` is stored verbatim,
+  so a reviewer asked to narrow the sentence, and the rst listed "the task's own log" as a source although no supported way
+  to use it existed yet.
+
+**After adding a format or operator, sweep the family's lists and overview pages.** Search the new name across
+`providers/common/ai/docs/` and compare each place with where the existing members of the same family appear: parameter
+tables, the zero-dependency list, the index, `rag_pipelines`, `durable_execution.rst`. List what is missing for the author.
+Case (#78587, #78308): both were caught by this mechanical check, a new HTML format absent from the format list and a
+`durable_execution.rst` that still mentioned only `AgentOperator`; the author added both. This differs from the first half:
+that one checks whether a claim is true, this one checks whether an item is left off a list.
+
+## Examples and pipelines with a fixed path or a shared store: substitute mapped, overlapping and back-to-back runs
+
+When a doc example uses a fixed path, or replaces or deletes data in a shared store, walk it through three scenarios: the
+N instances of a mapped expansion, two overlapping runs of the same Dag, and two consecutive runs on the same worker.
+Confirm they do not interfere, and that the doc states the single-writer rule or shows a unique path. Ask three questions
+when reading an example: what happens with N instances, with two runs at once, with two runs back to back on one worker.
+If there is a fixed path or a "replace or delete shared data" step, ask for a unique path (built for example from the
+context's `run_id`, `task_id` and `map_index`) or for an explicit single-writer statement.
+
+Cases (two PRs, same reviewer): #78764, with `.partial(vector_store=...).expand(documents=...)` the shared store ends up
+holding only the pages of the instance that ran last; #77758, a mapped instance or two runs on one Celery worker read each
+other's logs. This overlaps with the previous section but is not the same: that one checks whether a documented claim is
+true, this one checks that the example itself is safe under concurrency.

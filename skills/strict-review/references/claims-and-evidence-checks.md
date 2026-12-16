@@ -242,3 +242,22 @@ was done this time, point out that gap.
 **Why.** Case (apache/airflow #77836): a local review treated "the quoted messages match the source" as passing, while the maintainers considered the quoting itself the cost, and the quoted text was removed afterwards.
 
 **How to check.** For every quoted third-party string in the diff's docs, ask whether the sentence still reads correctly if the string is replaced by a description of what it means; if so, request the description.
+
+## 15. After review rounds changed the scope, compare the PR description with the current diff, and ask for rerunnable evidence
+
+**Rule.** When review rounds have changed what a PR contains (a check removed, tests deleted, a newsfragment dropped, a
+parameter replaced), compare the description against the current diff: every file, test and parameter it names must still
+be there, and a section the repo requires in the description (for example a disclosure section) must be present. A
+description that still describes removed work is a must-fix. For a PR that touches a shared lock or a scheduling-critical
+path, expect evidence from a real backend plus the script or link that produced it, and ask which commit the numbers were
+run on: results from an earlier commit are not evidence for the current head.
+
+**Why.** The description becomes the squashed commit message, so stale text outlives the review. Cases (apache/airflow
+#75982, #76230): reviewers pointed out that a description still described a guard, a newsfragment and a test that had all
+been removed since, that it "becomes the squashed commit message", and that the scripts behind the reported numbers were
+neither in the PR nor linked and had run on an earlier commit than the current head. In both PRs a local review had only
+restated the description without comparing it with the diff.
+
+**How to check.** On every re-review, and especially an incremental one, list the files, tests and parameters named in the
+description and look each up in the current diff. For author-reported numbers, ask which commit they were taken on and
+where the script is. This is the narrative counterpart of section 7, which checks the numbers in a description.

@@ -38,6 +38,7 @@ scope and severity. Resolve uncertain matches by reading the relevant section.
 | New or changed exception path in task execution, a hook, or trigger-resume code | 10.40 |
 | Agent `Co-Authored-By` trailer on another contributor's PR | 10.41 |
 | Added or changed `asyncio` use or supervisor comms calls | 10.42 |
+| Diff adds an allow-list, filter, or state-selection parameter | 10.43 |
 | Claim that a symbol is released, a change is breaking, or docs promise support on Airflow X and later | Before calling a symbol “already released” or a change “breaking”, check the release tags |
 | Scheduler timer callback, `DELETE` built from a subquery, Postgres error-code handling, or unique-constraint get-or-create | DB portability and concurrency |
 
@@ -286,6 +287,20 @@ first; only the former gets this exception. The point goes in the review body (i
 anchor on) and counts as one of the reasons for request changes. When PRs are stacked, raise it once on
 each, and the second may point at the first. Basis: a maintainer ruling on apache/airflow #78264 and
 #78265 (SQL validation starting to refuse comments, locking reads and engine-specific functions).
+For a new check that is not security hardening, the next sub-case asks for an opt-out or a warning instead.
+
+**Sub-case: a new check or rejection turns usage that worked in the previous release into a hard error.** Scope: any PR
+in the repo (providers and task-sdk) that adds a validation or a refusal. List the usages that were legal in the previous
+release and confirm the new check does not reject them. If the change makes a whole class of input fail hard, ask for an
+opt-out or for a warning (or a logged drop) instead of an exception. Where the change alters the behaviour of an already
+shipped class (for example `SQLToolset`), also ask for a `.. note::` under the changelog header, and update that class's
+docstring and the related doc pages in the same change; "the changelog was updated" does not count unless the note covers
+this behaviour change. Cases (two PRs, three reviewers): #77759, a maintainer said turning this into a hard error was too
+drastic and that silently dropping the value with an error-level log, or at least an opt-out, would be friendlier, and
+another reviewer showed that `yield Metadata(..., alias=...)` used to work and now raised `ConflictingOutletError`;
+#76230, a change to released `SQLToolset` behaviour that users would hit on upgrade, with no changelog note. A local review
+found the first on its own and missed the changelog note on the second. This is the opposite default from the
+security-hardening sub-case above, which excludes an opt-out; tell hardening apart from other narrowing first.
 
 **What shape the entry takes** depends on whether the provider's version has
 been cut yet. If `pyproject.toml`'s `version =` for that provider is
@@ -1186,6 +1201,21 @@ floor.
 
 Source: 2026-09-29 vendor-provider extra-floor fix (apache/airflow #73532 sibling floor).
 
+Three more rules for choosing the floor (apache/airflow #78344, an `HttpToolset` extra floor):
+- **A changelog entry or a PR title is not evidence.** It says which release a PR landed in, not whether the change was
+  sync or async, or which method. Read the source at that release's tag (`git show providers-<name>/<version>:<file>`, or the
+  matching tag naming) and confirm the behaviour you depend on exists on the exact code path you call.
+  Known fact: the sync `HttpHook.run` of `apache-airflow-providers-http` applies the connection extra's timeout, proxies
+  and verify, and lets the caller's values win, only from 5.2.0. The changelog lists the related change under 4.9.0, but that
+  entry changed only the async hook; the real change is recorded in 5.1.0, which was yanked. The tag sources of 4.9.0,
+  4.10.0 and 5.0.0 all drop the connection's timeout in the sync hook. Any floor taken from the changelog would make the documented "connection settings take effect" false at
+  the floor version. (The review suggested 4.10.0, and the changelog pointed at 4.9.0.)
+- **A yanked version has no tag and cannot be installed from the package index.** Write the next installable version as the
+  floor and explain why in a comment in `pyproject.toml`.
+- Write the floor's evidence as "commit, first released tag containing it, and file:line at that tag", and ask for the same
+  three items when reviewing someone else's new floor. This pairs with the check, once a floor is set, that the code really
+  loads at that version; this rule is about how to find it.
+
 **A floor on a shared third-party dependency also moves the whole workspace.** In the uv workspace's
 lowest-direct CI ("Low dep tests: providers"), every workspace member's dependencies count as direct,
 so a floor on a shared third-party package (for example `mcp`) in one provider's extra or dev group
@@ -1481,6 +1511,29 @@ code to resolve the value during preparation, before user code runs. The version
 reviewing async and fork code (does the event loop reset after a fork on the oldest supported
 Python?) is language-level and lives in
 [`python-aware/references/runtime-gotchas.md`](https://github.com/Lee-W/maigo/blob/main/skills/python-aware/references/runtime-gotchas.md).
+
+## 10.43 A guard-type parameter (allow-list, filter, state selection): check its input validation item by item *(narrow — only when a diff adds or changes an allow-list, a filter condition or a state-selection parameter)*
+
+Scope: apache/airflow diffs that add or change a parameter whose job is to restrict or protect, most often under
+`providers/common/ai`, but any provider with an allow-list can use it. For each such parameter ask:
+
+1. Does validation accept only the legal set, or does it reject just one known bad value?
+2. Are these shapes blocked: a single string treated as an iterable (iterated by character), a multi-part name, `nan` / `inf`, a bool?
+3. Can an explicit `None` make the Dag run with "no restriction" when a variable is missing? Use a sentinel to tell "not passed" from "passed `None`".
+4. Is a prerequisite that makes the check read differently from the real database (such as the dialect) required?
+5. Does a bad value fail at construction time, not at execution time?
+
+Cases (four `common.ai` PRs, seven or more inline comments of this shape): #76230, where `allowed_tables="orders"` was
+iterated by character, a reviewer asked whether a `str` and entries with more than one dot could be rejected, and an explicit
+`None` still meant no restriction (`SQLToolset` uses an `_UNSET` sentinel to reject it); #77908, where only `success` was
+rejected and a reviewer asked to reject anything outside `REPAIRABLE_STATUSES`; #78882, where `float("nan")` and
+`float("inf")` got through; #78860, where a reviewer required bad values to fail at construction. A local review caught
+only part of this (falsy filter values, entry shape) and missed the bare string, the explicit-`None` sentinel and "reject
+everything outside the legal set". Run all five items as a checklist.
+
+Related: a field whose legal values form a closed set is covered by "A closed value set is a `str, Enum` on both sides" in
+[`design-integrity.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/design-integrity.md);
+item 1 here is the same principle applied to validation.
 
 ## Before calling a symbol "already released" or a change "breaking", check the release tags *(judgment gate — when a review comment or recommendation rests on a compatibility claim)*
 
