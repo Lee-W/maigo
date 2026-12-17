@@ -77,6 +77,20 @@ or writing the triage file.
 仍要寫時：不重述串裡其他 reviewer 已講過的點；新加的 nit 標明非必要。
 整批處理自己 PR 時的 thread 狀態重抓見 `references/draft-shape.md`，不在此重複。
 
+### review 的裁決選項要包含「回覆某一串」時：列選項前先查現況
+
+`/maigo:review` 重審一顆使用者留過言的 PR 時，既有草稿裡可能有一則給作者的回覆。
+把「回覆這一串」寫進裁決選項**之前**，先用上面的 `reviewThreads` 查詢確認該串的現況，
+查詢結果與選項一起給使用者：
+
+- 未 resolve → 照常列進選項。
+- 已 resolve（不論根留言是誰的）→ 選項文字寫明「該串已 resolve」，預設不回；
+  使用者仍要回才起草。
+
+理由與上一節相同，再加一點：使用者是在選項上做決定的，選完才查到已 resolve，
+等於讓他依過期的現況選了一次。（2026-12-17 實例：apache/airflow#77918 的回覆選項被選定後，
+起草時才查到該 PR 的四串全部已 resolve。）
+
 ---
 
 ## Triage 檔模板（自己的 PR 是 `.maigo/pr/<id>/pr-comments.md`，別人的是 `.maigo/review/<id>/pr-comments.md`，路徑由 [`scripts/artifact_path.py`](https://github.com/Lee-W/maigo/blob/main/scripts/artifact_path.py) 算出，見 [`artifact-ownership`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/artifact-ownership.md)）
