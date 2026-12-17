@@ -89,10 +89,8 @@ COLLECTION_ERROR_RE = re.compile(
     r"|ERROR: file or directory not found"
     r"|ERROR: not found:"
     r"|unrecognized arguments"
-    # pytest summary reporting *errors* (collection) rather than failures, e.g.
-    # "1 error in 0.30s" / "2 errors in 1.1s". Only consulted when no FAILED
-    # line was parseable (see call site), so it cannot mask real failures that
-    # happen to share a summary line with errors.
+    # Setup/teardown errors may coexist with allowlisted assertion failures.
+    r"|(?m:^ERROR [^\n]*?::[^\n]+)"
     r"|\b\d+ errors? in [\d.]+s",
 )
 
@@ -473,21 +471,7 @@ def run_verification(
             f"（已知失敗已忽略；要忽略新失敗，加到 .claude/known-test-failures）",
         )
 
-    if actual and not new_failures:
-        _record_and_count(_retry_log_path(cwd), set(), retry_scope)
-        return result(
-            "known_failures",
-            f"立希 (Taki)：{len(actual)} 個失敗全在 known-test-failures 名單，仍有已知失敗",
-        )
-
-    # No parseable failures at this point. If the output looks like a
-    # collection / usage / config error (the suite never ran — e.g. a
-    # uv-workspace monorepo root that needs `--project`), block with guidance.
-    # A Stop hook must not approve completion when the configured suite did not
-    # actually run. Checked here (not before extract_failures) so a summary that
-    # mixes errors *and* real failures still blocks on the failures above.
-    # Import/syntax errors in the user's own code are caught earlier by
-    # FATAL_MARKER_RE and still block.
+    # A known FAILED line cannot account for a separate pytest ERROR.
     collection_match = COLLECTION_ERROR_RE.search(output)
     if collection_match:
         collection_key = f"__collection__:{collection_match.group(0)}:{' '.join(cmd)}"
@@ -495,7 +479,14 @@ def run_verification(
         warning = _retry_warning(counts, {collection_key}, "test collection / 設定錯")
         return result(
             "failed",
-            f"{warning}立希 (Taki)：`{' '.join(cmd)}` 失敗於 test collection / 設定（{collection_match.group(0)!r}），suite 根本沒跑。常見於 uv-workspace monorepo 根目錄要用 `--project`。在 `.claude/test-command` 改成可跑的指令（例如 `uv run --project <pkg> pytest <path>`），或 `.claude/skip-test-verification` 寫一行 reason 明確關閉本 worktree 的檢查。",
+            f"{warning}立希 (Taki)：`{' '.join(cmd)}` 出現測試執行、collection 或設定錯誤（{collection_match.group(0)!r}）。請檢查 fixture、測試輸出及執行目錄。在 `.claude/test-command` 改成可跑的指令（例如 `uv run --project <pkg> pytest <path>`），或 `.claude/skip-test-verification` 寫一行 reason 明確關閉本 worktree 的檢查。",
+        )
+
+    if actual:
+        _record_and_count(_retry_log_path(cwd), set(), retry_scope)
+        return result(
+            "known_failures",
+            f"立希 (Taki)：{len(actual)} 個失敗全在 known-test-failures 名單，仍有已知失敗",
         )
 
     # Non-zero exit we couldn't attribute to any test name (and not a

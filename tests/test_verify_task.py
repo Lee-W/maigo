@@ -205,3 +205,18 @@ def test_known_failure_does_not_hide_later_regression(tmp_path, monkeypatch):
     assert result["status"] == "failed", result
     assert rc == 1
     assert "tests/test_demo.py::test_new" in result["reason"]
+
+
+def test_known_failure_cannot_mask_pytest_setup_error(tmp_path):
+    config = tmp_path / ".claude"
+    config.mkdir()
+    (config / "known-test-failures").write_text("test_demo.py::test_old\n")
+    (tmp_path / "test_demo.py").write_text(
+        "def test_old(): assert False\ndef test_new(missing_fixture): pass\n"
+    )
+    rc, result = verify(tmp_path, shlex.join([sys.executable, "-m", "pytest", "-q"]))
+    assert "FAILED test_demo.py::test_old" in result["output"]
+    assert "ERROR test_demo.py::test_new" in result["output"]
+    assert result["status"] == "failed"
+    assert rc == 1
+    assert "test_new" in result["reason"]

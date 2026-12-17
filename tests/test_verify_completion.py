@@ -1112,3 +1112,30 @@ def test_known_failures_only_change_automatic_flags(
         "pytest",
         "-x",
     ]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        "1 failed, 1 error in 0.02s",
+        "ERROR tests/demo.py::test_setup",
+        "ERROR collecting tests/demo.py",
+    ],
+)
+def test_stop_blocks_errors_alongside_known_failures(
+    tmp_path, monkeypatch, capsys, error
+):
+    config = tmp_path / ".claude"
+    config.mkdir()
+    (config / "test-command").write_text("pytest")
+    (config / "known-test-failures").write_text("tests/demo.py::test_old")
+    monkeypatch.setattr(verify_completion, "has_git_modifications", lambda cwd: True)
+    monkeypatch.setattr(
+        verify_completion,
+        "run_command",
+        lambda cmd, cwd: (1, "FAILED tests/demo.py::test_old\n" + error),
+    )
+    result = run_hook_main(
+        verify_completion, {"cwd": str(tmp_path)}, monkeypatch, capsys
+    )
+    assert result["decision"] == "block"
