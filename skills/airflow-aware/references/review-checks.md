@@ -40,7 +40,7 @@ scope and severity. Resolve uncertain matches by reading the relevant section.
 | Added or changed `asyncio` use or supervisor comms calls | 10.42 |
 | Diff adds an allow-list, filter, or state-selection parameter | 10.43 |
 | Claim that a symbol is released, a change is breaking, or docs promise support on Airflow X and later | Before calling a symbol “already released” or a change “breaking”, check the release tags |
-| Scheduler timer callback, `DELETE` built from a subquery, Postgres error-code handling, or unique-constraint get-or-create | DB portability and concurrency |
+| Scheduler timer callback, `DELETE` built from a subquery, Postgres error-code handling, unique-constraint get-or-create, new scheduler-loop work that creates or resolves rows, or a shared-lock read followed by a write | DB portability and concurrency |
 
 Stop the initial read here. Locate section boundaries with `rg -n '^## ' <file>`
 and read the selected line ranges up to the next heading. Honor each section's
@@ -1460,7 +1460,11 @@ invalid argument), the code should raise an exception from the `AirflowFailExcep
 which skips the remaining retries (example: common.ai's `DurableJournalError`). Retrying a
 deterministic failure only reruns the task N times and delays the failure signal. A transient
 failure (an interrupted I/O call, a timeout) must stay retryable; confirm it does not use the
-skip-retry exception.
+skip-retry exception. Ask the question in both directions for every new `raise`: "would a retry
+behave differently?" and "does redoing the work have a side effect?" A scan with no text layer
+(`on_empty_page="fail"` on a page that has none) never gains one on retry, and a retry would re-read
+the files before it (apache/airflow #78315); where a rerun has no side effect and can succeed, the
+skip-retry exception is the wrong choice (apache/airflow #78308).
 
 Source: apache/airflow #76381 (missed in one review round, caught by a second reviewer).
 
@@ -1572,7 +1576,7 @@ instance drops the stored run id by default. That behavior, and the parameter th
 The first round compared against core `main` and passed; the second found that a 3.3 user following the page's advice
 to clear the task instance gets the old id back from a run that already succeeded, so the work never reruns.
 
-## DB portability and concurrency: four review checks *(narrow — when a diff touches a scheduler timer callback, a `DELETE` built from a subquery, Postgres error-code handling, or a unique-constraint get-or-create; Request changes)*
+## DB portability and concurrency: six review checks *(narrow — when a diff touches a scheduler timer callback, a `DELETE` built from a subquery, Postgres error-code handling, a unique-constraint get-or-create, new scheduler-loop work that creates or resolves rows, or a shared-lock read followed by a write in the same transaction; Request changes)*
 
 - **A scheduler timer that queries the DB and recomputes from scratch each round gets
   `non_fatal=True`.** For `timers.call_regular_interval` callbacks where skipping one round is
@@ -1601,6 +1605,24 @@ to clear the task instance gets the old id back from a run that already succeede
   survives. A mock that returns `None` can't show this: the test must assert DB state, not
   `call_count`, and reproduce "consumed after the `IntegrityError`, before the re-query" on a
   real DB.
+- **New scheduler-loop work that creates or resolves rows locks its source rows and catches
+  per-item exceptions.** For a "check, then insert" or a "resolve" step added to the scheduler
+  loop (the missed-deadline handling is the model), the source rows are read through
+  `with_row_locks(..., skip_locked=True)`; without it two scheduler replicas both pass the check
+  and the same row is created twice or a callback fires twice. Exceptions that user definitions
+  can cause (a missing Variable, an invalid interval) are caught per item, otherwise one bad item
+  crashes the scheduler and it crashes again after restart. The scheduler is a single point, so
+  this outranks a missed alert. Evidence level: one PR (apache/airflow #77023), so ask it as a
+  question; it blocks only with a reproduction.
+- **A shared-lock read followed by a write to the same row in one transaction can deadlock on
+  MySQL.** If the read takes a shared lock (`LOCK IN SHARE MODE`, `FOR SHARE`) and the same
+  transaction later `UPDATE`s that row, two concurrent producers can each take the shared lock and
+  then both wait to upgrade to an exclusive one. Ask the author to show it cannot happen, or to
+  pair the lock with the later write (an exclusive lock up front), or to turn "read then write" into
+  one conditional `UPDATE`. Have a verifier run two concurrent transactions on MySQL, not only
+  Postgres or SQLite (in apache/airflow #78336 MySQL 8 deadlocked 5 of 5 runs, and 0 of 5 once the
+  lock was removed; Postgres 0 of 5). A docstring that says "no deadlock" or "concurrency-safe" must
+  name the backend and the statement.
 
 ## Don't proliferate example Dags — fold into an existing one
 

@@ -19,3 +19,19 @@ hardening) go in a separate paragraph that says why each is not required.
 
 **Why**: an upstream issue was listed as remaining work on a ticket whose "Done when" only asks for one when the
 harness has to change, and the fix did not need that; the user had to ask why it was needed.
+
+## Long tasks: no incremental updates, every report stands alone
+
+During a long task (several subagents, several PRs or work items), do not send a "one more result came back" update
+each time a result arrives, and do not write sentences that point at an earlier message ("the list above still needs
+your pick"). A message the user has not read gives an increment nothing to add to.
+
+- Until the user replies, assume they have not read the earlier messages.
+- Absorb mid-task subagent reports internally; do not relay them one by one.
+- When a decision is needed from the user, or the whole batch reaches a stopping point, send one complete status:
+  every item's state, what was done, and what awaits a decision, written from the start without relying on any earlier
+  message.
+- When you are blocked and need the user's input, you may report early; write that report as the complete version too.
+
+**Why**: a batch of 10 PRs got a separate increment message after each subagent returned (seven or eight in all), and
+the user said increments are meaningless to them unless they have read what came before.

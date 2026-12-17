@@ -53,6 +53,26 @@ from the diff by reading.
   (review threads anchor on them). If a log string changed, update every test assertion
   that matches it exactly. Reviewers reliably catch these leftovers (apache/airflow
   #71072).
+- **The same sentence on sibling pages: check each page against its own implementation.** When a doc statement
+  is wrong and an identical sentence also sits on sibling pages (each describing a different adapter, backend or
+  provider), list the callers and parameters of the shared implementation, mark each page "holds / does not hold /
+  cannot tell", and raise findings only for the pages where it does not hold. Neither "every page is wrong" nor
+  "the others say it too, so this one is fine" is a conclusion. Pages outside the diff are evidence only, not
+  something to ask the author to edit (apache/airflow #79237: the sentence was false for one adapter and true for
+  two siblings that never pass the per-turn information).
+- **A change to how a connection or setting is configured: sweep every section of the same document.** List each
+  section that mentions the connection or describes another deployment scenario (gateway, other server, other
+  runtime) and confirm each says how the connection is set in that scenario. The place a reviewer pointed at is
+  where they saw the symptom, not necessarily the only place (apache/airflow #78094: two review rounds hit the same
+  gap in different sections).
+- **A reviewer asks for a behaviour sentence to be added: the sentence is a claim to verify first.** Before writing
+  it into docs or a docstring, read the code along the read, write and clear path and see what the sibling docs say
+  about the same thing. Have the re-verification done by someone who has not seen the request, given only the
+  sentence and the code; the person who asked will only confirm that it was added. Attach `file:line` for each step of
+  the check, and when two setting keys have similar names, compare them character by character against the existing
+  docs, because the claim often lands on the wrong one. A reply draft built on the
+  sentence repeats a wrong claim to the reviewer (apache/airflow #77858: a sentence about what clear cannot remove
+  was added, passed the same reviewer and every check, and was wrong; a correcting commit followed).
 - Hand the symbol list to 🟡 Soyo in the review material; an empty list is written "none".
 
 ## (b) New tests must be able to fail
@@ -98,6 +118,12 @@ reads the table and the repo's test-path configuration, and does not mutate anyt
 - Pin assertions to the behaviour's output (a return value, an argument passed on, a call count), not only to a type.
 - Cleanup paths count: when a `finally` branches on a flag (raise if cleanup fails, or only log so the original failure
   wins), each branch needs a test in which the cleanup action really fails, and inverting the condition turns both red.
+- Cleanup of process-wide state must run when the assertion fails: release or restore anything global (a third-party
+  library's task set, a module-level registry) in a `try`/`finally` or a fixture, not on a line after the assertion;
+  otherwise the first failing assertion skips it and later tests in the same worker hang or fail on the leftover.
+  Rows a test inserts into a database follow the same rule, and running the test twice against one database must pass
+  (apache/airflow #78943, #79107; the repo-specific form is in
+  [`airflow-aware/references/test-cases.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/test-cases.md)).
 - Three shapes of a test that stays green when the guarded behaviour is gone (seen on apache/airflow #77776, #78540, and
   #78764 / #77758). Ask of every new test: "with the fix removed, which assertion turns red?"
   - **A branch that depends on a dialect (or any enumerated parameter) tested only with the default value.** Swapping the
@@ -115,6 +141,13 @@ reads the table and the repo's test-path configuration, and does not mutate anyt
     ordering, or a masking step passes whether it runs before truncation, after it, or never. Make the property
     observable: put the secret inside the part that is kept, and make the second run fail at the step whose order
     matters. When reviewing, ask "if the guarded step is moved or dropped, does this still pass?"
+- A new test is not shown to guard the change by reading it: remove the new branch or turn its condition into a
+  constant (`if True:`), or run the test on the base branch, and see it go red. Two more ways it stays green on both
+  sides (seen on apache/airflow #78745, #79107, #78943), next to the three above: the fixture's state cannot tell old
+  from new behaviour (with no Dag run in the fixture the version count is always 1), and the inputs already differ in
+  a way the old code handles (two triggers with different settings, which the existing diff already removes). When the
+  condition becomes a constant and every new test still passes, nothing guards "only under this condition". A test
+  that only looks like it guards the behaviour gets one line saying what it does guard.
 
 ## (c) Behaviour that has already been released
 
@@ -222,6 +255,28 @@ twice at once" rather than from reading the happy path. For each new `try`/`exce
   "Behaviour claims in docs" in
   [`airflow-aware/references/docs-conventions.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/docs-conventions.md)
   (apache/airflow #76999).
+- **A lookup failure is turned into "not found": is only the not-found error code mapped?** `except SomeError:
+  return None` must catch the one code that means "does not exist"; permission and API errors keep propagating.
+  Once the author narrows it, list every caller of the lookup: a caller that looks things up only to log or warn now
+  raises, and a task that used to succeed can fail. Inject a non-not-found error at such a caller on the old and the
+  new head to see the difference (apache/airflow #77759).
+- **A new query exists only to decide whether to warn or validate: is it best-effort?** When it fails, skip the
+  warning and let the main path do what it did before the change, and add a test for that failure path. A helper
+  added for a hint must not add a failure mode to a call that used to succeed (apache/airflow #77759).
+- **An external call sits between "state or request written out" and "the task stops to wait": does it have a time
+  limit?** After the write, others can already see and answer the request, so an unbounded call (chat, mail, webhook)
+  that hangs leaves the task running while the request is answerable, and keeps holding whatever resource it has
+  while the far side stays silent. The fix is a time limit: on timeout, log it and let the task stop and wait as
+  normal. List each external call between two state
+  transitions and ask what happens when the far side never answers; for bounded ones, check whether the waits add up
+  or share one cap, and whether a thread left running after the timeout still asks for a connection or other shared
+  resource (apache/airflow #77918).
+- **A new "skip on error" option: does it swallow configuration errors, and does skipping everything still succeed?**
+  Read the `except` range and separate errors that come from parameters (a misspelled encoding name raising
+  `LookupError`) from errors that come from one bad item. Run one bad parameter and one all-bad input and read the
+  return value and the task state; a silent empty result is harder to notice than a failure. Usually the fix turns a
+  parameter error into a non-retryable failure where the parameter is used, and either fails on "everything skipped" or
+  documents how downstream detects it (apache/airflow #78323).
 - **Cost on a hot path.** A new `GROUP BY` in code that runs on every scheduler loop is paid
   at steady state every loop; move it to a periodic callback (apache/airflow #71072).
 - **Only when the diff batch-edits files that carry an automatic-generation marker: did the

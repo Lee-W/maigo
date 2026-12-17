@@ -593,7 +593,7 @@ and the OpenAI-agents page already carried the warning.
 A sentence of the form "when X happens the system does Y" in a user doc, a docstring or a
 behaviour table is usually written from the author's main path. When the code dispatches to
 several implementations (authentication methods, synchronous vs deferrable, backends), the
-sentence often holds on only some of them and the others do the opposite. Three rules, for
+sentence often holds on only some of them and the others do the opposite. Four rules, for
 both writing and reviewing:
 
 1. **Write: list the branches first.** Find the dispatch point (the function that picks the
@@ -629,9 +629,16 @@ both writing and reviewing:
    together, diff the new text against the old and list the how-to that disappeared (a UI
    checkbox, a request parameter, a configuration name); a rewrite that leaves only the
    claim without the way to get it is a regression. When one page has a problem, grep the
-   other pages for the same sentence and name every page in the comment, and the author
-   applies the fix to all of them. Give wording fixes as a suggestion block the author can
-   apply directly. This sits next to the previous section: that one keeps the full
+   other pages for the same sentence, then read the implementation each of those pages
+   describes and decide per page whether the sentence holds there. Name in the comment only
+   the pages where it does not hold; do not ask for a change on a page whose implementation
+   makes the sentence true (the same sentence can be false for one adapter or backend and
+   correct for its siblings, apache/airflow #79237). Pages outside the PR's diff are evidence
+   for the judgment only; do not ask the author to edit them. The general version of this rule is
+   in sweep (a) of
+   [`strict-review/references/pre-pr-sweeps.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pre-pr-sweeps.md).
+   Give wording fixes as a suggestion
+   block the author can apply directly. This sits next to the previous section: that one keeps the full
    explanation in the how-to; this one keeps it from being lost in a rewrite
    (apache/airflow #76968). The same applies when a change makes a behaviour exist
    only on newer dependency versions (for example a harness feature from one minor
@@ -641,6 +648,16 @@ both writing and reviewing:
    conditional ("from version N on …"); fixing the one paragraph that introduced the
    behaviour leaves the rest false (apache/airflow #77638, where three later
    "there is no `list_skills`" sentences survived the first fix).
+4. **A safety or isolation claim names the setting it depends on and what happens without
+   it.** For a sentence that says "safe", "isolated" or "re-validated", check that it states
+   which setting or parameter makes it true and what the behaviour is when that is unset or
+   turned off (for example, "the agent sees only one database" holds only when
+   `allowed_tables` is set; `validate_sql=False` changes what the operator guarantees).
+   Ask the author to write the setting name and the default-case behaviour into the
+   sentence. A value derived by hashing parameters (an id computed from connection
+   parameters, say) may be described only as keeping the value out of the log; do not let
+   the text say it protects secret-like values, and point credentials to the connection
+   (apache/airflow #78860, #78915).
 
 ---
 
@@ -708,6 +725,9 @@ the build runs the spell-check by default and `breeze` has no
 spell-check-only flag. Case: apache/airflow #77638, where the override used a
 `#` comment and the Build documentation job failed on two such names until the
 comment became a docstring.
+
+**Use American spellings.** The dictionary is American English, so British forms such as `recognisable` and
+`recognises` fail the build; `recognizable` and `recognizes` pass (case: apache/airflow #78344).
 
 **How to apply**: before committing docs changes, eyeball any
 noun-of-the-week coinages and replace with plain phrases. If the lint fails

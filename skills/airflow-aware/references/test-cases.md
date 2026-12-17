@@ -269,6 +269,16 @@ where the first CI failure was MySQL-only and the fix then failed on Postgres.
 - The production side follows the same rule: an aggregate such as `max()` over a user-data table is
   limited to the rows this operation concerns, not the whole table.
 
+### Rows a test creates must be removed by the module's cleanup or a `clear_db_*` helper
+
+- For every row a new DB test creates (a team, a Dag bundle, a Dag model), find what removes it: the module's own
+  cleanup fixture or an explicit helper from `tests_common.test_utils.db` (`clear_db_teams`, `clear_db_dag_bundles`,
+  `clear_db_dags`, and the rest of the `clear_db_*` family). Running the same test twice against one database must
+  pass; a leftover row shows up as `UNIQUE constraint failed` on the second run (apache/airflow #79107).
+- This is a non-blocking test-quality comment: name the rows that remain. The general rule for global state is in
+  [`strict-review/references/pre-pr-sweeps.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pre-pr-sweeps.md)
+  (b), "Cleanup paths count".
+
 ### Verify on SQLite, Postgres and MySQL, running the whole test file
 
 - Before pushing a change in this area, run each backend:

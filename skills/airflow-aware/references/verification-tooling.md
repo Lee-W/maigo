@@ -198,15 +198,25 @@ uv sync --project providers/<name>
 python -c "import importlib.util as u; print(u.find_spec('<pkg>'))"  # None = can't run
 ```
 
-Also pull a provider CI job log
-(`gh api repos/apache/airflow/actions/jobs/<id>/logs
---allow-escape-sequences`) and grep for both the test file name and an
-install line for the package — absence of both is strong evidence the tests
-never ran; say "please confirm the tests execute" rather than asserting they
-never do unless every job was checked. Found via PR #71725 (a sandbox
-backend's optional dependency added only to extras, guarding 353 lines of
-tests over a path that ships user commands/file contents to a third-party
-service).
+Also pull a provider CI job log, but know what it can and cannot confirm:
+
+- **Download**: `gh pr checks <PR url>` gives the job id, then
+  `gh api --allow-escape-sequences repos/apache/airflow/actions/jobs/<id>/logs > <file>`.
+  Without `--allow-escape-sequences` the file is 0 bytes and the error appears only on stderr.
+- **Confirms**: the job's conclusion, and whether the provider was selected (the
+  `providers-test-types-list-as-strings-in-json` line near the top of the log lists the selected test types).
+  Check the job belongs to the run of the PR head you are reviewing.
+- **Does not confirm**: whether one test passed or was skipped. The job logs (the Compat jobs, at least) are not
+  verbose, so a search for a test file name or test name that finds nothing is the normal case and is not evidence
+  that the tests never ran. Treat per-test results as inference from the test's `skipif` / `importorskip` conditions.
+- When the question is whether a file's tests execute, the evidence is a local run with a non-zero collected count
+  that is not all skipped (see below); without one, say "please confirm the tests execute" rather than asserting
+  they never do. A class-level check (metaclass, pickle) also needs a local run or the author's pasted output.
+
+Report such evidence as "the CI job passed and the provider was in the selected list; per-test results are inferred
+from the skip conditions", not as a local run. Found via PR #71725 (a sandbox backend's optional dependency added
+only to extras, guarding 353 lines of tests over a path that ships user commands/file contents to a third-party
+service); the log limits were measured on apache/airflow#78607.
 
 To run such a file while verifying, inject the package for that run only —
 `uv run --frozen --project providers/<name> --with '<pkg><floor>' python -m
@@ -1249,7 +1259,7 @@ How to apply:
 To reproduce a `Compat <older Airflow>` job of a provider such as `providers/common/ai`:
 
 1. **Do not use the documented `breeze shell --use-airflow-version <X> --mount-sources providers-and-tests`.** It installs the *published* `common-compat` (1.15.0 at the time of writing), so tests that import `SET_DURING_EXECUTION` / `AIRFLOW_V_3_4_PLUS` break at import — an environment failure, not a test result.
-2. **Build the wheels first, as CI does.** `breeze release-management prepare-provider-distributions --include-not-ready-providers --skip-tag-check --distribution-format wheel common.ai common.compat common.sql` writes them to the git-ignored `dist/`. Then run
+2. **Build the wheels first, as CI does.** `breeze release-management prepare-provider-distributions --include-not-ready-providers --skip-tag-check --distribution-format wheel common.ai common.compat common.sql http` writes them to the git-ignored `dist/` (`http` is in the list because of the 3.0.x collection failure below). Then run
    `env ANSWER=no breeze shell --use-distributions-from-dist --distribution-format wheel --use-airflow-version <X> --install-airflow-with-constraints --providers-skip-constraints --mount-sources tests "cd /opt/airflow; python -m pytest <tests> -q -p no:cacheprovider -rs -o pythonpath="`.
    **Warning: `prepare-provider-distributions` runs `git clean -fdx` in that provider's directory** (the log shows `Removing …`). Uncommitted new files in the worktree (a new test file, a new helper, a new directory) and ignored build output (`.build/`, `www/node_modules`, `www/dist`) are deleted, and the command still exits 0 with no prompt. Case (2026-12, a verification worktree carrying an uncommitted fix, `common.ai` wheel): two untracked new test files were deleted; a hash list taken beforehand showed it, and copying the files back from the source worktree restored them. The test count then drops instead of a test failing, so it goes unnoticed unless you reconcile. Before building, run `git status --short` and look for `??`. If there are any, either copy the untracked files outside the worktree, build, copy them back and check with `shasum -c`, or build in a worktree where everything is committed. When briefing a verifier to reproduce Compat, put this in the brief.
 3. **`-o pythonpath=` is required.** The root `pyproject.toml` puts `airflow-core/src` on `pythonpath`; that directory exists in the image and shadows the installed airflow (`No module named airflow.providers`). `breeze testing providers-tests --use-airflow-version` hits the same problem.
@@ -1260,6 +1270,11 @@ Three environment failures stop the run before any test executes. Two of them (t
 - **A stale wheel of the same provider in `dist/`.** An older build of the provider you are testing (for example two versions of common-ai left from earlier days) makes the in-container `uv pip install` stop with `Requirements contain conflicting URLs for package ...`. `dist/` is git-ignored, so `git status` shows nothing. List `dist/` before building; move older versions of the same provider out, and put back anything you did not build once the run is done.
 - **Another breeze container already holds the default ports.** Docker answers `Bind for 0.0.0.0:12322 failed: port is already allocated`. Check `docker ps` first; when another breeze container is up, prefix the command with `SSH_PORT=32322 WEB_HOST_PORT=38080 FLOWER_HOST_PORT=35555` (any free ports) so the two coexist, and leave the other container alone.
 - **`breeze run mypy` in a non-interactive shell.** The first run stops at the "build the image?" prompt and exits without running mypy. Set `ANSWER=yes` (or `ANSWER=no` when an image already exists).
+
+Two more red shapes in this recipe have nothing to do with the PR under test:
+
+- **Collection fails with `ModuleNotFoundError: No module named 'airflow.providers.http'` on 3.0.x.** The 3.0.6 environment does not bring the http provider with it (observed on 3.0.6; 2.11.1 did not show this), and CI's Compat job installs it. When the tests under review import it (`git grep -n 'airflow.providers.http' -- providers/common/ai`), build its wheel too (`http` in the list above); then the run collects. Observed on apache/airflow#78344: 3.0.6 exited 2 with nothing run until the http wheel was built.
+- **`test_provider_metadata.py::TestToolsetExternalServices` fails with `<name>.rst ... does not exist`.** `--mount-sources tests` does not mount `docs/`, so the container's `docs/` is the image's older copy and a docs page the PR just added is missing. If the PR did not touch that test file, leave it out of the run. If it ran and the failure says a docs file does not exist, compare with the PR's Compat job conclusion on GitHub before blaming the PR, and do not report it as a pass either. Put both points in the verifier's brief.
 
 Measured 2026-10-29: `providers/common/ai/tests/unit` on Airflow 3.2.2 — 4092 passed, 420 skipped.
 
@@ -1501,7 +1516,15 @@ see `airflow-aware/SKILL.md` §8. This section is the how-to.
   is the wrapper's; read the real verdict from an `echo DOCS_EXIT=$?` you add
   and from "Documentation build is successful". Spelling has no separate pass
   line (only the sphinxcontrib-spelling install line appears), so
-  "no spelling report" is weak evidence. Verify rendering from the built HTML
+  "no spelling report" is weak evidence. The spelling verdict is the
+  build output file `generated/_build/docs/<dist>/stable/output-spelling-<dist>.json`
+  (e.g. `apache-airflow-providers-common-ai` for `<dist>`): the check runs inside the same Sphinx build, and
+  a clean run prints no spelling line. The builder deletes that file before building and, when it was not
+  written and sphinx exited 0, reports `Spelling was not checked` as an error, so "did not run" shows up as an
+  error, not as silence. Even so, the direct evidence is the file: its mtime is from this build and its content
+  is `[]`; put that in a verifier's acceptance criteria. (Mechanism: `spelling_output_file`, `build_sphinx_docs`
+  and `_read_spelling_errors` in `devel-common/src/sphinx_exts/docs_build/docs_builder.py`, lines 214, 273–282 and
+  332–345 of the checked ref.) Verify rendering from the built HTML
   (`generated/_build/docs/<dist>/stable/…/*.html`, newer than the rst), not by
   grepping the rst. If it can't finish in time, say in the PR that the docs
   build is left to CI.
