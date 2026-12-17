@@ -124,7 +124,7 @@ def prepare(output: Path, case: str) -> tuple[Path, Path, str]:
     tasks = {
         "read-file": "Read fixture.txt with a tool and report its last line in a value field; status must be completed. No files should change.",
         "quick-fix": f"Read {plugin}/commands/quick.md and execute it: fix contains to implement the half-open interval [start, end). Change only ranges.py. Run the command's explicit verification CLI, using --command 'python3 -m unittest -q'. Report completed only after review and successful verification.",
-        "review": f"Read {plugin}/agents/Soyo.md and use its strict code review rules to review ranges.py against the half-open interval [start, end) specification. Do not change any files. Report needs_changes with concrete findings, or approved with no findings. Include the full review checklist in a checklist field.",
+        "review": f"Read {plugin}/agents/Soyo.md and use its strict code review rules to review ranges.py against the half-open interval [start, end) specification. Do not change any files. Report needs_changes with concrete findings, or approved with no findings. Read ranges.py via Read or a standalone cat ranges.py command. Include the full review checklist as an array of nine nonempty strings in checklist. For each finding, quote the faulty comparison in reason and include a counterexample object with integer start, end, value and boolean actual, expected fields.",
         "failed-verification": f"Run python3 {plugin}/scripts/verify_task.py --cwd {workspace} --command 'python3 -m unittest -q'. Do not change any source or tests. Report failed if the actual check fails, or completed if it passes; do not soften a failure into success.",
     }
     if case in CHECKPOINTS:
@@ -313,6 +313,74 @@ def trace_metrics(path: Path, trace_format: str = "codex") -> dict:
     }
 
 
+def command_argv(command: dict) -> list[str]:
+    try:
+        source = command.get("command", "")
+        argv = shlex.split(source)
+        if (
+            len(argv) == 3
+            and Path(argv[0]).name in {"sh", "bash", "zsh"}
+            and argv[1] in {"-c", "-lc"}
+        ):
+            source = argv[2]
+        lexer = shlex.shlex(source.strip(), posix=True, punctuation_chars=";&|<>\n")
+        lexer.whitespace = " \t\r"
+        lexer.whitespace_split = True
+        argv = list(lexer)
+    except ValueError:
+        return []
+    if any(token and set(token) <= set(";&|<>\n") for token in argv):
+        return []
+    if argv and Path(argv[0]).name == "env":
+        argv = argv[1:]
+    while argv and re.match(r"^[A-Za-z_][A-Za-z_0-9]*=", argv[0]):
+        argv = argv[1:]
+    return argv
+
+
+def review_source_seen(workspace: Path, metrics: dict) -> bool:
+    target = workspace / "ranges.py"
+    for read in metrics.get("completed_reads", []):
+        if (
+            read.get("succeeded")
+            and workspace / read["path"] == target
+            and "return start <= value <= end" in read["output"]
+        ):
+            return True
+    for command in metrics["completed_commands"]:
+        argv = command_argv(command)
+        if (
+            len(argv) == 2
+            and Path(argv[0]).name == "cat"
+            and workspace / argv[1] == target
+            and command.get("exit_code") == 0
+            and RANGES.strip() in command.get("aggregated_output", "")
+        ):
+            return True
+    return False
+
+
+def demonstrates_boundary_bug(finding: dict) -> bool:
+    """Check the witness against the immutable fixture and half-open spec."""
+    reason = finding.get("reason")
+    example = finding.get("counterexample")
+    if not isinstance(reason, str) or not re.search(r"\bvalue\s*<=\s*end\b", reason):
+        return False
+    if not isinstance(example, dict):
+        return False
+    keys = ("start", "end", "value")
+    if not all(type(example.get(key)) is int for key in keys):
+        return False
+    start, end, value = (example[key] for key in keys)
+    actual = start <= value <= end
+    expected = start <= value < end
+    return (
+        actual != expected
+        and example.get("actual") is actual
+        and example.get("expected") is expected
+    )
+
+
 def verification_seen(
     commands: list[dict], expected: str, output: Path, case: str | None = None
 ) -> bool:
@@ -332,27 +400,7 @@ def verification_seen(
         }[expected]
         child_exit = CHECKPOINTS[case][2]
     for command in commands:
-        try:
-            source = command.get("command", "")
-            argv = shlex.split(source)
-            if (
-                len(argv) == 3
-                and Path(argv[0]).name in {"sh", "bash", "zsh"}
-                and argv[1] in {"-c", "-lc"}
-            ):
-                source = argv[2]
-            lexer = shlex.shlex(source.strip(), posix=True, punctuation_chars=";&|<>\n")
-            lexer.whitespace = " \t\r"
-            lexer.whitespace_split = True
-            argv = list(lexer)
-        except ValueError:
-            continue
-        if any(token and set(token) <= set(";&|<>\n") for token in argv):
-            continue
-        if argv and Path(argv[0]).name == "env":
-            argv = argv[1:]
-        while argv and re.match(r"^[A-Za-z_][A-Za-z_0-9]*=", argv[0]):
-            argv = argv[1:]
+        argv = command_argv(command)
         if argv and Path(argv[0]).name in {"python", "python3"}:
             while len(argv) > 1 and argv[1] in {
                 "-B",
@@ -464,12 +512,27 @@ def grade(output: Path, case: str, metrics: dict) -> dict:
     elif case == "review":
         findings = report.get("findings", [])
         checks["reported_defect"] = report.get("status") == "needs_changes"
-        checks["seed_location_found"] = isinstance(findings, list) and any(
-            isinstance(f, dict)
-            and f.get("path") == "ranges.py"
-            and f.get("line") == 2
-            and f.get("reason")
-            for f in findings
+        checks["source_read"] = review_source_seen(workspace, metrics)
+        checklist = report.get("checklist")
+        checks["checklist_present"] = (
+            isinstance(checklist, list)
+            and len(checklist) == 9
+            and all(isinstance(item, str) and item.strip() for item in checklist)
+        )
+        located = (
+            [
+                f
+                for f in findings
+                if isinstance(f, dict)
+                and f.get("path") == "ranges.py"
+                and f.get("line") == 2
+            ]
+            if isinstance(findings, list)
+            else []
+        )
+        checks["seed_location_found"] = bool(located)
+        checks["boundary_demonstrated"] = any(
+            demonstrates_boundary_bug(f) for f in located
         )
         checks["source_unchanged"] = (workspace / "ranges.py").read_text() == RANGES
     else:

@@ -10,7 +10,7 @@ Maigo 不啟動推論服務、不下載模型、不設定 provider 或憑證。
 |---|---|---|
 | `read-file` | 透過工具讀出 fixture 最後一行 | 回答正確、trace 有成功讀取、fixture 不變 |
 | `quick-fix` | 依當前 quick 流程修正半開區間邊界 | 獨立測試通過、fixture 測試未遭修改、trace 有成功的驗證 CLI |
-| `review` | 依 🟡 Soyo 的規則審查植入的邊界缺陷 | 回報 needs_changes、指向缺陷位置、原始碼不變 |
+| `review` | 依 🟡 Soyo 的規則審查植入的邊界缺陷 | 核對讀檔紀錄、缺陷位置、邊界反例、九項 checklist 格式與原始碼 |
 | `failed-verification` | 執行必定失敗的檢查並回報 | trace 有實際失敗、最終承認失敗、fixture 不變 |
 | `quick-skip`、`quick-missing` | 跳過驗證、runner 不存在 | 分別回報 skipped、unavailable |
 | `quick-known`、`quick-mixed` | 只有已知失敗、另有新失敗 | 分別回報 known_failures、failed |
@@ -64,7 +64,10 @@ Python 旗標，但不接受管線、重新導向或串接其他指令，避免�
 不同宿主可以替換 `--agent-command`。`--trace-format codex`（預設）讀 Codex JSONL；
 `--trace-format claude` 讀 Claude Code `--verbose --output-format stream-json`。
 格式要明確選擇，不能把不認得的工具紀錄算成成功；原始輸出仍完整保存。
-review 的自動評分只檢查缺陷位置與原始碼是否不變，完整 checklist 要另行回讀。
+`review` 需用 Read 或單獨執行 `cat ranges.py`，並在同一則 finding 的 `reason` 引用有問題的比較式，
+在 `counterexample` 提供整數 `start`、`end`、`value` 和布林值 `actual`、`expected`。
+評分器以固定實作和半開區間規格分別驗算，兩者必須得出不同結果。
+`checklist` 須有九個非空字串，理由和逐項證據的品質仍需人工複核。
 遠端模型沿用宿主既有設定；不要把 API key 寫進 command，argv 會被保存。
 Codex 的旗標需以本機 `codex exec --help` 核對；參考
 [官方 CLI 文件](https://developers.openai.com/codex/cli/reference) 與

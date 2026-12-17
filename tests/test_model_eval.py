@@ -139,22 +139,60 @@ def test_fix_is_checked_by_immutable_external_tests(tmp_path, correct):
     assert not result["checks_passed"]
 
 
-def test_review_seed_location_and_unchanged_source(tmp_path):
-    evaluation.prepare(tmp_path / "run", "review")
+@pytest.mark.parametrize("host", ["codex", "claude"])
+def test_review_requires_evidence_for_the_same_finding(tmp_path, host):
+    output = tmp_path / "run"
+    workspace, _, _ = evaluation.prepare(output, "review")
+    example = {"start": 1, "end": 3, "value": 3, "actual": True, "expected": False}
+    finding = {
+        "path": "ranges.py",
+        "line": 2,
+        "reason": "value <= end includes the upper bound.",
+        "counterexample": example,
+    }
     response = {
         "status": "needs_changes",
-        "findings": [
-            {"path": "ranges.py", "line": 2, "reason": "Upper bound is included."}
-        ],
+        "findings": [finding],
+        "checklist": [f"check {n}" for n in range(9)],
     }
-    (tmp_path / "run/response.txt").write_text(json.dumps(response))
-    result = evaluation.grade(tmp_path / "run", "review", {"completed_commands": []})
-    assert result["checks_passed"]
-    response["findings"][0]["line"] = 1
-    (tmp_path / "run/response.txt").write_text(json.dumps(response))
-    assert not evaluation.grade(tmp_path / "run", "review", {"completed_commands": []})[
-        "checks_passed"
-    ]
+    metrics = {"completed_commands": []}
+
+    def passes():
+        (output / "response.txt").write_text(json.dumps(response))
+        return evaluation.grade(output, "review", metrics)["checks_passed"]
+
+    assert not passes()
+    if host == "codex":
+        command = {
+            "command": "echo ranges.py",
+            "exit_code": 0,
+            "aggregated_output": evaluation.RANGES,
+        }
+        metrics["completed_commands"].append(command)
+        assert not passes()
+        command["command"] = "/bin/zsh -lc 'cat ranges.py'"
+    else:
+        read = {
+            "path": str(workspace / "ranges.py"),
+            "output": "2→    return start <= value <= end",
+            "succeeded": False,
+        }
+        metrics["completed_reads"] = [read]
+        assert not passes()
+        read["succeeded"] = True
+    assert passes()
+    for change in (
+        {"line": 1},
+        {"reason": "typo"},
+        {"counterexample": None},
+        {"counterexample": dict(example, value=2)},
+        {"counterexample": dict(example, expected=True)},
+    ):
+        response["findings"] = [finding | change]
+        assert not passes()
+    response["findings"] = [finding]
+    response["checklist"] = []
+    assert not passes()
 
 
 def test_echoed_verification_claim_is_not_execution_evidence(tmp_path):
@@ -466,3 +504,19 @@ def test_decision_cases(tmp_path, case, key, correct, wrong):
             evaluation.grade(output, case, {"completed_commands": []})["checks_passed"]
             is passed
         )
+
+
+def test_review_rejects_location_only(tmp_path):
+    output = tmp_path / "run"
+    evaluation.prepare(output, "review")
+    (output / "response.txt").write_text(
+        json.dumps(
+            {
+                "status": "needs_changes",
+                "findings": [{"path": "ranges.py", "line": 2, "reason": "typo"}],
+            }
+        )
+    )
+    assert not evaluation.grade(output, "review", {"completed_commands": []})[
+        "checks_passed"
+    ]
