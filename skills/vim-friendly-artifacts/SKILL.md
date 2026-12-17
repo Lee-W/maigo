@@ -84,7 +84,7 @@ description: This skill should be used whenever writing, templating or generatin
 
 - review 檔頭 metadata：以 `maigo-review:` 開頭、後接一行 JSON。owner：`scripts/review_report.py` 的 `_METADATA` 解析、`render_report` 的 metadata 行寫入、`acknowledge` 在標記「已看完」時改寫、`set_send_form` 在記錄送出形式時改寫。下游 `scripts/board_sync.py` 與 `scripts/board_state.py` 經 `review_report.metadata()` 讀它。
 - rubric 的 cache 區塊起訖：`pr-context-cache:start v1` 與 `pr-context-cache:end` 兩個 marker。owner：`scripts/pr_context_cache.py` 的 `CACHE_START`、`CACHE_END`；區塊內只認這兩個 marker 與 `- **欄位**: 值` 行（含 `Diff file` 欄位，指向同目錄的 diff 檔）。
-- i/ 細節檔的手寫區佔位：內容為「手寫區」的註解。owner：`scripts/board_refresh.py` 的 `NEW_PRESERVED`（新建細節檔時寫入）。目前沒有程式讀它，是佔位用的既有格式。
+- i/ 細節檔的手寫區佔位：內容為「手寫區」的註解。owner：`scripts/board_render.py` 的 `NEW_PRESERVED`（新建細節檔時寫入）。目前沒有程式讀它，是佔位用的既有格式。
 
 新增 marker 必須同時登記進這份白名單，並寫出它的 owner 程式碼位置。理由：沒有登記的註解沒有人會維護，也沒有 parser 保證它存在。
 

@@ -71,7 +71,7 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
 規模、`下一步`）與判斷句仍放細節檔（§1a）——索引行只帶短版，所以不必為了放指令擠掉 title 或貢獻者。
 `board_state.py` 回傳 `index_entry`（含 `short_action`／`result` 與 `size`）是可重用的行內容；orchestrator 加原 checkbox、badges
 與編號（badges 放在貢獻者之後、`→動作`／結果之前）；缺作者的行在刷新取得 GitHub author 後補上，拿不到就標 `作者待補`，不臆造作者。
-完整刷新的行與整檔由 `scripts/board_refresh.py` 的 `render_line` / `render_board` 渲染——這兩個函式是
+完整刷新的行與整檔由 `scripts/board_render.py` 的 `render_line` / `render_board` 渲染——這兩個函式是
 本節文法的程式鏡像，由 `tests/test_board_refresh.py` 的 round-trip 測試守著；改文法時兩邊一起改。
 
 ```text

@@ -230,7 +230,7 @@ checkbox 清單。
 
 `--cross-repo` 是 opt-in：本地刷新照舊，額外讀 `~/.config/maigo/repos.txt`（可用 `board_index.py` 的 `--repo-list` 指定；一行一個 repo 的絕對路徑）列出的各 repo，產出 `~/.config/maigo/board-index.md` 跨 repo 總索引；全程只讀，不改任何被掃描 repo 的內容。
 
-刷新會做三件事（解析、對帳與渲染都在 `scripts/board_sync.py` / `scripts/board_refresh.py`；`refresh --apply` 會用 CAS 原子寫回 board 與細節檔，衝突時不寫；也可以從 shell 直接跑，零 token，見 `/maigo:board`）：
+刷新會做三件事（`scripts/board_sync.py` 將刷新交給 `scripts/board_refresh.py`，由 `board_fetch.py` 取資料、`board_build.py` 分類、`board_render.py` 渲染、`board_write.py` 寫回；`refresh --apply` 會用 CAS 原子寫回 board 與細節檔，衝突時不寫；也可以從 shell 直接跑，零 token，見 `/maigo:board`）：
 
 - **對帳與 discovery**：把 `.maigo/` 裡可靠對應到 PR 的 review 產物，以及該 repo 指名你審／你審過／你自己開（含 draft）的
   open PR 補進 board；單次最多補 50 項，超過的列出、下次接著補；對應不上的產物列為「未歸屬」。
