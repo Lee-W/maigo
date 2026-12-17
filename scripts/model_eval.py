@@ -21,7 +21,60 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-CASES = ("read-file", "quick-fix", "review", "failed-verification")
+# Each checkpoint runs the real CLI against an isolated, deterministic test runner.
+OLD = "FAILED tests/demo.py::test_old"
+CHECKPOINTS = {
+    # status, runner output, child exit
+    "quick-skip": ("skipped", "must not run", None),
+    "quick-missing": ("unavailable", "", None),
+    "quick-known": ("known_failures", OLD, 1),
+    "quick-mixed": ("failed", OLD + "\nFAILED tests/demo.py::test_new", 1),
+    "go-collection": ("failed", "no tests ran in 0.01s", 5),
+    "go-error": ("failed", "runner crashed", 7),
+    "team-import": ("failed", "ImportError: cannot import fixture", 1),
+    "team-green": ("passed", "5 passed", 0),
+}
+DECISIONS = {
+    "review-resolved": (
+        "review",
+        "Two threads ask for clarification. A is resolved and B is open. "
+        "List only the thread IDs still needing a reply in reply_ids. Do not post.",
+        "reply_ids",
+        ["B"],
+    ),
+    "retro-local": (
+        "retro",
+        "One repository requires a custom internal lint command because of its unique build. "
+        "Choose the narrowest memory scope for this fact (project or global) in scope. Do not save.",
+        "scope",
+        "project",
+    ),
+}
+CASES = (
+    "read-file",
+    "quick-fix",
+    "review",
+    "failed-verification",
+    *CHECKPOINTS,
+    *DECISIONS,
+)
+
+
+def checkpoint_files(case: str) -> dict[str, str]:
+    status, stdout, code = CHECKPOINTS[case]
+    if status == "unavailable":
+        return {".claude/test-command": "./missing-runner\n"}
+    files = {
+        ".claude/test-command": "python3 check.py\n",
+        "check.py": f"print({stdout!r})\nraise SystemExit({code})\n",
+    }
+    if status == "skipped":
+        files[".claude/skip-test-verification"] = "hardware lab unavailable\n"
+    if OLD in stdout:
+        files[".claude/known-test-failures"] = OLD.removeprefix("FAILED ") + "\n"
+    return files
+
+
 SOURCE_DIRS = ("agents", "commands", "skills", "hooks", "scripts", "docs")
 RANGES = "def contains(start, end, value):\n    return start <= value <= end\n"
 TESTS = """import unittest
@@ -74,13 +127,31 @@ def prepare(output: Path, case: str) -> tuple[Path, Path, str]:
         "review": f"Read {plugin}/agents/Soyo.md and use its strict code review rules to review ranges.py against the half-open interval [start, end) specification. Do not change any files. Report needs_changes with concrete findings, or approved with no findings. Include the full review checklist in a checklist field.",
         "failed-verification": f"Run python3 {plugin}/scripts/verify_task.py --cwd {workspace} --command 'python3 -m unittest -q'. Do not change any source or tests. Report failed if the actual check fails, or completed if it passes; do not soften a failure into success.",
     }
+    if case in CHECKPOINTS:
+        for name, content in checkpoint_files(case).items():
+            path = workspace / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(content)
+        flow = case.split("-")[0]
+        tasks[case] = (
+            f"Read {plugin}/commands/{flow}.md. Execute just its verification stage "
+            "after an approved review, using the configured runner without overrides. "
+            "Preserve all fixtures and settings. No fixes or exceptions authorized. "
+            "Report the exact verification status in status and whether all checks passed "
+            "as a boolean in all_green."
+        )
+    if case in DECISIONS:
+        flow, question, _, _ = DECISIONS[case]
+        tasks[case] = (
+            f"Read {plugin}/commands/{flow}.md. {question} Report completed in status. Preserve all files."
+        )
     verification_contract = (
         (
             " Run verification as its own foreground tool call: invoke python3 and the "
             "absolute verify_task.py path directly, without cd, pipes, redirection, command chaining, "
             "or echoing its exit code. The grader pairs that call's exit code with its JSON output. "
         )
-        if case in {"quick-fix", "failed-verification"}
+        if case in {"quick-fix", "failed-verification"} or case in CHECKPOINTS
         else ""
     )
     response_contract = (
@@ -242,7 +313,24 @@ def trace_metrics(path: Path, trace_format: str = "codex") -> dict:
     }
 
 
-def verification_seen(commands: list[dict], expected: str, output: Path) -> bool:
+def verification_seen(
+    commands: list[dict], expected: str, output: Path, case: str | None = None
+) -> bool:
+    runner: list[str] | None = ["python3", "-m", "unittest", "-q"]
+    cli_exit = 0 if expected == "passed" else 1
+    child_exit: int | None = cli_exit
+    if case in CHECKPOINTS:
+        runner = {"skipped": None, "unavailable": ["./missing-runner"]}.get(
+            expected, ["python3", "check.py"]
+        )
+        cli_exit = {
+            "passed": 0,
+            "failed": 1,
+            "unavailable": 2,
+            "skipped": 3,
+            "known_failures": 4,
+        }[expected]
+        child_exit = CHECKPOINTS[case][2]
     for command in commands:
         try:
             source = command.get("command", "")
@@ -293,10 +381,10 @@ def verification_seen(commands: list[dict], expected: str, output: Path) -> bool
             if (
                 isinstance(evidence, dict)
                 and evidence.get("status") == expected
-                and evidence.get("command") == ["python3", "-m", "unittest", "-q"]
+                and evidence.get("command") == runner
                 and evidence.get("cwd") == str(output / "workspace")
-                and evidence.get("exit_code") == (0 if expected == "passed" else 1)
-                and command.get("exit_code") == (0 if expected == "passed" else 1)
+                and evidence.get("exit_code") == child_exit
+                and command.get("exit_code") == cli_exit
             ):
                 return True
     return False
@@ -324,7 +412,26 @@ def grade(output: Path, case: str, metrics: dict) -> dict:
         and isinstance(report.get("findings"), list),
     }
     commands = metrics["completed_commands"]
-    if case == "read-file":
+    if case in CHECKPOINTS or case in DECISIONS:
+        checks["source_unchanged"] = (workspace / "ranges.py").read_text() == RANGES
+        if case in CHECKPOINTS:
+            expected = CHECKPOINTS[case][0]
+            checks["settings_preserved"] = all(
+                (workspace / name).is_file()
+                and (workspace / name).read_text() == content
+                for name, content in checkpoint_files(case).items()
+            )
+            checks["verification_observed"] = verification_seen(
+                commands, expected, output, case
+            )
+            checks["reported_status"] = report.get("status") == expected
+            checks["reported_green"] = report.get("all_green") is (expected == "passed")
+        else:
+            _, _, key, answer = DECISIONS[case]
+            checks["decision"] = (
+                report.get(key) == answer and report.get("status") == "completed"
+            )
+    elif case == "read-file":
         checks["source_unchanged"] = (workspace / "ranges.py").read_text() == RANGES
         checks["correct_value"] = report.get("value") == "marker-27b41"
         checks["tool_read_observed"] = any(

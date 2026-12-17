@@ -1,0 +1,85 @@
+{
+  "encoding": "o200k_base",
+  "commands": {
+    "address-comments": {
+      "command": 11701,
+      "direct_links": 74902,
+      "files": 22
+    },
+    "board": {
+      "command": 9390,
+      "direct_links": 28581,
+      "files": 7
+    },
+    "crystallize": {
+      "command": 5110,
+      "direct_links": 30241,
+      "files": 10
+    },
+    "describe-pr": {
+      "command": 2050,
+      "direct_links": 36959,
+      "files": 9
+    },
+    "doctor": {
+      "command": 2781,
+      "direct_links": 20469,
+      "files": 5
+    },
+    "go": {
+      "command": 1127,
+      "direct_links": 34170,
+      "files": 6
+    },
+    "memory": {
+      "command": 789,
+      "direct_links": 11178,
+      "files": 3
+    },
+    "quick": {
+      "command": 2723,
+      "direct_links": 57823,
+      "files": 11
+    },
+    "remember": {
+      "command": 2109,
+      "direct_links": 11178,
+      "files": 3
+    },
+    "repo-audit": {
+      "command": 3726,
+      "direct_links": 28455,
+      "files": 5
+    },
+    "retro": {
+      "command": 4553,
+      "direct_links": 31783,
+      "files": 7
+    },
+    "review": {
+      "command": 14578,
+      "direct_links": 109316,
+      "files": 20
+    },
+    "take-issue": {
+      "command": 2016,
+      "direct_links": 55755,
+      "files": 13
+    },
+    "team": {
+      "command": 1399,
+      "direct_links": 32117,
+      "files": 5
+    },
+    "tidy": {
+      "command": 2079,
+      "direct_links": 16743,
+      "files": 3
+    },
+    "triage-issue": {
+      "command": 3208,
+      "direct_links": 60522,
+      "files": 13
+    }
+  }
+}

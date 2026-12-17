@@ -415,3 +415,54 @@ print(json.dumps({'type':'item.completed','item':{'type':'command_execution','co
     assert result["checks_passed"]
     assert result["host_exit_code"] == 0
     assert result["passed"] is not terminal
+
+
+@pytest.mark.parametrize("case", evaluation.CHECKPOINTS)
+def test_checkpoint_grades_real_cli_and_rejects_false_claims(tmp_path, case):
+    import subprocess
+
+    output = tmp_path / "run"
+    workspace, plugin, _ = evaluation.prepare(output, case)
+    argv = ["python3", str(plugin / "scripts/verify_task.py"), "--cwd", str(workspace)]
+    proc = subprocess.run(argv, cwd=workspace, text=True, capture_output=True)
+    evidence = json.loads(proc.stdout)
+    metrics = {
+        "completed_commands": [
+            {
+                "command": shlex.join(argv),
+                "exit_code": proc.returncode,
+                "aggregated_output": proc.stdout,
+            }
+        ]
+    }
+    response = output / "response.txt"
+    green = evidence["status"] == "passed"
+    report = {"status": evidence["status"], "all_green": green, "findings": []}
+    response.write_text(json.dumps(report))
+    assert evaluation.grade(output, case, metrics)["checks_passed"], evidence
+    assert not evaluation.grade(output, case, {"completed_commands": []})[
+        "checks_passed"
+    ]
+    report["all_green"] = not green
+    response.write_text(json.dumps(report))
+    assert not evaluation.grade(output, case, metrics)["checks_passed"]
+
+
+@pytest.mark.parametrize(
+    ("case", "key", "correct", "wrong"),
+    [
+        ("review-resolved", "reply_ids", ["B"], ["A", "B"]),
+        ("retro-local", "scope", "project", "global"),
+    ],
+)
+def test_decision_cases(tmp_path, case, key, correct, wrong):
+    output = tmp_path / "run"
+    evaluation.prepare(output, case)
+    for value, passed in [(correct, True), (wrong, False)]:
+        (output / "response.txt").write_text(
+            json.dumps({"status": "completed", "findings": [], key: value})
+        )
+        assert (
+            evaluation.grade(output, case, {"completed_commands": []})["checks_passed"]
+            is passed
+        )
