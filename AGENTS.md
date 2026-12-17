@@ -91,7 +91,9 @@ live in [`skills/narration`](skills/narration/SKILL.md).
   新增檔案要明確列進 `--files`。
 - **工具邊界**：venv 工具（`pytest` / `mkdocs` / `pre-commit`）與要求專案 Python 的
   `scripts/validate_plugin.py` 一律用 `uv run` 執行；`hooks/` 底下的 runtime script
-  與其他 standalone stdlib-only script 用 `python3` 直接執行。
+  與其他 standalone stdlib-only script 用 `python3` 直接執行。`mkdocs` 在 `docs`
+  dependency group：環境沒同步過這個 group 時，用
+  `uv run --group docs mkdocs build --strict`。
 - **`hooks/` 要能在 Python 3.9 上跑**：hook 由宿主的 `python3` 執行，在 macOS 可能是系統附的
   3.9；`pyproject.toml` 的 `requires-python` 只管 `uv run` 的環境，保護不到 hook。只用 3.9 有的
   語法與標準函式庫（例：寫 `datetime.timezone.utc`，不寫 `from datetime import UTC`）。import
