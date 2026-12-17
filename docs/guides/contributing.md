@@ -58,11 +58,9 @@ hook 另有 fail-open、放行不輸出 decision、逃生口等慣例，見 [Hoo
 - Agent / command / skill frontmatter 缺欄位或 name 跟檔名 / 目錄名對不上
 - mypy type check 失敗（`hooks/` + `scripts/`）
 
-### 升版本或大動結構前，跑完整檢查
+### 提交前的結構檢查
 
-```bash
-uv run python scripts/validate_plugin.py
-```
+依 [Maigo self-check](../skills/maigo-self-check.md) 執行外掛驗證與嚴格文件建置。
 
 涵蓋的檢查面向（具體項數會隨 plugin 演進變動，**以 `CHECKS` list 與實際輸出為準**）。
 

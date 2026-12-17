@@ -164,12 +164,7 @@ manifest 非空 → **一次** spawn 🎀 愛音，把整份 manifest 交給她�
 
 **驗證（skill side 必須先綠）**——愛音寫完依
 [`skills/maigo-self-check`](https://github.com/Lee-W/maigo/blob/main/skills/maigo-self-check/SKILL.md)
-跑：
-
-```
-uv run python scripts/validate_plugin.py
-uv run mkdocs build --strict           # venv 工具 → uv run
-```
+執行「驗證指令」中的兩條檢查。
 
 兩者皆綠才算寫成。（crystallize 的「測試」就是這兩條結構檢查——不靠 quick 的 Stop hook
 跑單元測試兜底，因為畢業改的是 plugin 結構不是 code。）

@@ -27,14 +27,14 @@ diff 動到以下任一路徑時啟用本 skill：
 
 ```
 uv run python scripts/validate_plugin.py
-uv run mkdocs build --strict
+uv run --group docs mkdocs build --strict
 ```
 
 **為什麼都用專案環境**：
 
 - `uv run python scripts/validate_plugin.py` — validator 使用專案宣告的 Python
   版本；不受 host 上較舊的系統 `python3` 影響。
-- `uv run mkdocs build --strict` — mkdocs 是 venv 工具（在 `pyproject.toml` 的
+- `--group docs` — mkdocs 是 venv 工具（在 `pyproject.toml` 的
   docs dependency 裡）。
 
 ## 這兩條抓的是 pytest 抓不到的東西

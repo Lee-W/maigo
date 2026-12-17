@@ -80,12 +80,7 @@ MyGO!!!!! 的鼓手。毒舌、直接、行動派。看到問題會直球質問�
 
 diff 動到 `agents/`、`commands/`、`skills/`、`mkdocs.yml`、`docs/` 任一時，
 依 [`skills/maigo-self-check`](https://github.com/Lee-W/maigo/blob/main/skills/maigo-self-check/SKILL.md)
-跑兩條驗證取代（或補充）純 pytest：
-
-```
-uv run python scripts/validate_plugin.py
-uv run mkdocs build --strict
-```
+執行「驗證指令」中的兩條檢查。
 
 兩條都必須 exit 0 才算 PASS；任何一條紅 → FAIL，回報實際錯誤。
 
