@@ -27,6 +27,9 @@ description: MyGO!!!!! 跑一遍——樂奈先看、燈寫計畫、愛音動手
 
 審查與驗證為**順序**進行（先 🟡 爽世擋，通過後才跑 🟣 立希）。
 
+🟣 立希在驗證階段依本機 plugin 的 [顯式驗證契約](https://github.com/Lee-W/maigo/blob/main/docs/reference/hooks.md#explicit-task-verification) 執行 `verify_task.py`。
+只有 `passed` 且其他必要檢查全綠才算 PASS。沒有 subagent 時由 orchestrator 執行。
+
 收尾時若當前 branch 尚無 PR，會在 final summary 附上可整段複製的 PR title 與 description 草稿
 （不開 PR、不 push），見 teammate-flow 的「Commit message draft + 落地」段。
 

@@ -43,31 +43,9 @@ orchestrator 直接呼叫 Anon 動手，做完跑 Soyo 輕量 review（9 項 →
 
 ### 顯式驗證契約（所有宿主共用）
 
-先定位這份 command 所屬的 Maigo plugin root，將 `<maigo-root>` 換成它的絕對路徑；
-`<project-cwd>` 是本次實作的 repo／worktree 絕對路徑。不要把 target repo 當成 plugin root。
-
-```bash
-python3 <maigo-root>/scripts/verify_task.py --cwd <project-cwd>
-```
-
-首次結果的 `run_id` / `task_id` 要隨本 work item 保存；修復後重試時傳
-`--run-id <同一 run_id> --task-id <同一 task_id>`，新 work item 則取新範圍。
-不要靠新建 ID 規避同一任務的重試上限。
-
-可用 `--command '<實際測試指令>'` 指定任務需要的驗證；參數以 argv 解析，不執行 shell。
-未指定時沿用 `.claude/test-command` 與既有 runner 偵測，設定格式見
-[Hooks reference](../docs/reference/hooks.md#explicit-task-verification)。
-
-| JSON status | CLI exit | 後續動作 |
-|---|---|---|
-| `passed` | 0 | 可進步驟 4；仍須 🟡 爽世 APPROVED |
-| `failed` | 1 | 把實際 output 給 🎀 愛音修復，再 review／驗證 |
-| `unavailable` | 2 | 回報缺少 runner、設定或環境；補齊後重跑，不宣稱驗證通過 |
-| `skipped` | 3 | 附既有設定的 skip reason；標示未驗證。**先讀 reason**：`.claude/skip-test-verification` 的優先序高於 `.claude/test-command`，review-only 時期或 `repo_detect` 種下的標記會讓之後在同一 worktree 落地的 code 全部靜音；這個 worktree 現在要落地 code，就把該檔改名／刪除（告知使用者）後重跑，不能把 `skipped` 當 `passed` |
-| `known_failures` | 4 | 附已知失敗與實際非零 exit code；不標示全綠 |
-
-後兩者只能依使用者**已授權**的例外政策收尾；沒有對應授權時回報待決定，不能自行把狀態改成 `passed`。
-若另需 lint、type check 或人工驗證，照 target repo 要求補跑；CLI 的 `passed` 只證明該次 command 成功。
+Orchestrator 必讀本機 plugin 的 [顯式驗證契約](https://github.com/Lee-W/maigo/blob/main/docs/reference/hooks.md#explicit-task-verification)，依該節執行
+`python3 "<maigo-root>/scripts/verify_task.py" --cwd "<project-cwd>"` 並處理結果。
+只有 `passed` 能進步驟 4，且仍須 🟡 爽世 APPROVED。
 
 **work item 是 docs／docstring-only 時，`passed` 幾乎沒有區辨力——必須另跑 target repo 的 docs
 build，而且這一步只有 orchestrator 做得到。** 兩個原因疊在一起：(1) `verify_task.py` 跑的是該

@@ -51,6 +51,9 @@ Orchestrator 守則（旁白、不自實作、不跳關、commit message draft�
 多數情況淨值正——大部分變更會通過 review，並行省的時間 > 偶爾白跑 test 的成本。
 但若是高風險變更（重構、scope 大）建議用 `/maigo:go` 避免白做工。
 
+🟣 立希在驗證階段依本機 plugin 的 [顯式驗證契約](https://github.com/Lee-W/maigo/blob/main/docs/reference/hooks.md#explicit-task-verification) 執行 `verify_task.py`。
+只有 `passed` 且其他必要檢查全綠才算 PASS。沒有 subagent 時由 orchestrator 執行。
+
 ## 合流邏輯
 
 | 爽世 | 立希 | 處理 |

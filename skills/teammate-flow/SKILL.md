@@ -54,6 +54,9 @@ teammate-flow 定義了 MyGO!!!!! 五人協作的共通流程骨架——從探�
 步驟 5 以後由各 command 決定——`/maigo:go` 是順序（先 🟡 爽世再 🟣 立希），
 `/maigo:team` 在宿主支援時並行（🟡 爽世和 🟣 立希同時觸發），否則順序執行。
 
+驗證時將[顯式驗證契約](https://github.com/Lee-W/maigo/blob/main/docs/reference/hooks.md#explicit-task-verification)交給 🟣 立希，保留同一工作項目的重試 ID，
+合流時核對 review 與驗證對應同一份變更。任何修改都會使原驗證結果失效。
+
 ## 交棒契約
 
 Maigo 的 MyGO!!!!! 感來自「每個人用自己的方式把下一個人推到正確位置」，不是靠台詞堆疊。

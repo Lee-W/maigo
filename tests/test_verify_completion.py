@@ -1092,3 +1092,23 @@ def test_all_failure_classes_use_explicit_scope(tmp_path, monkeypatch, failure):
     assert verify_completion.PREMISE_CHECK_HINT in second.reason
     assert verify_completion.PREMISE_CHECK_HINT not in first.reason
     assert "RETRY LIMIT" not in other.reason
+
+
+@pytest.mark.parametrize(
+    ("project", "default"),
+    [("go.mod", ["go", "test", "./..."]), ("uv.lock", ["uv", "run", "pytest"])],
+)
+def test_known_failures_only_change_automatic_flags(
+    tmp_path, monkeypatch, project, default
+):
+    (tmp_path / project).touch()
+    config = tmp_path / ".claude"
+    config.mkdir()
+    (config / "known-test-failures").write_text("old\n")
+    monkeypatch.setattr(verify_completion.shutil, "which", lambda tool: tool)
+    monkeypatch.setattr(verify_completion, "run_command", lambda cmd, cwd: (0, ""))
+    assert verify_completion.run_verification(tmp_path).command == default
+    assert verify_completion.run_verification(tmp_path, "pytest -x").command == [
+        "pytest",
+        "-x",
+    ]

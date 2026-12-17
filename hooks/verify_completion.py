@@ -383,6 +383,7 @@ def run_verification(
         if command is not None
         else read_config_line(claude_dir / "test-command")
     )
+    known = read_known_failures(claude_dir / "known-test-failures")
     try:
         cmd = (
             shlex.split(custom_cmd)
@@ -403,11 +404,14 @@ def run_verification(
             "unavailable", "立希 (Taki)：偵測不到可執行的 test 設定，未驗證"
         )
 
+    # An allowlisted failure must not stop discovery of later regressions.
+    if known and custom_cmd is None:
+        cmd = [arg for arg in cmd if arg not in {"-x", "-failfast"}]
+
     if retry_scope is not None:
         retry_scope = RetryScope(
             retry_scope.run_id, retry_scope.task_id, json.dumps(cmd)
         )
-    known = read_known_failures(claude_dir / "known-test-failures")
     exit_code, output = run_command(cmd, cwd)
 
     def result(status: VerificationStatus, reason: str) -> VerificationResult:

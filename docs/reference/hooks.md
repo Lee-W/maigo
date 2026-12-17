@@ -460,7 +460,9 @@ block reason 加上 `⚠️ RETRY LIMIT REACHED (Soyo):`。APPROVED 寫入空 ke
 
 ## Explicit task verification
 
-`quick` 在所有宿主都明確執行以下 CLI；不需要 lifecycle hooks、subagents 或特定模型。
+`quick` 由 orchestrator 在 review 通過後執行，`go` 由 🟣 立希在 review 通過後執行，
+`team` 依宿主能力與 review 並行或依序執行。無 subagent 時由 orchestrator 接手。
+以下路徑分別取自本次載入的 plugin root 和目標 worktree。所有宿主都明確執行以下 CLI；不需要 lifecycle hooks、subagents 或特定模型。
 `--cwd` 必須指向本次工作目錄，即使該 repo 乾淨、工作已 commit，也會執行驗證。
 
 ```bash
@@ -487,13 +489,15 @@ python3 /path/to/maigo/scripts/verify_task.py --cwd /path/to/project \
 舊的無 scope 紀錄保留供 doctor 歷史統計，不用來觸發當前任務的 retry limit。
 
 
-| status | CLI exit | 意義 |
+| status | CLI exit | 處理方式 |
 |---|---|---|
-| `passed` | 0 | 該次驗證 command exit 0 |
-| `failed` | 1 | 測試或 collection／設定檢查失敗 |
-| `unavailable` | 2 | 無 runner／測試設定、無法啟動、逾時、或 host build env 失敗 |
-| `skipped` | 3 | `.claude/skip-test-verification` 已設定原因，沒有執行測試 |
-| `known_failures` | 4 | command 非零，能解析的失敗都在已知失敗名單中 |
+| `passed` | 0 | 仍須 review 通過，另跑必要的 lint、型別、文件及其他檢查 |
+| `failed` | 1 | 將實際失敗 output 交給 🎀 愛音；修復後重跑 review 和驗證 |
+| `unavailable` | 2 | 回報缺少 runner、設定、逾時或環境問題，排除後重跑 |
+| `skipped` | 3 | 附跳過原因，標示未驗證。先讀 `.claude/skip-test-verification`，若為過期的 review-only 標記且本次要落地程式碼，告知使用者後移開標記並重跑 |
+| `known_failures` | 4 | 列出已知失敗和實際非零 exit code，不能宣稱全綠 |
+
+後兩者僅能按使用者已授權的例外政策收尾。保留實際 command、cwd、exit code 和 output。
 
 `--command` 優先於 `.claude/test-command`，以 argv 解析，沒有 shell expansion。
 既有 skip 設定仍生效。未指定 command 時沿用以下 Stop hook 的 runner 偵測與設定。
@@ -535,6 +539,8 @@ hook 就放行並略過 test 驗證，避免在 subagent 編輯到一半時跑�
 | 都沒有 | 跳過（no-op approve） |
 
 `-x` / `-failfast` 是讓單一失敗就停的旗標，省下 90s timeout 餘額給 parsing & emit。
+若 `known-test-failures` 有有效項目，自動偵測會移除這兩個旗標，避免已知失敗遮住後面的新失敗。
+自訂指令保留原參數，請自行確認是否需要跑完整套測試。
 `cargo test` 本身對編譯錯誤即 abort，`npm test` 的 script 是 user-defined，這兩個不強加旗標。
 
 ### 設定檔（放在 user 專案的 `.claude/` 下）

@@ -188,3 +188,20 @@ def test_incomplete_retry_scope_is_rejected(tmp_path, extra):
     )
     assert proc.returncode == 2
     assert not (tmp_path / ".maigo").exists()
+
+
+def test_known_failure_does_not_hide_later_regression(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(Path(sys.executable).parent))
+    (tmp_path / "pyproject.toml").touch()
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_demo.py").write_text(
+        "def test_old(): assert False\ndef test_new(): assert False\n"
+    )
+    config = tmp_path / ".claude"
+    config.mkdir()
+    (config / "known-test-failures").write_text("tests/test_demo.py::test_old\n")
+    rc, result = verify(tmp_path)
+    assert result["status"] == "failed", result
+    assert rc == 1
+    assert "tests/test_demo.py::test_new" in result["reason"]
