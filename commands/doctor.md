@@ -57,7 +57,14 @@ allowed-tools: Bash(gh --version:*), Bash(gh auth status:*), Bash(python3:*), Ba
 
 1. **Orchestrator**：
    - 執行 `gh --version` 與 `gh auth status`。
-   - 執行 `python3 --version`。
+   - 執行 `python3 --version`。從本次載入的 command 或 router 路徑定位 plugin root，
+     執行 `python3 "<plugin-root>/scripts/doctor_runtime.py" --host <claude|codex>`。
+     已知本機 Maigo 原始碼位置時加 `--checkout "<path>"`，在 Maigo 根目錄執行時可自動比對。
+     下文所有 `${CLAUDE_PLUGIN_ROOT}` 在 Codex 都用同一個實際 plugin root 代入。
+   - 列出宿主、plugin root、磁碟版本、checkout 版本與比對結果。版本或 build 不同時提醒核對安裝來源、
+     更新後重開 session。未提供 checkout 時標示無法比對。同版本也無法證明 session 快照已更新。
+     列出 manifest 設定的 hook 事件（不推定已執行），以及 `verify_task.py` 是否存在。
+     Codex 須顯式執行 review 和驗證，Claude Code 的 Stop 也不能代替任務驗證。
    - 檢查 `~/.config/maigo/memory/` 路徑。
 2. **立希 (Taki)**：
    - 執行專案偵測。
@@ -89,6 +96,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/token_usage_summary.py" --root "$PWD"
 # Maigo Doctor Report
 
 ## 🟢 環境 (Environment)
+- 宿主與 plugin 位置、版本比對、hook 事件、顯式驗證 CLI 可用性
 - [x] Python 3.13.0 — OK
 - [ ] gh CLI — Not found or not logged in. (建議：安裝 gh 並跑 gh auth login)
 - [x] git — OK
