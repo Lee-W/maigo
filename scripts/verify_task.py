@@ -11,7 +11,7 @@ import argparse
 import json
 import sys
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -44,8 +44,7 @@ def main() -> None:
         parser.error("run and task IDs must not be empty")
     scope = RetryScope(args.run_id or uuid4().hex, args.task_id or "verification")
     cwd = args.cwd.resolve()
-    # Standalone entry points may run under macOS's system Python 3.9.
-    started_at = datetime.now(timezone.utc).isoformat()  # noqa: UP017
+    started_at = datetime.now(UTC).isoformat()
     result = (
         run_verification(cwd, args.command, retry_scope=scope)
         if cwd.is_dir()
@@ -59,7 +58,7 @@ def main() -> None:
                 "run_id": scope.run_id,
                 "task_id": scope.task_id,
                 "started_at": started_at,
-                "finished_at": datetime.now(timezone.utc).isoformat(),  # noqa: UP017
+                "finished_at": datetime.now(UTC).isoformat(),
                 **asdict(result),
             },
             ensure_ascii=False,

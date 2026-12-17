@@ -1791,16 +1791,7 @@ class TestTakiAuditThroughMain:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(
-    not Path("/usr/bin/python3").exists(), reason="no macOS system python3"
-)
-def test_hook_cli_imports_and_runs_under_system_python(tmp_path):
-    # Review of the first Step 7 version: `from datetime import UTC` exists only on
-    # Python 3.11+, so on macOS system Python 3.9 the whole hook (every role, every
-    # block rule) died with ImportError and exit 1. The project's own interpreter is
-    # 3.13, so no other test could notice. This runs the real command-line entry
-    # under the oldest interpreter the hooks promise to support, on a payload that
-    # reaches the audit log write (the code path that needs the timestamp).
+def test_hook_cli_writes_audit_log(tmp_path):
     transcript = _write_transcript(tmp_path, [_bash("git status --short")])
     payload = {
         "agent_type": "maigo:Taki",
@@ -1812,7 +1803,7 @@ def test_hook_cli_imports_and_runs_under_system_python(tmp_path):
     }
     hook = Path(tqc.__file__).resolve()
     proc = subprocess.run(
-        ["/usr/bin/python3", str(hook)],
+        [sys.executable, str(hook)],
         input=json.dumps(payload),
         capture_output=True,
         text=True,

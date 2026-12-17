@@ -41,6 +41,9 @@ Maigo 把五位團員的性格特質映射到開發角色，讓你即使迷失�
 | `gh` CLI | 任意 | 選用——review GitHub PR URL 時 |
 | `pre-commit` | 任意 | 選用——只在貢獻 Maigo 本身時需要 |
 
+Maigo 直接呼叫宿主 PATH 上的 `python3`。啟動宿主前，請用 `python3 --version` 確認版本至少為 3.13。
+若 macOS 選到舊版系統 Python，請將新版 Python 的執行檔目錄移到 PATH 前面，再重新啟動宿主。
+
 ## 安裝
 
 ```bash

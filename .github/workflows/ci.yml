@@ -5,6 +5,8 @@ on: [push, pull_request]
 jobs:
   ci:
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.13"
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
@@ -13,7 +15,7 @@ jobs:
           enable-cache: true
 
       - name: Install Python
-        run: uv python install 3.13
+        run: uv python install "$UV_PYTHON"
 
       - name: Install dev and docs dependencies
         run: uv sync --group dev --group docs

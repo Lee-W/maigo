@@ -621,7 +621,7 @@ def _audit_taki_commands(
         log_path = _taki_audit_log_path(maigo_root(os.getcwd()))
         log_path.parent.mkdir(parents=True, exist_ok=True)
         row = {
-            "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),  # noqa: UP017
+            "ts": datetime.datetime.now(datetime.UTC).isoformat(),
             "session_id": scope.run_id if scope else None,
             "agent_id": scope.task_id if scope else None,
             "reported": len(reported),

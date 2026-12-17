@@ -56,8 +56,7 @@ def record_and_count(
                     continue
                 counts = {key: counts.get(key, 0) + 1 for key in set(values)}
         counts = {key: counts.get(key, 0) + 1 for key in keys}
-        # Standalone CLI also runs under macOS system Python 3.9.
-        ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: UP017
+        ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         entry = {"ts": ts, "scope": scope_data, entry_key: sorted(keys)}
         with log_path.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(entry, ensure_ascii=False) + "\n")

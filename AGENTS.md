@@ -94,10 +94,9 @@ live in [`skills/narration`](skills/narration/SKILL.md).
   與其他 standalone stdlib-only script 用 `python3` 直接執行。`mkdocs` 在 `docs`
   dependency group：環境沒同步過這個 group 時，用
   `uv run --group docs mkdocs build --strict`。
-- **`hooks/` 要能在 Python 3.9 上跑**：hook 由宿主的 `python3` 執行，在 macOS 可能是系統附的
-  3.9；`pyproject.toml` 的 `requires-python` 只管 `uv run` 的環境，保護不到 hook。只用 3.9 有的
-  語法與標準函式庫（例：寫 `datetime.timezone.utc`，不寫 `from datetime import UTC`）。import
-  失敗會讓整支 hook 失效，而不是只壞一項檢查。
+- **hooks 與 standalone scripts 的最低版本為 Python 3.13**，與 `pyproject.toml` 一致。
+  宿主直接執行 PATH 上的 `python3`，不會自動使用 `uv run` 的環境。測試啟動 Python
+  子程序時用 `sys.executable`，讓 CI 能以最低支援版本驗證實際入口。
 - **改完 `commands/` 或 `skills/` 要開新 session 才驗得到**：命令與 skill 定義在
   session 開場就被快照，同一個 session 內跑 `/maigo:*` 載到的仍是**改動前**的版本。
   在原 session 裡「試跑看看」等於在驗舊快照——會誤判成「改動沒生效」，更糟的是

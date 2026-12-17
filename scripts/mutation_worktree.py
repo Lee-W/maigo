@@ -179,7 +179,7 @@ def _marker_token(worktree: str | Path) -> str | None:
 
 def _write_marker(dest: Path, top: str, head: str, token: str) -> None:
     git_dir = _git_ok(dest, "rev-parse", "--absolute-git-dir").decode().strip()
-    created = datetime.datetime.now(datetime.timezone.utc)  # noqa: UP017
+    created = datetime.datetime.now(datetime.UTC)
     (Path(git_dir) / MARKER_NAME).write_text(
         json.dumps(
             {
