@@ -5,6 +5,26 @@ All notable changes to Maigo are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## v0.83.0 (2026-12-17)
+
+### BREAKING CHANGE
+
+- Hooks and standalone scripts require Python 3.13 or newer on the host PATH.
+
+### Feat
+
+- **doctor**: compare plugin versions and report host hooks
+
+### Fix
+
+- **evals**: require source evidence and a valid review counterexample
+- **verification**: block pytest errors alongside known failures
+- **verification**: detect regressions after known failures
+
+### Refactor
+
+- **board**: separate refresh stages behind the existing CLI
+
 ## v0.82.0 (2026-12-11)
 
 ### Feat
