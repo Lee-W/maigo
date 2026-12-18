@@ -160,6 +160,12 @@ a subagent, put the rule in the delegation text. Fix only the `#:` lines the cur
 added (check with `git diff <target>...HEAD`); leave pre-existing `#:` comments on the target
 branch alone, even in files you are editing.
 
+### A function returning two or more values that callers unpack by position: consider a named type
+
+Prefer a `NamedTuple` (or a small dataclass) over a bare tuple when a function returns two or more values and the callers unpack them by position. A `tuple[bool, str | None]` return forces every reader to remember which slot means what, and the caller writes `stop, reason = check(...)`. With a named type the caller reads `result.stop` and `result.reason`, and the field names document the contract at the definition.
+
+Limits: this is a preference from one self-review comment ("the return type can be a named tuple or something easier to understand"), not a hard rule. It applies where the caller destructures by position; a two-value return whose names are obvious from the function name, or a return the callers never unpack, does not need it. When the module already has a `NamedTuple` for a similar result, follow its style. Do not widen a review to every bare-tuple return in the file; only the one in the diff was named.
+
 ## Validation and error handling
 
 ### Raise at construction instead of documenting a structural footgun

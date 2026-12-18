@@ -1278,6 +1278,19 @@ Two more red shapes in this recipe have nothing to do with the PR under test:
 
 Measured 2026-10-29: `providers/common/ai/tests/unit` on Airflow 3.2.2 — 4092 passed, 420 skipped.
 
+### Several PRs red with the same error: check `main` and the upstream fix before rebasing
+
+When several PRs (including docs-only or test-only ones) fail the same job with the same error, and the failing line is outside every PR's diff, suspect `main` first.
+
+- **A green `main` does not mean Compat is fine.** `main`'s push run does not include the `Provider distributions tests / Compat <version>` jobs, so an incompatibility between `devel-common` and an older Airflow shows up only on PRs.
+- **Judge an upstream fix by its own CI.** Open the candidate fix PR and see whether its own run turned the same jobs green; being approved is not evidence.
+- **Before the fix merges, rebasing and re-running failed jobs stay red.** Wait for the merge, then rebase, and check that the new base really contains the merge commit.
+- **A green PR may be a stale run.** A PR untouched for days shows green only because it has not yet run on the broken `main`.
+
+Case (2026-12-17): 28 Compat jobs across six PRs failed with `ModuleNotFoundError: No module named 'airflow_shared.secrets_masker'`, coming from `tests_common/test_utils/logs.py` in `devel-common`, outside every diff. Two upstream fixes existed: #79146 was approved but its own Compat 3.0.6 to 3.4.1 were still red; #79198 was awaiting review and its own Compat jobs were all green. An earlier rebase, made before the fix merged, stayed red and was wasted.
+
+How to apply: when told "CI is red, fix it", fetch the logs of each failing job, compare the error and whether it lies outside the diff; if it does, check `main` and the fix PRs and tell the user which one to wait for, instead of rebasing first.
+
 ### A test fixture, skip guard or version branch that looks redundant: check the oldest Compat version before deleting it
 
 When a review or fix judges a fixture, skip guard or version branch in a provider test to be redundant, first confirm it is

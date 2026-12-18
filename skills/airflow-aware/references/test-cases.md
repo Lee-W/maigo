@@ -303,3 +303,17 @@ for a hook method that hands a timeout to an `httpx2.MockTransport`-backed clien
 `request.extensions["timeout"]["read"] == <timeout passed in>` and the full `json.loads(request.content)`.
 Mutation check: swap the timeout and add a body key; the matching assertion must go red (observed on
 apache/airflow #75369, Ollama `load()`).
+
+## A PR that adds a skip: keep its scope as narrow as possible, and make the reason true for each test it covers
+
+Scope gate: a PR that adds `skip`, `skipif` or `importorskip` to apache/airflow tests, typically to support a new Python version or an optional dependency (`test-cannot-fail` in the [reviewer-comment taxonomy](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/reviewer-comment-taxonomy.md): a skipped test cannot fail).
+
+Do not accept a module-level `importorskip` when only a few tests in the module need the package; a skipped module loses the coverage of every unrelated test on the new version. Suggest one of:
+
+- a local stand-in class for the package's type, so the test runs without the package;
+- moving the `importorskip` into just the tests that need it;
+- a connection type from a provider that installs on that version.
+
+The reason must also hold for every test the skip is attached to. A new test that copies a neighbor's `skipif` (for example `not AIRFLOW_V_3_1_PLUS` with the reason "caplog only supports structured assertions...") loses coverage on older Airflow for nothing if it only compares substrings of `caplog.messages`, which plain pytest `caplog` also provides. Before reusing an existing skip or version guard on a new test, check that the test uses the thing the reason names; when reviewing, compare each skip with its reason test by test.
+
+Cases (apache/airflow): #74557 (Python 3.15 support; a reviewer asked three times for narrower skips in `test_dbapi.py`, `test_format_handlers.py` and `test_connection_command.py`, with the comment that these tests should keep running on 3.15 without pyodbc); #77638 (a copied `skipif` taken off three tests in review round five).
