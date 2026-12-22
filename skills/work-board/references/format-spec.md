@@ -52,9 +52,10 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
 
 - **🎯 我的下一件**：Rank P0–P7 的 🔀／🐛（你自己開的 PR、你在處理的 issue），**編號清單**
   （`1. [ ]`），第 1 行就是下一件事。自己的工作永遠在檔案最上面，不會被一長串 review 淹沒。
+  已被 approve 的自己的 🔀（`👍`）在 P0–P8 都進這區並排最前，原本會落 ⏳ 的也一樣。
 - **👀 待我 review**：Rank P0–P7 的 👀（別人的 PR，輪到你審），同樣是**編號清單**、獨立從 1 編號。
-  區落點只看 rank 與型別：`section_for(rank, 型別)`——P0–P7 時 👀 進這區、🔀／🐛 進 🎯。
-- **⏳ 等別人**：Rank P8，checkbox 清單、無編號——球不在你手上，這區是查閱，不是待辦。
+  區落點看 rank、型別與是否已 approve：`section_for(rank, 型別, approved)`——P0–P7 時 👀 進這區、🔀／🐛 進 🎯。
+- **⏳ 等別人**：Rank P8（已 approve 的自己的 🔀 除外，它進 🎯），checkbox 清單、無編號——球不在你手上，這區是查閱，不是待辦。
   區內自己的（🔀／🐛）排前面、再排 👀，各群內 `updatedAt` 降序。
 - **✅ 最近結案**：Rank P9，checkbox 清單、無編號，有保留期與筆數上限（見〈排序〉：別人的 PR 3 天、自己的 7 天、最多 10 行；
   待盤點未完成的行最多再留到 30 天）。
@@ -105,7 +106,7 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
   其餘含 `→`／`Δ` 算 1），預算 80 欄；超出時**先拿掉 `→動作`**（狀態詞本身已大致說明下一步），規模保留；
   帶**結果**的列相反：結果優先於規模，超出時先拿掉 `+A/-D`，結果與 `上次 ` 前綴永不截（規模可以從 GitHub 看到；
   `上次` 一旦被縮掉，舊 head 的 verdict 會被讀成現況）；
-  旁註、作者、細節檔、title 一律不截（title 不截斷是既有規則；旁註是手寫事實）。所以預算是盡力而為，不是硬上限——
+  旁註、作者、badges（含 `👍`）、細節檔、title 一律不截（title 不截斷是既有規則；旁註是手寫事實）。所以預算是盡力而為，不是硬上限——
   一行帶超長旁註時仍可能超過，這是刻意的。欄寬是近似值，不是 nvim 實際欄寬。
 - **旁註**（沿用 review board 慣例，optional）：branch 名、closed 理由、linked PR、DRAFT、
   他人 review decision 這類「per-item 事實」寫在狀態詞後面的括弧裡
@@ -119,8 +120,8 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
   舊行缺作者視為待遷移，刷新時必補；補不到（gh 沒給、前一輪也沒有）就標 `作者待補`，不臆造 login、
   不留光禿的 `@`。其餘消費者（`plan`／`snapshot` 等）讀到缺 `@` 又沒標 `作者待補` 的行會報錯；只有 `refresh`
   讀現檔時放寬，好把作者補回去。作者補到後，下一輪刷新會拿掉 `作者待補`。
-- **badges**（`🧠`/`💤`/`🔖`，optional）：緊接在貢獻者（缺值時為旁註）之後、`→動作`／結果／規模／結案日期與 ` — ` 之前，用一個空格分隔；
-  §2 vocabulary 表下方有各自的觸發規則。
+- **badges**（`👍`/`🧠`/`💤`/`🔖`，optional）：緊接在貢獻者（缺值時為旁註）之後、`→動作`／結果／規模／結案日期與 ` — ` 之前，用一個空格分隔；
+  寫出順序固定 `👍🧠🔖💤`。§2 vocabulary 表下方有各自的觸發規則。
 - **細節檔路徑（必填、行尾最後一欄、裸相對路徑、不加反引號）**：相對 board.md 所在的 `.maigo/`，由
   [`detail_path()`](https://github.com/Lee-W/maigo/blob/main/scripts/board_state.py)
   算出——同 repo 是 `i/<n>.md`，跨 repo 是 `i/<repo>-<n>.md`。**不加反引號**：這是行文法的
@@ -147,6 +148,10 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
   且現在是 `有新 comment` 時，刷新取消勾並在沒有 `🧠` 時補 `🔖`（這輪意見還沒處理，舊的勾不能留著）。
   別人的新活動若被更前面的狀態（CI 紅、衝突、CHANGES_REQUESTED、WIP）遮住而沒重置，`others_activity_at`
   不前進，等狀態轉回 `有新 comment` 時仍會重置；使用者自己取消勾後才照常前進。
+- **👍 標記**：自己的 🔀（含接棒）已被 approve：`reviewDecision == APPROVED`，或它不是
+  `CHANGES_REQUESTED` 而有寫入權限的人 approve，且沒有任何有寫入權限者的最新立場是要求修改（判定見 [classification](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/classification.md)）。
+  衍生值：每次刷新從 gh 資料重算，撤銷就拿掉；手打在別的列上的會被移除，手刪的會補回。抓不到與排除的列沿用舊行的值，
+  落到 ✅ 時拿掉。
 - **🧠 標記**：學習盤點已完成，不重複學。
 - **🔖 標記**：待學習盤點——👀 行被勾（含 `--reviewed`）時加上，跨刷新保留，所以後來自動取消勾也
   不會吃掉學習訊號；`--learn` 完成後換成 `🧠`。
@@ -276,14 +281,16 @@ rank 決定排序與所在 section，10 級由緊急到不急：P0 最急，P9 �
 triage verdict 沿用 [`strict-triage`](https://github.com/Lee-W/maigo/blob/main/skills/strict-triage/SKILL.md)、
 review verdict 沿用 [`strict-review`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/SKILL.md)，不另造詞。
 
-**badge（正交於狀態詞，不佔 rank）**：`🧠` 已完成學習盤點；`🔖` 待學習盤點；`💤` stale——`updatedAt`
-逾 14 天（`scripts/board_state.py --stale-days` 可調），提示這顆球可能被遺忘，不改變 rank / section。
+**badge（正交於狀態詞，不佔 rank）**：`👍` 自己的 PR 已被 approve；`🧠` 已完成學習盤點；`🔖` 待學習盤點；`💤` stale——`updatedAt`
+逾 14 天（`scripts/board_state.py --stale-days` 可調），提示這顆球可能被遺忘。`🧠`／`🔖`／`💤` 不改變
+rank / section；`👍` 不改 rank，但會影響分區與排序（見〈排序〉）。
 都寫在旁註之後、` — ` 之前，例：`🎯 1. [ ] 🔀 WIP 🧠💤 — <title> i/12.md`。
 
 
 ### 排序
 
-- 🎯／👀 區：**rank 升序 → 同 rank 內加權（boost）升序 → `updatedAt` 升序**——排名先分先後，
+- 🎯／👀 區：**已 approve 的 🔀（`👍`）在前 → rank 升序 → 同 rank 內加權（boost）升序 → `updatedAt` 升序**——
+  `👍` 是唯一跨 rank 的排序鍵（只會出現在 🎯），其餘排名先分先後，
   同一級內先看使用者設定的加權，再看最久沒動的（沿用舊「責任感排序」的精神，但改成明確的
   `updatedAt`）。編號 `1. 2. 3.` 就是這個排序結果，排名本身不顯示在行內。
 - **同 rank 內加權**（使用者可設定）：只在同一個 rank 內調整先後，**不改 rank、不改 section**，
@@ -333,7 +340,7 @@ review verdict 沿用 [`strict-review`](https://github.com/Lee-W/maigo/blob/main
 - **接棒清單（`board-takeover.txt`）**：你接手別人開的 PR 自己做完時，把它登記在
   `<maigo-root>/.maigo/board-takeover.txt`（只有 repo 層，沒有使用者層）。清單內且還開著的 PR 刷新時一律當 🔀
   （「你負責做完」），落在 🎯；作者不是你、原本會落 ⏳ 的情況（`CI 等待`、`等 review`）改顯示 `接棒`（P5），
-  衝突、CI 紅、有新 comment 等卡住的狀態照舊。結案後照 🔀 的 7 天保留進 ✅。從清單拿掉後，作者不是你的 🔀
+  衝突、CI 紅、有新 comment 等卡住的狀態照舊。已 approve 的接棒 PR 照樣標 `👍` 置頂（你自己給過的 approve 也算）。結案後照 🔀 的 7 天保留進 ✅。從清單拿掉後，作者不是你的 🔀
   下次刷新自動回 👀。清單裡有、板上沒有的 PR 只在摘要警告，不會自動加入（用 `/maigo:board <ref>` 加）。
   是 issue 的項目略過並警告。
 

@@ -329,6 +329,156 @@ class TestClassifyOwnPr:
 # ---------------------------------------------------------------------------
 
 
+def _review(
+    state="APPROVED",
+    login="kaxil",
+    association="MEMBER",
+    at="2026-09-02T00:00:00Z",
+    **kw,
+):
+    return {
+        "author": {"login": login},
+        "authorAssociation": association,
+        "state": state,
+        "submittedAt": at,
+        **kw,
+    }
+
+
+def _own_meta(*reviews, **kw):
+    return {
+        "state": "OPEN",
+        "author": {"login": "me"},
+        "reviewDecision": "",
+        "reviews": list(reviews),
+        **kw,
+    }
+
+
+def _own_approved(meta) -> bool:
+    return bs.own_pr_approved(bs.ItemType.OWN_PR, bs.BoardStatus.AWAITING_REVIEW, meta)
+
+
+class TestOwnPrApproved:
+    @pytest.mark.parametrize("association", ["MEMBER", "OWNER", "COLLABORATOR"])
+    def test_member_approval_counts_when_review_decision_is_empty(self, association):
+        meta = _own_meta(_review(association=association))
+        plain = bs.classify(bs.ItemType.OWN_PR, _own_meta(), None, you="me")
+        result = bs.classify(bs.ItemType.OWN_PR, meta, None, you="me")
+        assert _own_approved(meta) is True
+        assert result.section is bs.Section.NEXT
+        assert (result.status, result.rank) == (plain.status, plain.rank)
+        assert plain.section is bs.Section.WAITING
+
+    @pytest.mark.parametrize("association", ["CONTRIBUTOR", "NONE", None])
+    def test_approval_without_write_access_does_not_count(self, association):
+        review = _review(association=association)
+        if association is None:
+            del review["authorAssociation"]
+        assert _own_approved(_own_meta(review)) is False
+
+    def test_same_reviewer_changes_requested_after_approval_revokes_it(self):
+        meta = _own_meta(
+            _review(),
+            _review("CHANGES_REQUESTED", at="2026-09-03T00:00:00Z"),
+        )
+        assert _own_approved(meta) is False
+
+    def test_dismissed_review_does_not_count(self):
+        assert _own_approved(_own_meta(_review("DISMISSED"))) is False
+
+    def test_comment_after_approval_keeps_it(self):
+        meta = _own_meta(
+            _review(), _review("COMMENTED", at="2026-09-03T00:00:00Z")
+        )  # fmt: skip
+        assert _own_approved(meta) is True
+
+    def test_approval_on_an_old_head_still_counts(self):
+        meta = _own_meta(_review(commit={"oid": "a" * 40}), headRefOid="b" * 40)
+        assert _own_approved(meta) is True
+
+    @pytest.mark.parametrize("newest_listed_first", [True, False])
+    @pytest.mark.parametrize(
+        ("newest", "oldest", "expected"),
+        [
+            ("APPROVED", "CHANGES_REQUESTED", True),
+            ("CHANGES_REQUESTED", "APPROVED", False),
+        ],
+    )
+    def test_latest_review_wins_regardless_of_list_order(
+        self, newest, oldest, expected, newest_listed_first
+    ):
+        # as strings the +08:00 stamp sorts later, as instants it is an hour earlier
+        reviews = [
+            _review(newest, at="2026-09-03T01:00:00Z"),
+            _review(oldest, at="2026-09-03T08:00:00+08:00"),
+        ]
+        if not newest_listed_first:
+            reviews.reverse()
+        assert _own_approved(_own_meta(*reviews)) is expected
+
+    def test_another_reviewers_change_request_blocks_the_mark(self):
+        meta = _own_meta(_review(), _review("CHANGES_REQUESTED", login="dave"))
+        assert _own_approved(meta) is False
+
+    def test_review_without_author_is_skipped(self):
+        meta = _own_meta({**_review("CHANGES_REQUESTED"), "author": None}, _review())
+        assert _own_approved(meta) is True
+
+    @pytest.mark.parametrize("reviews", [[], None])
+    def test_review_decision_overrides_reviews(self, reviews):
+        approved = _own_meta(reviewDecision="APPROVED", reviews=reviews)
+        blocked = _own_meta(_review(), reviewDecision="CHANGES_REQUESTED")
+        assert _own_approved(approved) is True
+        assert _own_approved(blocked) is False
+
+    @pytest.mark.parametrize(
+        ("meta", "status"),
+        [
+            ({"statusCheckRollup": [{"status": "IN_PROGRESS"}]}, "CI 等待"),
+            ({}, "等 review"),
+            ({"mergeable": "CONFLICTING"}, "有衝突"),
+            ({"statusCheckRollup": [{"conclusion": "FAILURE"}]}, "CI 紅"),
+            ({"isDraft": True}, "WIP"),
+            ({"author": {"login": "someone"}}, "接棒"),
+        ],
+    )
+    def test_approved_waiting_statuses_move_to_next(self, meta, status):
+        (result,) = bs.evaluate_items(
+            [{"type": "🔀", "gh_meta": _own_meta(_review(), **meta)}],
+            you="me",
+            repo="o/r",
+            maigo_root="",
+            now=datetime(2026, 9, 4, tzinfo=timezone.utc),
+        )
+        assert (result["status"], result["section"]) == (status, "🎯")
+        assert result["badges"] == ["👍"]
+
+    @pytest.mark.parametrize(
+        ("item_type", "meta"),
+        [
+            ("👀", {"author": {"login": "carol"}}),
+            ("🐛", {}),
+            ("🔀", {"state": "MERGED"}),
+            ("🔀", {"state": "CLOSED"}),
+        ],
+    )
+    def test_approval_ignored_for_review_prs_issues_and_closed(self, item_type, meta):
+        def evaluate(gh_meta):
+            (result,) = bs.evaluate_items(
+                [{"type": item_type, "gh_meta": gh_meta}],
+                you="me",
+                repo="o/r",
+                maigo_root="",
+                now=datetime(2026, 9, 4, tzinfo=timezone.utc),
+            )
+            return result["section"], result["badges"]
+
+        section, badges = evaluate(_own_meta(_review(), **meta))
+        assert "👍" not in badges
+        assert section == evaluate(_own_meta(**meta))[0]
+
+
 class TestClassifyReviewPr:
     def test_merged(self):
         result = _classify(

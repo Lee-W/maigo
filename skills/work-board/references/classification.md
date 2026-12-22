@@ -64,6 +64,16 @@ echo '[{"type": "🐛", "gh_meta": {"state": "OPEN"}, "prior_status": null}]' \
 | 其他（最後活動是你） | `等 review` | ⏳ | P8 |
 | 作者不是你（接棒）且落在上面最後兩列 | `接棒` | 🎯 | P5 |
 
+**已 approve（`👍`）**：另外判定，不改狀態詞與 rank，只改分區與排序（`own_pr_approved()`）。由上往下第一個命中：
+
+1. 不是 🔀，或狀態是 `merged`／`closed`：否。
+2. `reviewDecision == CHANGES_REQUESTED`：否；`reviewDecision == APPROVED`：是。
+3. 其餘（含 `REVIEW_REQUIRED` 與空字串）看 `reviews`：只取 `authorAssociation` 為 `MEMBER`／`OWNER`／`COLLABORATOR`
+   的 `APPROVED`／`CHANGES_REQUESTED`／`DISMISSED`，每人取最新一筆。任一人最新是 `CHANGES_REQUESTED` 則否，
+   否則任一人最新是 `APPROVED` 就是；approve 落在舊 head 也算。
+
+是的話，P0–P8 一律進 🎯 並排最前。approve 本身也是「別人的 review」，所以你的 PR 被 approve 之後你沒回過話時，狀態詞會是 `有新 comment`。
+
 **👀 在審的 PR**：
 
 | 條件 | 狀態 | section | rank |

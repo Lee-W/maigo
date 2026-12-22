@@ -7,6 +7,7 @@ the pure `classify()` transition function, `ALLOWED_TRANSITIONS` — the
 declarative transition graph a property test checks `classify()` against —
 以及 `detail_path()`：把 issue/PR URL 算成 `.maigo/i/<slug>.md` 細節檔路徑的正典。
 完整的 `next_action` 與規模 `Δ+A/-D` 不進 board 索引行，是細節檔（`.maigo/i/<slug>.md`）的資料來源；
+自己的 🔀 已被 approve（`own_pr_approved()`）時 `badges` 帶 `👍`，section 一律是 🎯（結案除外）。
 行動區（🎯／👀）的索引行只帶短版——`short_action`（≤6 顯示欄的動作字詞）與 `size`
 （`+A/-D`，滿千縮成 `k`）；👀 區與「🔀 有新 comment」的列改以 `result`（本地 review verdict／
 對方 review 決定，見 `result_label()`）取代 `→動作`。完整版放細節檔是因為索引行有 80 欄預算，一條指令放不下。
@@ -105,7 +106,7 @@ class Rank(IntEnum):
 
 
 class Section(str, Enum):
-    """board.md 的四個區塊。永遠由 rank 與型別推導，不獨立儲存。"""
+    """board.md 的四個區塊。永遠由 rank、型別與是否已 approve 推導，不獨立儲存。"""
 
     NEXT = "🎯"
     REVIEW = "👀"
@@ -201,6 +202,15 @@ RESULT_APPROVED = "已核准"
 RESULT_CHANGES_REQUESTED = "要求修改"
 RESULT_LAST_PREFIX = "上次 "
 RESULT_WORDS = (*RESULT_VERDICTS, RESULT_APPROVED, RESULT_CHANGES_REQUESTED)
+
+# 索引行的 badges：唯一來源。順序即寫出順序，`👍`（自己的 PR 已被 approve）排最前。
+APPROVED_BADGE = "👍"
+BADGE_ORDER = f"{APPROVED_BADGE}🧠🔖💤"
+
+# `authorAssociation` 視為有寫入權限的值；只有這些人的 approve 算數
+_WRITE_ASSOCIATIONS = frozenset({"MEMBER", "OWNER", "COLLABORATOR"})
+# 會改變一位 reviewer 立場的 review 狀態；`COMMENTED`／`PENDING` 不參與
+_STANCE_STATES = frozenset({"APPROVED", "CHANGES_REQUESTED", "DISMISSED"})
 
 
 def format_size(additions: object, deletions: object) -> str | None:
@@ -336,11 +346,13 @@ _STATUS_META: dict[BoardStatus, StatusMeta] = {
 assert set(_STATUS_META) == set(BoardStatus), "每個 BoardStatus 都必須有 rank"
 
 
-def section_for(rank: Rank, item_type: ItemType) -> Section:
+def section_for(rank: Rank, item_type: ItemType, approved: bool = False) -> Section:
     """
     (Rank, 型別) → section：P0–P7 中 👀 進 `REVIEW`、🔀／🐛 進 `NEXT`；
-    P8 進 ⏳、P9 進 ✅（不分型別）。
+    P8 進 ⏳、P9 進 ✅（不分型別）。例外：`approved` 的 🔀 在 P0–P8 一律進 `NEXT`。
     """
+    if approved and item_type is ItemType.OWN_PR and rank <= Rank.P8:
+        return Section.NEXT
     if rank <= Rank.P7:
         return Section.REVIEW if item_type is ItemType.REVIEW_PR else Section.NEXT
     if rank == Rank.P8:
@@ -689,6 +701,39 @@ def _classify_own_pr(gh_meta: dict, you: str) -> BoardStatus:
     return BoardStatus.AWAITING_REVIEW
 
 
+def own_pr_approved(item_type: ItemType, status: BoardStatus, gh_meta: dict) -> bool:
+    """
+    自己的 🔀 是否已被有寫入權限的人 approve（不分 head 新舊）。
+
+    `reviewDecision` 有明確結論（`APPROVED`／`CHANGES_REQUESTED`）就照它；否則看個別
+    review：每位寫入者取最新一筆立場，任一人要求修改即不算，其餘有人 approve 就算。
+    """
+    if item_type is not ItemType.OWN_PR:
+        return False
+    if status in (BoardStatus.MERGED, BoardStatus.CLOSED):
+        return False
+    decision = gh_meta.get("reviewDecision")
+    if decision in ("APPROVED", "CHANGES_REQUESTED"):
+        return decision == "APPROVED"
+    latest: dict[str, tuple[datetime, str]] = {}
+    for review in gh_meta.get("reviews") or []:
+        login = (review.get("author") or {}).get("login")
+        stamp = review.get("submittedAt") or review.get("createdAt")
+        state = review.get("state")
+        if (
+            not login
+            or not stamp
+            or state not in _STANCE_STATES
+            or review.get("authorAssociation") not in _WRITE_ASSOCIATIONS
+        ):
+            continue
+        when = _parse_ts(stamp)
+        if login not in latest or when >= latest[login][0]:
+            latest[login] = (when, state)
+    states = {state for _, state in latest.values()}
+    return "APPROVED" in states and "CHANGES_REQUESTED" not in states
+
+
 def _classify_review_pr(
     gh_meta: dict,
     prior_status: BoardStatus | None,
@@ -780,7 +825,9 @@ def classify(
         raise ValueError(f"unknown item_type: {item_type!r}")
     meta = _STATUS_META[status]
     return ClassifyResult(
-        section=section_for(meta.rank, item_type),
+        section=section_for(
+            meta.rank, item_type, own_pr_approved(item_type, status, gh_meta)
+        ),
         rank=meta.rank,
         status=status,
         next_action=meta.next_action,
@@ -1025,6 +1072,8 @@ def evaluate_items(
             item_type, gh_meta, prior_status, you, local_verdict_at, review
         )
         badges = compute_badges(gh_meta, now, stale_days)
+        if own_pr_approved(item_type, result.status, gh_meta):
+            badges.insert(0, APPROVED_BADGE)
 
         next_action = result.next_action
         short_action = _STATUS_META[result.status].short_action

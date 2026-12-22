@@ -1079,6 +1079,28 @@ def test_render_line_keeps_size_and_title_when_over_budget():
     assert board_state_width(head + " i/1.md") > refresh.LINE_BUDGET  # best effort
 
 
+def test_render_line_puts_approved_badge_first():
+    line = refresh.render_line(
+        **_fields(type="🔀", status="CI 等待", badges=["💤", "👍", "🧠"])
+    )
+    assert line == "1. [ ] 🔀 CI 等待 @octocat 👍🧠💤 — t i/1.md"
+    parsed = sync.parse_board(_as_board(line))
+    assert parsed["errors"] == []
+    assert _render(parsed["lines"][0]) == line
+
+
+def test_over_budget_row_keeps_approved_badge():
+    # 80 columns with the action and no badge: the badge alone pushes it over
+    fields = _fields(
+        type="🔀", status="CHANGES_REQUESTED", author="a" * 25, action="解衝突",
+        size="+10/-2", detail="i/12345.md",
+    )  # fmt: skip
+    assert "→解衝突" in refresh.render_line(**fields)
+    line = refresh.render_line(**{**fields, "badges": ["👍"]})
+    assert "→" not in line
+    assert "👍 +10/-2" in line
+
+
 def test_line_without_new_fields_still_parses():
     text = (
         "## 🎯 我的下一件（1）\n\n"
@@ -1589,6 +1611,213 @@ def test_w7_utf8_bom_at_file_start_is_ignored(tmp_path, gh):
     )
     assert run_cli(tmp_path, "--apply", "--no-discovery") == 0
     assert focus_order(tmp_path) == [3, 1, 2, 4]
+
+
+# --- approved own PRs: badge and section ---------------------------------------
+
+
+def approval(state="APPROVED", at="2026-09-29T00:00:00Z"):
+    return {
+        "author": {"login": "kaxil"},
+        "authorAssociation": "MEMBER",
+        "state": state,
+        "submittedAt": at,
+    }
+
+
+PENDING_CI = [{"status": "IN_PROGRESS"}]
+# your reply after the approval; without it the approval counts as `有新 comment`
+REPLIED = [{"author": {"login": YOU}, "createdAt": "2026-09-29T01:00:00Z"}]
+
+
+def waiting_row(n, badges=""):
+    """A ⏳ 🔀 line of yours; `badges` sits after the author, where the board writes it."""
+    return f"- [ ] 🔀 CI 等待 @me{badges} i/{n}.md — Title {n}"
+
+
+def setup_own_pr(root, gh, *, badges="", **meta):
+    write_board(root, board_text(wait=[waiting_row(1, badges)]))
+    put_detail(root, 1)
+    meta.setdefault("comments", REPLIED)
+    gh.prs[1] = pr_meta(1, author="me", statusCheckRollup=PENDING_CI, **meta)
+
+
+def apply(root) -> dict[str, list[str]]:
+    assert run_cli(root, "--apply", "--no-discovery") == 0
+    return section_rows(root)
+
+
+def test_approved_waiting_pr_moves_to_next_with_badge(tmp_path, gh):
+    setup_own_pr(tmp_path, gh, reviews=[approval()])
+    sections = apply(tmp_path)
+    (line,) = sections["🎯"]
+    assert "CI 等待 @me 👍" in line
+    assert sections["⏳"] == []
+
+
+def test_unanswered_approval_keeps_new_comment_status_and_gets_badge(tmp_path, gh):
+    setup_own_pr(tmp_path, gh, reviews=[approval()], comments=[])
+    (line,) = apply(tmp_path)["🎯"]
+    assert "有新 comment @me 👍" in line
+
+
+def test_revoked_approval_removes_badge_and_returns_to_waiting(tmp_path, gh):
+    setup_own_pr(tmp_path, gh, reviews=[approval()])
+    apply(tmp_path)
+    gh.prs[1]["reviews"] = [approval("DISMISSED")]
+    sections = apply(tmp_path)
+    assert sections["🎯"] == []
+    (line,) = sections["⏳"]
+    assert "👍" not in line
+
+
+def test_hand_typed_badge_on_unapproved_row_is_dropped(tmp_path, gh):
+    setup_own_pr(tmp_path, gh, badges=" 👍")
+    sections = apply(tmp_path)
+    assert sections["🎯"] == []
+    (line,) = sections["⏳"]
+    assert "👍" not in line
+
+
+def test_unreachable_row_keeps_approved_badge(tmp_path, gh):
+    setup_own_pr(tmp_path, gh, reviews=[approval()])
+    apply(tmp_path)
+    gh.fail = {1}
+    (line,) = apply(tmp_path)["🎯"]
+    assert "抓不到" in line and "👍" in line
+    gh.fail = set()
+    gh.prs[1]["reviews"] = []
+    sections = apply(tmp_path)
+    assert sections["🎯"] == []
+    assert "👍" not in sections["⏳"][0]
+
+
+def test_approved_rows_are_stable_across_two_refreshes(tmp_path, gh):
+    setup_own_pr(tmp_path, gh, reviews=[approval()])
+    apply(tmp_path)
+    board = tmp_path / ".maigo" / "board.md"
+    first = board.read_bytes()
+    assert sync.parse_board(first.decode("utf-8"))["errors"] == []
+    apply(tmp_path)
+    assert board.read_bytes() == first
+
+
+def test_excluded_approved_row_is_pinned_in_next(tmp_path, gh):
+    kept = waiting_row(1, " 👍").replace("- [ ]", "1. [ ]")
+    blocker = row(2, icon="🔀", status="有衝突", author="me")
+    write_board(tmp_path, board_text(focus=[blocker, kept]))
+    put_detail(tmp_path, 1, status="CI 等待")
+    put_detail(tmp_path, 2, status="有衝突")
+    gh.prs[2] = pr_meta(2, author="me", mergeable="CONFLICTING")
+    event = {"url": url(1), "event": "drop", "reason": "drop", "at": RECENT}
+    path = tmp_path / ".maigo" / "_internal" / "board" / "dropped.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(event) + "\n")
+    first, second = apply(tmp_path)["🎯"]
+    assert "CI 等待 @me 👍" in first and first.endswith("i/1.md")
+    assert second.endswith("i/2.md")
+    assert not [c for c in gh.calls if c[:3] == ["gh", "pr", "view"] and url(1) in c]
+
+
+def test_dropped_row_loses_approved_badge(tmp_path, gh):
+    line = "- [ ] 🔀 merged @me 👍 i/1.md — Title 1"
+    write_board(tmp_path, board_text(done=[line]))
+    put_detail(tmp_path, 1, status="merged")
+    event = {"url": url(1), "event": "drop", "reason": "drop", "at": RECENT}
+    path = tmp_path / ".maigo" / "_internal" / "board" / "dropped.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(event) + "\n")
+    (kept,) = apply(tmp_path)["✅"]
+    assert "👍" not in kept
+
+
+# --- approved own PRs: pinned to the top of 🎯 ----------------------------------
+
+
+def setup_focus(root, gh, specs: dict[int, tuple[str, dict]]):
+    """`{number: (status word on the old line, pr_meta overrides)}`, all your PRs."""
+    focus = [
+        row(n, icon="🔀", status=status, author="me")
+        for n, (status, _) in specs.items()
+    ]
+    write_board(root, board_text(focus=focus))
+    for n, (_, meta) in specs.items():
+        put_detail(root, n)
+        meta = {"author": "me", "updated": f"2026-09-0{n}T00:00:00Z", **meta}
+        gh.prs[n] = pr_meta(n, **meta)
+
+
+APPROVED_PENDING = {
+    "reviews": [approval()],
+    "comments": REPLIED,
+    "statusCheckRollup": PENDING_CI,
+}
+CONFLICTING = {"mergeable": "CONFLICTING"}
+CI_FAILED = {"statusCheckRollup": [{"conclusion": "FAILURE"}]}
+
+
+def test_approved_pr_outranks_unapproved_blockers(tmp_path, gh):
+    setup_focus(
+        tmp_path,
+        gh,
+        {
+            1: ("有衝突", CONFLICTING),
+            2: ("CI 紅", CI_FAILED),
+            3: ("CI 等待", APPROVED_PENDING),
+        },
+    )
+    gh.fail = {2}
+    assert run_cli(tmp_path, "--apply", "--no-discovery") == 0
+    assert focus_order(tmp_path) == [3, 2, 1]  # approved, then 抓不到 (P0), then 有衝突
+
+
+def test_approved_pr_with_conflict_stays_on_top_and_shows_both(tmp_path, gh):
+    setup_focus(
+        tmp_path,
+        gh,
+        {
+            1: ("CI 紅", CI_FAILED),
+            2: ("有衝突", {"reviews": [approval()], **CONFLICTING}),
+        },
+    )
+    first = apply(tmp_path)["🎯"][0]
+    assert first.startswith("1. ") and first.endswith("i/2.md")
+    assert all(part in first for part in ("有衝突", "→解衝突", "👍"))
+
+
+def test_two_approved_prs_order_by_rank_then_boost_then_updated(tmp_path, gh):
+    conflict = {"reviews": [approval()], **CONFLICTING}
+    setup_focus(
+        tmp_path,
+        gh,
+        {
+            1: ("CI 等待", APPROVED_PENDING),
+            2: ("CI 等待", APPROVED_PENDING),
+            3: ("CI 等待", APPROVED_PENDING),
+            4: ("有衝突", conflict),
+        },
+    )
+    (tmp_path / ".maigo" / "board-weights.txt").write_text("title:PR 3\n")
+    assert run_cli(tmp_path, "--apply", "--no-discovery") == 0
+    assert focus_order(tmp_path) == [4, 3, 1, 2]  # rank, boost, oldest-updated
+
+
+def test_unapproved_rows_keep_their_order(tmp_path, gh):
+    setup_weight_prs(tmp_path, gh, AUTHORS)
+    (tmp_path / ".maigo" / "board-weights.txt").write_text("author:kaxil\n")
+    assert run_cli(tmp_path, "--apply", "--no-discovery") == 0
+    before = focus_order(tmp_path)
+    gh.prs[9] = pr_meta(9, author="me", **APPROVED_PENDING)
+    assert run_cli(tmp_path, "--apply", "--no-discovery", "--add", "9") == 0
+    assert focus_order(tmp_path) == [9, *before]
+
+
+def test_approval_on_someone_elses_pr_does_not_reorder_review_section(tmp_path, gh):
+    setup_weight_prs(tmp_path, gh, AUTHORS)
+    gh.prs[4]["reviews"] = [approval()]
+    assert run_cli(tmp_path, "--apply", "--no-discovery") == 0
+    assert focus_order(tmp_path) == [1, 2, 3, 4]
+    assert "👍" not in (tmp_path / ".maigo" / "board.md").read_text()
 
 
 # --- board-takeover: PRs taken over from someone else ---------------------------

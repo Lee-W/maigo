@@ -61,11 +61,11 @@ def compute_boost(row: dict, rules: list[WeightRule]) -> int:
 def sort_rows(
     section: str, rows: list[dict], rules: list[WeightRule] | None = None
 ) -> list[dict]:
-    """🎯/👀: rank asc, boost asc, updated_at asc. ⏳/✅: own rows (🔀/🐛) before 👀 rows,
-    each group updated_at desc (no boost).
+    """🎯/👀: approved own PRs first, then rank asc, boost asc, updated_at asc. ⏳/✅: own
+    rows (🔀/🐛) before 👀 rows, each group updated_at desc (no boost).
 
     Missing time = oldest. Boost only reorders within one rank; it never moves a row
-    across ranks or sections.
+    across ranks or sections. Being approved is the only key that goes across ranks.
     """
 
     def tiebreak(row: dict) -> tuple:
@@ -76,6 +76,7 @@ def sort_rows(
         return sorted(
             rows,
             key=lambda r: (
+                not _is_approved(r["type"], r["badges"]),
                 r["rank"],
                 compute_boost(r, active),
                 _epoch(r.get("updated_at")),
@@ -177,10 +178,15 @@ def _status_rank(status: str) -> int:
         return int(board_state.Rank.P9)
 
 
-def _section_of(item_type: str, rank: int) -> str:
+def _is_approved(item_type: str, badges: list[str]) -> bool:
+    """A row is an approved own PR exactly when it is a 🔀 carrying the badge."""
+    return item_type == "🔀" and board_state.APPROVED_BADGE in badges
+
+
+def _section_of(item_type: str, rank: int, approved: bool = False) -> str:
     """Section glyph for a (type, rank) pair; same rule as `board_state.section_for`."""
     return board_state.section_for(
-        board_state.Rank(rank), board_state.ItemType(item_type)
+        board_state.Rank(rank), board_state.ItemType(item_type), approved
     ).value
 
 
@@ -188,14 +194,22 @@ def _row_from_line(entry: Entry, g: Gathered) -> dict:
     line = entry.line
     assert line is not None
     last_drop = (g.exclusions.get(entry.key) or {}).get("last_drop_at")
+    badges = list(line["badges"])
+    section = _section_of(
+        line["type"],
+        _status_rank(line["status"]),
+        _is_approved(line["type"], badges),
+    )
+    if section == "✅":
+        badges = [b for b in badges if b != board_state.APPROVED_BADGE]
     return {
         "origin": entry.origin, "url": entry.url, "key": entry.key,
         "type": line["type"], "status": line["status"], "note": line["note"],
-        "author": line["author"], "badges": list(line["badges"]),
+        "author": line["author"], "badges": badges,
         "action": line["action"], "result": line["result"], "size": line["size"],
         "ended": line["ended"] or _ended_label({"updatedAt": last_drop}),
         "detail": line["detail"], "title": line["title"], "checked": line["checked"],
-        "section": _section_of(line["type"], _status_rank(line["status"])),
+        "section": section,
         "rank": _status_rank(line["status"]),
         "updated_at": last_drop, "mode": "keep", "gh_meta": None,
     }  # fmt: skip
@@ -236,7 +250,8 @@ def _unreachable_row(entry: Entry, g: Gathered) -> dict:
         row.update(
             error=entry.fetch["error"], status=UNREACHABLE, note=note, action=None,
             result=None,
-            section=_section_of(row["type"], 0), rank=0,
+            section=_section_of(row["type"], 0, _is_approved(row["type"], row["badges"])),
+            rank=0,
             updated_at=None, mode="keep",
         )  # fmt: skip
         return row
@@ -349,6 +364,9 @@ def build(
         badges = {b for b in "🧠🔖" if b in prior}
         if r.get("learn_pending") or (r.get("reset_checkbox") and "🧠" not in prior):
             badges.add("🔖")
+        # derived from this round's gh data only, never carried over from the old line
+        if board_state.APPROVED_BADGE in r["badges"]:
+            badges.add(board_state.APPROVED_BADGE)
         if "💤" in r["badges"]:
             badges.add("💤")
         note = line["note"] if line else None

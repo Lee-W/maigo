@@ -197,6 +197,38 @@ class TestParseBoard:
             size,
         )
 
+    @pytest.mark.parametrize(
+        ("body", "status", "badges", "action", "result", "size"),
+        [
+            ("WIP @me 👍", "WIP", ["👍"], None, None, None),
+            ("CI 等待 @me 👍🧠💤", "CI 等待", ["👍", "🧠", "💤"], None, None, None),
+            ("有衝突 @me 👍 →解衝突 +1/-2", "有衝突", ["👍"], "解衝突", None, "+1/-2"),
+            (
+                "有新 comment @me 👍 已核准",
+                "有新 comment",
+                ["👍"],
+                None,
+                "已核准",
+                None,
+            ),
+        ],
+    )
+    def test_approved_badge_is_read_back(
+        self, body, status, badges, action, result, size
+    ):
+        text = f"## 🎯 下一件\n1. [ ] 🔀 {body} — t i/2120.md\n"
+        parsed = sync.parse_board(text)
+        assert parsed["errors"] == []
+        line = parsed["lines"][0]
+        assert (
+            line["status"],
+            line["badges"],
+            line["action"],
+            line["result"],
+            line["size"],
+            line["detail"],
+        ) == (status, badges, action, result, size, "i/2120.md")
+
     def test_legacy_note_line_still_parses(self):
         text = "## 🎯 下一件\n1. [ ] 👀 待送出（本地 NEEDS_CHANGES） @a →送出 +68/-1 i/2120.md — t\n"
         line = sync.parse_board(text)["lines"][0]

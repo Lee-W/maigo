@@ -104,7 +104,7 @@ _RESULT_PATTERN = (
 _BODY_RE = re.compile(
     r"\s*(?P<note>（[^）]*）)?"
     r"\s*(?:@(?P<author>[A-Za-z0-9_/-]+(?:\[bot\])?))?"
-    r"\s*(?P<badges>(?:[🧠💤🔖]\s*)*)"
+    rf"\s*(?P<badges>(?:[{board_state.BADGE_ORDER}]\s*)*)"
     r"(?:→(?P<action>\S+)\s*)?"
     rf"(?:(?P<result>{_RESULT_PATTERN})(?=\s)\s*)?"
     r"(?:(?P<size>\+\d+(?:\.\d)?k?/-\d+(?:\.\d)?k?)\s*)?"
@@ -294,7 +294,7 @@ def parse_board(text: str, *, allow_missing_author: bool = False) -> dict:
                 "status": status,
                 "note": parsed["note"],
                 "author": parsed["author"],
-                "badges": re.findall(r"[🧠💤🔖]", parsed["badges"]),
+                "badges": re.findall(f"[{board_state.BADGE_ORDER}]", parsed["badges"]),
                 "action": parsed["action"],
                 "result": parsed["result"],
                 "size": parsed["size"],

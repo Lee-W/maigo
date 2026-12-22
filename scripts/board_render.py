@@ -24,7 +24,7 @@ ACTION_SECTIONS = ("🎯", "👀")  # numbered, rank-sorted; the other two are r
 # Display columns budget, measured as if the detail path still sat before ` — ` (the path now
 # closes the line, but the threshold stays where it was; best effort).
 LINE_BUDGET = 80
-BADGE_ORDER = "🧠🔖💤"
+BADGE_ORDER = board_state.BADGE_ORDER
 
 NOTE_MAX = 80
 JUDGMENT_HEADING = "## 判斷"
