@@ -88,6 +88,8 @@ def render_line(
     size: str | None = None,
     ended: str | None = None,
     result: str | None = None,
+    branch: str | None = None,
+    checkout: str | None = None,
 ) -> str:
     """One board line per work-board references/format-spec.md §1「行文法」: `… — [<title> ]<detail>`.
 
@@ -99,6 +101,8 @@ def render_line(
     `result` (review verdict / 已核准, in the `→action` slot) takes priority over size: a row
     with a result drops `+A/-D` first when over budget and never cuts the result (nor its
     `上次 ` prefix, which would turn a stale verdict into a current-looking one).
+    `🌿<branch>[ <checkout>]` closes the head; it is never cut and is not measured against the
+    budget, so adding it changes nothing about what else is dropped.
     """
     prefix = f"{number}. " if number is not None else "- "
     note = _merge_author_pending(note, bool(author))
@@ -122,6 +126,10 @@ def render_line(
             lead = head(action, None)
     elif action and measured(action) > LINE_BUDGET:
         lead = head(None)
+    if branch:
+        lead += f" {board_state.BRANCH_GLYPH}{branch}"
+        if checkout:
+            lead += f" {checkout}"
     clean_title = " ".join(title.split())
     tail = f"{clean_title} {detail}" if clean_title else detail
     return f"{lead} — {tail}".rstrip()
@@ -131,9 +139,10 @@ def render_row(row: dict, number: int | None, section: str) -> str:
     """`render_line` for one row dict (shared by the board body and the summary).
 
     The section decides which derived fields show: `→action` and size only in 🎯/👀,
-    the closing date only in ✅, none in ⏳.
+    the closing date only in ✅, none in ⏳. The branch field shows outside ✅ on PR rows.
     """
     actionable = section in ACTION_SECTIONS
+    local = section != "✅" and row["type"] != "🐛"
     return render_line(
         number=number,
         checked=row["checked"],
@@ -148,6 +157,8 @@ def render_row(row: dict, number: int | None, section: str) -> str:
         result=row.get("result") if actionable else None,
         size=row.get("size") if actionable else None,
         ended=row.get("ended") if section == "✅" else None,
+        branch=row.get("branch") if local else None,
+        checkout=row.get("checkout") if local else None,
     )
 
 

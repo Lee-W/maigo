@@ -207,6 +207,24 @@ RESULT_WORDS = (*RESULT_VERDICTS, RESULT_APPROVED, RESULT_CHANGES_REQUESTED)
 APPROVED_BADGE = "👍"
 BADGE_ORDER = f"{APPROVED_BADGE}🧠🔖💤"
 
+# 索引行的本機 branch／worktree 欄位；parser、renderer、fallback 共用這一份。
+BRANCH_GLYPH = "🌿"
+WORKTREE_GLYPH = "📂"
+NO_WORKTREE = "無worktree"
+NO_LOCAL_BRANCH = "本機無"
+
+
+def displayable_branch(name: object) -> bool:
+    """A branch name that fits one board token and a one-line code span."""
+    return (
+        isinstance(name, str)
+        and bool(name)
+        and name.isprintable()
+        and "`" not in name
+        and not any(c.isspace() for c in name)
+    )
+
+
 # `authorAssociation` 視為有寫入權限的值；只有這些人的 approve 算數
 _WRITE_ASSOCIATIONS = frozenset({"MEMBER", "OWNER", "COLLABORATOR"})
 # 會改變一位 reviewer 立場的 review 狀態；`COMMENTED`／`PENDING` 不參與

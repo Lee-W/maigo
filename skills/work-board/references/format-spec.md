@@ -12,7 +12,7 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
 
 ## 🎯 我的下一件（2）
 
-1. [ ] 🔀 CHANGES_REQUESTED @Lee-W →修改 +286/-74 — Redesign Work Board reading view i/9201.md
+1. [ ] 🔀 CHANGES_REQUESTED @Lee-W →修改 +286/-74 🌿board-reading-view 📂 — Redesign Work Board reading view i/9201.md
 2. [ ] 🐛 待 triage @reporter 💤 →triage — CLI 在空設定檔時會 crash i/9101.md
 
 ## 👀 待我 review（1）
@@ -21,7 +21,7 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
 
 ## ⏳ 等別人（2）
 
-- [ ] 🔀 等 review @Lee-W — Document plugin installation flow i/9202.md
+- [ ] 🔀 等 review @Lee-W 🌿docs/install-flow 📂install-flow — Document plugin installation flow i/9202.md
 - [ ] 🐛 NEEDS_INFO（已請補作業系統與完整 log） @reporter — Hook occasionally exits without output i/9103.md
 
 ## ✅ 最近結案（1）
@@ -76,8 +76,8 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
 本節文法的程式鏡像，由 `tests/test_board_refresh.py` 的 round-trip 測試守著；改文法時兩邊一起改。
 
 ```text
-🎯／👀 區：<n>. [ ] <型別emoji> <狀態詞>[（旁註）] @<contributor>[ <badges>][ →<動作> | <結果>][ +A/-D] — [<title> ]<細節檔路徑>
-⏳ 區：- [ ] <型別emoji> <狀態詞>[（旁註）] @<contributor>[ <badges>] — [<title> ]<細節檔路徑>
+🎯／👀 區：<n>. [ ] <型別emoji> <狀態詞>[（旁註）] @<contributor>[ <badges>][ →<動作> | <結果>][ +A/-D][ 🌿<branch>[ 📂[<worktree 目錄名>] | 無worktree | 本機無]] — [<title> ]<細節檔路徑>
+⏳ 區：- [ ] <型別emoji> <狀態詞>[（旁註）] @<contributor>[ <badges>][ 🌿<branch>[ 📂[<worktree 目錄名>] | 無worktree | 本機無]] — [<title> ]<細節檔路徑>
 ✅ 區：- [ ] <型別emoji> <狀態詞>[（旁註）] @<contributor>[ <badges>][ MM-DD] — [<title> ]<細節檔路徑>
 ```
 
@@ -101,7 +101,14 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
   （`+1.2k/-340`）；issue 沒有規模、不顯示。細節檔仍是完整的 `Δ+A/-D` 與完整下一步指令。
   這幾欄是**衍生值**：refresh 每次從狀態與 gh 資料重算，parser 讀回來只為了 round-trip（排除列沿用讀到的值；抓不到的列沿用讀到的規模，但**不顯示動作**——動作是建議你現在做什麼，抓不到時這個建議不可信，所以刷新時清掉）。
 - **✅ 區的結案日期 `MM-DD`（optional）**：放在同一個位置（badges 之後、` — ` 之前），讓「還會留多久」看得見；
-  日期取 `mergedAt` → `closedAt` → `updatedAt`（本機時區）。⏳ 區不帶這三個欄位。
+  日期取 `mergedAt` → `closedAt` → `updatedAt`（本機時區）。⏳ 區不帶這三個欄位（下一條的 branch 欄位例外，⏳ 區照帶）。
+- **`🌿<branch>` 與 checkout 標記（只在 🎯／👀／⏳ 的 PR 列，optional）**：放在規模（或結果、動作）之後、` — ` 之前；
+  🐛 列與 ✅ 區不寫。`<branch>` 是 PR 的 `headRefName`，glyph 與名稱之間沒有空白。後面的標記：
+  `📂` 有 worktree 且目錄名與 branch 完全相同；`📂<目錄名>` 有 worktree、目錄名不同（branch 含 `/` 時必然如此；
+  目錄名裡的空白與不可列印字元換成 `_`，完整路徑看細節檔）；`無worktree` 查過了、有本機 branch 但沒有 worktree
+  checkout 它；`本機無` 查過了、本機沒有這條 branch。**只有 `🌿<branch>`、後面沒有標記表示這次沒查到本機狀態，
+  不表示沒有**。整個欄位沒有：這列沒有 branch 資訊（舊行、issue、別人的 PR 且本機沒有）。標記沒有 branch 不能單獨出現。
+  這個欄位永不截斷，也**不計入**行長預算的量測。它是衍生值，刷新會重算（排除列與抓不到的列沿用行上原值）。
 - **行長預算**：`—` 之前的部分**加上空格與細節檔路徑**（量法等同路徑仍在 `—` 之前，臨界點不因路徑移到行尾而改變）以顯示寬度計（East Asian Wide/Fullwidth 與 emoji 算 2 欄、組合字元與變體選擇符算 0、
   其餘含 `→`／`Δ` 算 1），預算 80 欄；超出時**先拿掉 `→動作`**（狀態詞本身已大致說明下一步），規模保留；
   帶**結果**的列相反：結果優先於規模，超出時先拿掉 `+A/-D`，結果與 `上次 ` 前綴永不截（規模可以從 GitHub 看到；

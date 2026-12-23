@@ -109,6 +109,10 @@ _BODY_RE = re.compile(
     rf"(?:(?P<result>{_RESULT_PATTERN})(?=\s)\s*)?"
     r"(?:(?P<size>\+\d+(?:\.\d)?k?/-\d+(?:\.\d)?k?)\s*)?"
     r"(?:(?P<ended>\d{2}-\d{2})\s*)?"
+    # local branch and checkout marker; the marker never appears without a branch
+    rf"(?:{board_state.BRANCH_GLYPH}(?P<branch>\S+)(?=\s)\s*"
+    rf"(?:(?P<checkout>{board_state.WORKTREE_GLYPH}\S*"
+    rf"|{board_state.NO_WORKTREE}|{board_state.NO_LOCAL_BRANCH})(?=\s)\s*)?)?"
     r"(?P<detail>i/\S+?\.md)?"
     r"\s*—\s?(?P<tail>.*)$"
 )
@@ -299,6 +303,8 @@ def parse_board(text: str, *, allow_missing_author: bool = False) -> dict:
                 "result": parsed["result"],
                 "size": parsed["size"],
                 "ended": parsed["ended"],
+                "branch": parsed["branch"],
+                "checkout": parsed["checkout"],
                 "detail": detail,
                 "title": (title or "").strip(),
                 "raw": raw,

@@ -1666,3 +1666,46 @@ class TestAckDryRun:
         assert path.read_bytes() == before
         assert result["result"] == "unacked"
         assert "acknowledged_at" not in result["simulated_review"]
+
+
+def _parse_own_line(field: str) -> dict:
+    line = f"- [ ] 🔀 等 review @me{field} — Fix retry i/1.md"
+    return sync.parse_board(f"## ⏳ 等別人（1）\n{line}\n")
+
+
+@pytest.mark.parametrize(
+    "field,branch,checkout",
+    [
+        (" 🌿fix-retry 📂", "fix-retry", "📂"),
+        (" 🌿fix/retry 📂fix-retry", "fix/retry", "📂fix-retry"),
+        (" 🌿fix-retry 無worktree", "fix-retry", "無worktree"),
+        (" 🌿fix-retry 本機無", "fix-retry", "本機無"),
+        (" 🌿fix-retry", "fix-retry", None),
+    ],
+)
+def test_branch_field_parses_every_marker(field, branch, checkout):
+    parsed = _parse_own_line(field)
+    assert parsed["errors"] == []
+    (line,) = parsed["lines"]
+    assert (line["branch"], line["checkout"]) == (branch, checkout)
+    assert (line["detail"], line["title"]) == ("i/1.md", "Fix retry")
+
+
+def test_line_without_branch_field_parses_as_before():
+    parsed = _parse_own_line(" 💤")
+    assert parsed["errors"] == []
+    (line,) = parsed["lines"]
+    assert (line["branch"], line["checkout"]) == (None, None)
+    assert (line["author"], line["badges"], line["detail"], line["title"]) == (
+        "me",
+        ["💤"],
+        "i/1.md",
+        "Fix retry",
+    )
+
+
+@pytest.mark.parametrize("field", [" 🌿x 亂寫", " 📂x", " 無worktree"])
+def test_unknown_checkout_marker_is_an_error(field):
+    parsed = _parse_own_line(field)
+    assert parsed["lines"] == []
+    assert len(parsed["errors"]) == 1

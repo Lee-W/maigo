@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import Event
@@ -79,6 +80,29 @@ def issue_meta(n: int, *, state="OPEN", updated=RECENT):
     }  # fmt: skip
 
 
+@dataclass(frozen=True)
+class Tree:
+    """One `git worktree list --porcelain` block."""
+
+    path: str
+    branch: str | None = None
+    head: str = "abc"
+    detached: bool = False
+    prunable: bool = False
+
+
+def _porcelain(entry: Path | Tree) -> str:
+    tree = entry if isinstance(entry, Tree) else Tree(str(entry))
+    lines = [f"worktree {tree.path}", f"HEAD {tree.head}"]
+    if tree.branch:
+        lines.append(f"branch refs/heads/{tree.branch}")
+    if tree.detached:
+        lines.append("detached")
+    if tree.prunable:
+        lines.append("prunable gitdir file points to non-existent location")
+    return "\n".join(lines)
+
+
 class FakeRunner:
     """Every external command goes through here; anything unexpected is an error."""
 
@@ -87,7 +111,9 @@ class FakeRunner:
         self.issues: dict[int, dict] = {}
         self.fail: set[int] = set()
         self.calls: list[list[str]] = []
-        self.worktrees: list[Path] = [root] if root else []
+        self.worktrees: list[Path | Tree] = [root] if root else []
+        self.branches: list[str] = []  # local heads
+        self.git_fail: set[str] = set()  # "for-each-ref" / "worktree"
         self.on_pr_view = None  # called once, before the first `gh pr view` answers
 
     def __call__(self, cmd: list[str]) -> str:
@@ -139,8 +165,14 @@ class FakeRunner:
             return "true" if int(cmd[2].rsplit("/", 1)[1]) in self.prs else "false"
         if cmd[:2] == ["gh", "search"]:
             return "[]"
+        if cmd[0] == "git" and "for-each-ref" in cmd:
+            if "for-each-ref" in self.git_fail:
+                raise RuntimeError("fatal: not a git repository")
+            return "\n".join(self.branches)
         if cmd[0] == "git" and "worktree" in cmd:
-            return "\n\n".join(f"worktree {p}\nHEAD abc" for p in self.worktrees)
+            if "worktree" in self.git_fail:
+                raise RuntimeError("fatal: not a git repository")
+            return "\n\n".join(_porcelain(entry) for entry in self.worktrees)
         raise AssertionError(f"unexpected command: {cmd}")
 
 
@@ -266,7 +298,8 @@ def _render(parsed_line: dict) -> str:
         badges=parsed_line["badges"], detail=parsed_line["detail"],
         title=parsed_line["title"], action=parsed_line["action"],
         size=parsed_line["size"], ended=parsed_line["ended"],
-        result=parsed_line["result"],
+        result=parsed_line["result"], branch=parsed_line["branch"],
+        checkout=parsed_line["checkout"],
     )  # fmt: skip
 
 
@@ -4146,3 +4179,72 @@ def test_refresh_does_not_apply_the_own_pr_reset_to_review_or_issue_rows(tmp_pat
     lines = [ln for ln in board_lines(tmp_path) if "i/2.md" in ln or "i/3.md" in ln]
     assert len(lines) == 2
     assert all("[x]" in ln and "🔖" not in ln for ln in lines)
+
+
+# --- local branch and worktree field ------------------------------------------
+
+WT = "/Users/me/src/proj/.worktrees"
+
+
+def setup_branch_pr(root, gh, *, author="me", head="fix-retry", line=None, **meta):
+    """PR 1 on the board: yours in ⏳, or someone else's in 👀."""
+    if author == "me":
+        write_board(root, board_text(wait=[line or waiting_row(1)]))
+        meta.setdefault("comments", REPLIED)
+        meta.setdefault("statusCheckRollup", PENDING_CI)
+    else:
+        write_board(root, board_text(focus=[line or row(1, author=author)]))
+    put_detail(root, 1)
+    gh.prs[1] = pr_meta(1, author=author, headRefName=head, baseRefName="main", **meta)
+
+
+def checkout(gh, branch="fix-retry", directory="fix-retry", **tree):
+    gh.branches.append(branch)
+    gh.worktrees.append(Tree(f"{WT}/{directory}", branch=branch, **tree))
+
+
+def line_of(root: Path, n: int = 1) -> str:
+    (line,) = [ln for ln in board_lines(root) if ln.endswith(f"i/{n}.md")]
+    return line
+
+
+def local_facts(root: Path, n: int = 1) -> list[str]:
+    text = (root / ".maigo" / "i" / f"{n}.md").read_text()
+    facts = text.split("\n## 判斷")[0].splitlines()
+    return [ln for ln in facts if ln.startswith(("- Branch：", "- Worktree："))]
+
+
+def apply_local(root: Path) -> None:
+    assert run_cli(root, "--apply", "--no-discovery") == 0
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "1. [ ] 🔀 CI 紅 @me →修CI +10/-2 🌿fix-retry 📂 — Fix retry i/101.md",
+        "1. [ ] 🔀 CI 紅 @me →修CI +10/-2 🌿fix/retry 📂fix-retry — Fix retry i/101.md",
+        "- [ ] 🔀 等 review @me 🌿fix-retry 無worktree — Fix retry i/101.md",
+        "- [ ] 🔀 等 review @me 🌿fix-retry 本機無 — Fix retry i/101.md",
+        "1. [ ] 🔀 CI 紅 @me →修CI +10/-2 🌿fix-retry — Fix retry i/101.md",
+        "1. [ ] 🔀 抓不到（gh 失敗：HTTP 502） @me +10/-2 🌿fix-retry 📂 — Fix retry i/101.md",
+        "- [ ] 🔀 等 review @me 🌿修—#1 📂修—#1-wt — Fix — retry i/101.md",
+    ],
+)
+def test_branch_field_round_trips(line):
+    parsed = sync.parse_board(_as_board(line))
+    assert parsed["errors"] == []
+    assert parsed["lines"][0]["branch"]
+    assert _render(parsed["lines"][0]) == line
+
+
+@pytest.mark.parametrize("note_width", [20, 60])
+def test_branch_field_does_not_change_what_the_budget_drops(note_width):
+    fields = _fields(
+        type="🔀", status="CI 紅", note=f"（{'x' * note_width}）",
+        action="修CI", size="+10/-2",
+    )  # fmt: skip
+    plain = refresh.render_line(**fields)
+    branch = "feature/" + "long-branch-name-" * 3
+    line = refresh.render_line(**fields, branch=branch, checkout="無worktree")
+    assert line == plain.replace(" — ", f" 🌿{branch} 無worktree — ")
+    assert ("→修CI" in line) is (note_width == 20)
