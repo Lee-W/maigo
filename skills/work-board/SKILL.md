@@ -36,6 +36,7 @@ description: This skill should be used when reading, writing, or migrating `.mai
 
 四個 `## ` section 固定順序：`## 🎯 我的下一件`、`## 👀 待我 review`、`## ⏳ 等別人`、`## ✅ 最近結案`。
 索引行一行一項、絕不換行；行尾最後一欄是裸相對路徑的細節檔（`i/<n>.md`）；`—` 分隔符強制，parser 不猜。
+PR 列在 ` — ` 前可帶 `🌿<branch>` 與本機 worktree 標記（沒有標記＝沒查到，不表示沒有），細節檔事實區對應 `- Branch：`／`- Worktree：` 兩行。
 完整範例、行文法、細節檔格式（§1a）、狀態詞 vocabulary 與 rank、排序、加權與載入樣板：
 - [`references/format-spec.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/format-spec.md)：**寫、改、解析任何一行 board 或細節檔之前讀**（行文法的程式鏡像在 `scripts/board_render.py` 的 `render_line` / `render_board`，改文法時兩邊一起改）。
 
@@ -99,6 +100,7 @@ board 在那之後又被別的 session 加了一項、改了另一項、計數�
 
 **upsert 規則**：以 `#<n>`（含 repo 全稱時用全稱）為 key；行存在→整行替換
 （**保留原 checkbox 與 🧠 狀態**；publish 新報告時重置該 PR 的 checkbox；自己的 🔀 行上次刷新已勾、之後別人又有新活動且現為 `有新 comment` 時，刷新也重置為 `[ ]`，沒有 🧠 就補 🔖；重置由刷新 script 判斷，upsert 不自行判斷；`👍` 也由刷新重算，整行替換時照舊行保留），不存在→append 到對應 section；board 檔不存在就先建骨架。
+整行替換時舊行的 `🌿…` 欄位也照抄保留，細節檔的 `- Branch：`／`- Worktree：` 兩行一併保留（改到 ✅ 區時兩者都拿掉）。
 **整行替換時，對應細節檔（`.maigo/i/<slug>.md`）必須跟著整份重寫，不可只改索引行漏改
 細節檔**——索引行與細節檔是同一次寫回的兩個產物，不允許其中一個落後。
 **例外：board 還是舊格式時這條無從執行**——舊行文法把 URL / 規模 / 產物路徑都內嵌在索引行裡，

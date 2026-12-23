@@ -156,6 +156,10 @@ board 上的一般行，結案超過保留期（別人的 PR 3 天、自己的 7
    [`skills/work-board` 排序](https://github.com/Lee-W/maigo/blob/main/skills/work-board/SKILL.md)）
    ＋ 同 rank 同加權內 `updatedAt` 升序寫回 🎯 與 👀 的編號清單（兩區各自從 1 編號；🔀／🐛 進 🎯、👀 進 👀）
    （`⏳`/`✅` 自己的在前、👀 在後，各群內 `updatedAt` 降序、無編號）；行內容用 `index_entry`（行動區已含 `→動作`（👀 區與 🔀 `有新 comment` 是 review 結果）與 `+A/-D`；細節檔路徑是最後一欄：`… — <title> <細節檔路徑>`），加最終 checkbox、badge、編號；✅ 行另加結案日期 `MM-DD`。
+   - **branch 欄位**：自己的 🔀（✅ 除外）的 `index_entry` 只帶 `🌿<branch>`，因為 `board_state` 不查本機。要補標記就跑一次
+     `git worktree list` 對照 branch 名（文法見
+     [`format-spec.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/format-spec.md) §1「行文法」）；
+     沒查就只留 `🌿<branch>`，不可寫 `無worktree` 或 `本機無`。舊行已有的 `🌿…` 欄位在沒有重查時照抄。
    - `learn_pending` 為 true 的行加 `🔖`（跨刷新保留，跟 `🧠` 一樣）；🔀 行 `reset_checkbox` 為 true
      （上次已勾、別人有更新的活動、現為 `有新 comment`）時 `checked` 已是 false，沒有 `🧠` 就同樣補 `🔖`。checkbox 一律以 `board_state` 回傳
      的 `checked` 為準：👀 勾了卻回 `no_report` 或 `head_changed`，若分類結果仍是待看
@@ -168,7 +172,7 @@ board 上的一般行，結案超過保留期（別人的 PR 3 天、自己的 7
      `board_sync.py drop --reason closed <url...>`，否則 `review/<id>/review.md` 還在時每次刷新都會補回。
    - ✅ 區老化清掉的行（別人的 PR 結案超過 3 天、自己的超過 7 天，或超出 10 行上限；待盤點未完成的行最多留到 30 天），清掉的同時呼叫 `board_sync.py drop --reason aged <url...>`。
    - **同步寫細節檔**：每項索引行寫回的同時，用回傳的 `detail_path` 建立或更新對應的
-     `.maigo/i/<slug>.md`——只重寫事實區（標題行 ＋ 連結/規模/下一步/最後 review/已看完等 metadata；自己的 PR 另有對外、自用的為什麼與做了什麼，以及關聯 issue），
+     `.maigo/i/<slug>.md`——只重寫事實區（標題行 ＋ 連結/規模/下一步/最後 review/已看完等 metadata；自己的 PR 另有對外、自用的為什麼與做了什麼，以及關聯 issue；PR 項目的 `- Branch：`／`- Worktree：` 兩行照 §1a 寫，沒查本機時保留舊值、沒有舊值就寫 `未查`），
      `## 判斷` 與 `## 筆記` 依 work-board 硬規則保留（唯一例外見 [`skills/work-board`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/SKILL.md)）；細節檔不存在才整份新建。格式規格見
      [`skills/work-board/references/format-spec.md` §1a](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/format-spec.md)。
    - **孤兒 `i/` 檔就是 dd 訊號**：使用者在 nvim 用 `dd` 刪行後，細節檔還留著，`plan` 會把它判成 dd

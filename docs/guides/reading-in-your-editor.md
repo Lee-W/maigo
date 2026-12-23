@@ -29,7 +29,7 @@ nvim .maigo/board.md
 - `✅ 最近結案`：已 merged／closed／放棄的項目，行裡多一個結案日期 `MM-DD`，過一段時間會被清掉
 
 一行就是一個項目：編號與 checkbox、類型 emoji（🐛 issue、🔀 你的 PR、👀 在審的 PR）、狀態詞、`@作者`、標記、
-結果或動作、規模、` — `、標題，**行尾是細節檔的路徑**。標記的意思：`👍` 你的 PR 已被 approve，`💤` 逾 14 天沒更新，`🔖` 待學習盤點，`🧠` 已學習盤點（見第 4 節的 checkbox）。例：
+結果或動作、規模、本機 branch、` — `、標題，**行尾是細節檔的路徑**。標記的意思：`👍` 你的 PR 已被 approve，`💤` 逾 14 天沒更新，`🔖` 待學習盤點，`🧠` 已學習盤點（見第 4 節的 checkbox）。例：
 
 ```markdown
 1. [ ] 👀 待送出 @someone 💤 NEEDS_CHANGES +68/-1 — fix(parser): handle empty config i/4821.md
@@ -38,11 +38,23 @@ nvim .maigo/board.md
 
 以上是範例，帳號、標題與編號都是虛構的。
 
+PR 的行在 ` — ` 之前還可能有 `🌿<branch>`，後面的標記說明這條 branch 在你本機的哪裡：
+
+```markdown
+- [ ] 🔀 等 review @me 🌿fix-retry 📂 — fix(http): retry idempotent requests i/4823.md
+- [ ] 🔀 等 review @me 🌿fix/timeout 📂fix-timeout — fix(http): honour the timeout i/4824.md
+- [ ] 🔀 等 review @me 🌿docs-install 無worktree — docs: describe installation i/4825.md
+- [ ] 🔀 CI 等待 @me 🌿old-cleanup 本機無 — chore: remove dead code i/4826.md
+```
+
+`📂` 表示有同名目錄的 worktree，`📂<目錄名>` 表示目錄名不同；`無worktree` 是有本機 branch 但沒有 worktree，`本機無` 是本機沒有這條 branch。
+只有 `🌿<branch>`、後面什麼都沒有，表示這次沒查到（例如在 `.maigo` 裡刷新），不表示沒有。別人的 PR 只有在本機找得到時才會出現這個欄位。
+
 👀 區的行在 `@作者` 與標記之後、規模之前，顯示**本地 review 的結論**（`APPROVE`、`APPROVE_WITH_NITS`、`NEEDS_CHANGES`、`BLOCKED`），不是要你做的動作。
 狀態是 `↩︎ 回你的球` 時會帶 `上次` 前綴——那是上一版 head 的結論，不是現況。沒有本地報告就什麼都不顯示。
 完整行文法與狀態詞表見 [work-board skill](../skills/work-board.md)。
 
-每個項目對應一份**細節檔** `.maigo/i/` 底下的檔案：最上面是事實區（標題與連結、規模、下一步，以及該項目在 `review/`、`pr/`、`issue/` 底下所有檔案的清單，由刷新重寫；自己的 PR 在連結之後還會多出「對外」（PR description 的為什麼與做了什麼）、「自用」（你自己的 run summary，沒有就退回 plan 的 Goal）與關聯 issue），
+每個項目對應一份**細節檔** `.maigo/i/` 底下的檔案：最上面是事實區（標題與連結、規模、下一步，以及該項目在 `review/`、`pr/`、`issue/` 底下所有檔案的清單，由刷新重寫；自己的 PR 在連結之後還會多出「對外」（PR description 的為什麼與做了什麼）、「自用」（你自己的 run summary，沒有就退回 plan 的 Goal）與關聯 issue；有本機 branch 資訊的 PR 另有 `Branch` 與 `Worktree` 兩行，worktree 寫可複製的絕對路徑），
 接著是 `## 判斷`（一句「你現在要決定什麼」），最後是 `## 筆記`（你自己的筆記）。
 
 ## 3. 跳轉
