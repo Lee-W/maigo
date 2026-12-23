@@ -96,6 +96,16 @@ AskUserQuestion 問使用者「這顆 PR 是你的還是別人的？」，用答
   - GitHub PR → `gh pr view <num/url> --json title,body,additions,deletions`、`gh pr diff <num/url>`
   - 本地 branch → `git diff <base>...<branch>`、`git log <base>...<branch>`
   - commit range → `git diff <range>`
+  - **全新專案、沒有 base 可比**（沒有 `main` 或其他預設 branch，或使用者要求從頭審整個 repo）→ 拿空樹當 base，審 `HEAD` 的全部內容：
+
+    ```bash
+    git diff "$(git hash-object -t tree /dev/null)" HEAD -- . ':!<lock 檔>'
+    ```
+
+    空樹不是 commit，不能用 `<base>...HEAD` 三點語法。`pr_context_cache.py` 對 branch 固定用三點語法，所以這種情況不跑它：
+    rubric 路徑改由 `artifact_path.py review-rubric` 取得，diff 另存 scratchpad 再交給 🩵 燈。lock 檔排除在 diff 外，但要在報告寫明。
+    每一行都算新增，「是不是本次新增」不必判斷；報告的對照圖省略改動前那張，並寫明原因。
+    repo 沒有 GitHub remote 時，publish 的 `--repo` 用 `_local/<repo 目錄名>`。
 - **看周邊**：在 target checkout 用 reviewed head 的 `git show` 讀 diff 涉及檔案的呼叫關係（被誰用、用了誰）、同檔案 / 同 module 既有的寫法慣例；跨 repo 不讀 home 的同名檔案
 - 回報：變更摘要 + 周邊 context + 既有慣例
 
