@@ -4313,7 +4313,7 @@ def test_match_is_by_name_not_sha(tmp_path, gh):
 
 
 @pytest.mark.parametrize(
-    "head,base", [("main", "main"), ("master", "dev"), ("v3-test", "v3-test")]
+    "head,base", [("main", "dev"), ("master", "dev"), ("v3-test", "v3-test")]
 )
 def test_default_branch_name_from_a_fork_is_not_matched(tmp_path, gh, head, base):
     setup_branch_pr(tmp_path, gh, author="carol", head=head)
@@ -4395,6 +4395,17 @@ def test_state_dir_refresh_keeps_the_last_known_worktree(
     _state_apply(state_board)
     second = tree_hash(state_board / "i"), (state_board / "board.md").read_bytes()
     assert second == first
+
+
+def test_state_dir_refresh_reads_the_old_value_from_the_facts_only(state_board, gh):
+    _state_own_pr(state_board, gh)
+    detail = state_board / "i" / "1.md"
+    note = f"- Branch：`fix-retry`\n- Worktree：`{WT}/fix-retry`\n"
+    detail.write_text(detail.read_text() + note)
+    line, facts = _state_apply(state_board)
+    assert "🌿fix-retry — " in line
+    assert facts == ["- Branch：`fix-retry`", "- Worktree：未查"]
+    assert detail.read_text().endswith(note)
 
 
 @pytest.mark.parametrize("command", ["for-each-ref", "worktree"])

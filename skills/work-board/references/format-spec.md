@@ -239,13 +239,17 @@ docstring），所以不同 owner 的同名 repo（例如 `Lee-W/maigo` 與另�
   `Branch` 是 PR 的 `headRefName`，只按名稱比對本機 branch，不看 SHA。`Worktree` 寫絕對路徑（不縮寫）、`無`（查過了沒有）、
   `未查`（這次查不到，不表示沒有），或 `有（路徑含特殊字元，無法顯示）`。
   - 查不到的情況：從集中 state 目錄刷新（沒有 checkout）、git 查詢失敗、跨 repo 項目、branch 是 `main`／`master` 或與 PR 的 base branch 同名
-    （fork 的預設分支會撞上你自己的）。自己的 PR 照寫兩行、`Worktree` 為 `未查`；別人的 PR 兩行都不寫。
-  - 沿用：前兩種情況（沒有 checkout、git 失敗）下，舊細節檔記著**同一條 branch** 的 worktree 路徑時沿用，寫成
-    `` `<路徑>`（上次查到的值）``，行上照寫 `📂`；舊值是 `無`／`（本機沒有）` 不沿用。
+    （fork 的預設分支會撞上你自己的）。自己的 PR 照寫兩行、`Worktree` 為 `未查`；別人的 PR 兩行都不寫（下一條的沿用例外）。
+  - 沿用：前兩種情況（沒有 checkout、git 失敗）下，舊細節檔事實區記著**同一條 branch** 的 worktree 路徑時沿用（自己與別人的 PR 都是），寫成
+    `` `<路徑>`（上次查到的值）``，行上照寫 `📂`／`📂<目錄名>`；舊值是 `無`／`（本機沒有）` 不沿用。
   - 查過了而本機沒有這條 branch：自己的 PR 寫 `（本機沒有）`＋`無`；別人的 PR 兩行都不寫。
   - branch 名含空白、反引號或不可列印字元時整個不顯示，自己的 PR 另在刷新摘要警告。
   - **已知限制**：rebase 進行中的 worktree 是 detached，那段時間會寫成 `無worktree`；別人的 PR 用常見 branch 名
     （例如 `patch-1`）又與本機無關的 branch 同名時會誤標；兩行是刷新當下的快照，之後增減 worktree 要再刷新。
+    只按名稱比對，本機 branch 名與 PR 的 `headRefName` 不同時，自己的 PR 會寫 `本機無`、別人的 PR 什麼都不寫。
+    預設分支的防護只認 `main`／`master` 與 base branch 同名者；fork 的預設分支是其他名字（例如 `develop`）且不等於該 PR 的
+    base branch 時，仍會比中本機同名 branch。同一 repo 的多個 clone 共用同一份 state 時，`本機無`／`無worktree`
+    指的只是這次刷新的那個 clone。
 - **載入**：只有設定了 `board-load.txt` 樣板（見〈排序〉之後的「載到本機的指令」）、且該項目是開著的同 repo PR 時才寫；
   🐛 issue、跨 repo 項目（`i/<repo>-<n>.md`）、✅ 結案項目、抓不到的列一律省略整行。delegate 命令寫細節檔時可省略這行，下一次刷新補上。
 - **下一步**：`next_action` 為 `null` 時省略整行——狀態沒有對應下一步，見
