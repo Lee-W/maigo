@@ -20,7 +20,7 @@ read-only 內部健診——不刪 branch、不關 PR、不改 code。
 
 無參數。對當前所在的 git repo 執行。
 
-## 五個資料源（全 read-only）
+## 六個資料源（全 read-only）
 
 ### A. 已合併可清的 worktree（不限佈局）
 
@@ -106,9 +106,12 @@ gh pr list --state open
 列出 open 狀態的 PR。
 → **列出，不關閉。**
 
-若 `gh` 未安裝或未登入：跳過本段，🌑 Mortis 一句告知，A / B / D / E 照跑，整輪不中斷。
+若 `gh` 未安裝或未登入：跳過本段，🌑 Mortis 一句告知，A / B / D / E / F 照跑（F 段只跳過「已推但沒開 PR」那一項），整輪不中斷。
 
 ### D. 程式碼積壓（TODO / FIXME）
+
+> D、E 兩段掃的是 maigo plugin 的目錄結構（`agents/`、`commands/`、`skills/` 等）。當前 repo 沒有這些目錄時
+> 兩段都跳過，報告補一行「D、E 只適用 maigo 結構的 repo，本次未執行」，不要對別的 repo 硬跑。
 
 ```bash
 grep -rn -E "TODO|FIXME" agents/ commands/ skills/ scripts/ docs/ hooks/
@@ -135,6 +138,26 @@ orchestrator 讀 `skills/*/SKILL.md`（不開新 agent），三類檢查：
 
 → **三類都只列出，不合併、不刪除、不改指向**——advisory，判斷與執行留給使用者或後續
 [`/maigo:crystallize`](https://github.com/Lee-W/maigo/blob/main/commands/crystallize.md)。
+
+### F. 未推送、或已推但沒開 PR 的 branch
+
+```bash
+git ls-remote --heads <push remote>
+```
+
+用 `ls-remote` 當下的結果比對，不用本機的 remote-tracking ref（那是上次 fetch 的快取，別的 session 推過之後就過期）。
+對每條本地 branch（排除基準 branch，以及 A、B 兩段已判為已合併的）：
+
+- remote 沒有同名 branch → 標「只在本機，未推送」
+- remote 有、tip 不同 → 用 `git merge-base --is-ancestor` 分三種：remote tip 是本機 tip 的 ancestor 標「本機領先，未推」；
+  反過來標「本機落後」；兩者都不是標「分歧（多半是 rebase 後還沒 force push）」
+- tip 相同，且 `gh pr list --head <branch> --state all` 回傳為空 → 標「已推但沒開 PR」。fork 工作流（push remote 與
+  PR 的目標 repo 不同）要加 `--repo <目標 repo>` 查，兩邊都查無才算
+- 各 worktree 有未 commit 或未追蹤的檔案（`git -C <path> status --porcelain` 非空）→ 另列一行，附檔名
+
+每條附最近一筆 reflog 的時間（`git reflog show <branch> -1 --date=iso`）：一小時內被動過的，多半有別的 session 正在處理，
+在報告裡標出來。
+→ **列出，不 push、不開 PR、不 rebase。**
 
 ## 輸出結構
 
@@ -169,9 +192,17 @@ gh pr view <number>
 # 重疊候選：<skill A> / <skill B> — <一句理由>
 # 指向失效：<skill>/SKILL.md → `<path>` 不存在
 # → 合併 / 退役 / 修指向，交你或 /maigo:crystallize 判斷
+
+## F. 未推送／沒開 PR
+# <branch-name>：只在本機，未推送
+# <branch-name>：本機領先 origin <n> 個 commit，未推
+# <branch-name>：與 origin 分歧（rebase 後未 force push）
+# <branch-name>：已推但沒開 PR
+# <worktree path>：未追蹤 <file>
+# <branch-name>：<HH:MM> 剛被動過，可能有別的 session 在處理
 ```
 
-各段無發現則**省略該段**；五段全空則省略整個 checklist。
+各段無發現則**省略該段**；六段全空則省略整個 checklist。
 **範例 code block 內不寫絕對路徑**——以相對路徑或 `~/` 表示。
 
 ## 結算
