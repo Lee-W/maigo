@@ -5,6 +5,13 @@ All notable changes to Maigo are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## v0.85.0 (2026-12-23)
+
+### Feat
+
+- **board**: show the local branch and worktree of each PR
+- **board**: parse and render a branch and worktree field
+
 ## v0.84.0 (2026-12-23)
 
 ### Feat

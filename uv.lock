@@ -344,7 +344,7 @@ wheels = [
 
 [[package]]
 name = "maigo"
-version = "0.84.0"
+version = "0.85.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
