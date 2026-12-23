@@ -1,8 +1,8 @@
 # Strict Review — Design Integrity Checks
 
 Loaded on demand by `skills/strict-review/SKILL.md` — **design-level review tasks**.
-Read this file when reviewing a PR that introduces or modifies a public framework/base API,
-or when a rebase + fold-fixup workflow is involved.
+Read this file when reviewing a PR that introduces or modifies a public framework/base API
+or an access restriction, or when a rebase + fold-fixup workflow is involved.
 
 ---
 
@@ -677,3 +677,28 @@ Prove with a mutation canary that the unconditional direction is still red when 
 genuinely missing — a gate that silently disables both directions is not a tripwire. (Case: a vendor
 listed in the declared set landed upstream in a release newer than the package's supported floor,
 while CI exercises that floor.)
+
+---
+
+## Part Q — Let the engine enforce an access restriction; do not re-implement its name resolution
+
+### Rule
+
+When restricting what a query or caller may read (which tables, which columns), make the underlying engine see only the
+allowed content, for example by rewriting a restricted table into a subquery that selects only the allowed columns
+(`(SELECT <allowed columns> FROM t) alias`). Do not re-implement the engine's resolution of names, letter case and
+qualifiers in the application and then plug bypasses one at a time.
+
+An application-level restriction with holes does not ship as a built-in feature of a generic provider or library; keep
+the plain validation and show the engine's own mechanism (for example a require-partition-filter table option) as a docs
+example.
+
+Scope: security-boundary restrictions. Ordinary input validation is not covered (this boundary is inferred, not a
+reviewer's statement).
+
+### How to apply during review / design
+
+Ask first whether the engine can enforce the restriction. If it can, do not write a matcher.
+
+Cases: apache/airflow #77776 (a column checker drew a new bypass every review round and was replaced by a subquery
+rewrite) and #76828 (a query guard in a generic provider was removed).

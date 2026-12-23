@@ -1,6 +1,6 @@
 # common.ai review checkpoints
 
-Read this file only when the diff touches `providers/common/ai` (source, docs, example Dags or tests). Loaded on demand by [`SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/SKILL.md). Each point is a **question to ask in this area**, drawn from one or two PRs, not a rule for the rest of the repo. Durable / journal code has its own file: [`common-ai-durable.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/common-ai-durable.md).
+Read this file only when the diff touches `providers/common/ai` (source, docs, example Dags or tests), or, for the last bullet of §5 alone, `providers/anthropic` tests. Loaded on demand by [`SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/SKILL.md). Each point is a **question to ask in this area**, drawn from one or two PRs, not a rule for the rest of the repo. Durable / journal code has its own file: [`common-ai-durable.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/common-ai-durable.md).
 
 ## 1. A new "pick one of N strings" parameter is a `Literal`
 
@@ -24,6 +24,7 @@ When `DocumentLoaderOperator` or a similar loader gains an output metadata key, 
 - Two tests running the same scenario with different assertions are merged into one that keeps all assertions.
 - An assertion that holds by the class definition (an `isinstance(<parent class>)` on a subclassed exception) is not written; keep the negative assertions that can fail.
 - Compare structured output after parsing (`json.loads(output) == expected`), not by string replacement of quotes.
+- The behaviour of a shared private helper is tested in one place; each public method's test covers only its own endpoint and rejection message. This applies to `providers/anthropic` tests too (apache/airflow #79333).
 
 When merging or deleting tests, check every assertion of the removed test still exists in the kept one, and compare the test-ID list and the covered lines before and after. Case: #77638 round two, five comments of this kind; a helper copied into three files needs three edits whenever the XCom entry shape changes.
 

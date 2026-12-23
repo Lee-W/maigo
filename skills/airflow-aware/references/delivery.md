@@ -143,28 +143,30 @@ Write plain prose describing user impact instead (e.g. "Sync
 "Docs: Sync..."). If `check-no-conventional-commit-message` fails, drop
 the leading type-like prefix and retry — don't reach for `--no-verify`.
 
-## Reply and review-body drafts for apache/airflow end with a `Drafted-by:` footer
+## Review bodies on someone else's apache/airflow PR end with a `Drafted-by:` footer; replies on your own PR do not
 
-When drafting a reply or review body for apache/airflow, end it with a `Drafted-by:` line as the repo's `AGENTS.md`
-("Commits and PRs") and its `airflow-pr-draft-summary` skill require: a blank line, `---`, then the footer. This takes
-precedence over `github-reply-draft` Convention 6, which defaults to no footer.
+When drafting the body of a review on someone else's apache/airflow PR, end it with a `Drafted-by:` line: a blank line,
+`---`, then the footer. This takes precedence over `github-reply-draft` Convention 6, which defaults to no footer.
 
-- Put the complete footer string in the delegation text so every draft carries it verbatim (see Convention 6 for the
+A reply on a review thread of your own PR carries **no** footer. The repo's `AGENTS.md` ("Commits and PRs") and its
+`airflow-pr-draft-summary` skill ask for attribution on GitHub messages; leaving it off your own thread replies is the
+user's ruling (apache/airflow #78608: all five drafted replies had the footer and it was removed from every one when
+posted).
+
+- Put the complete footer string in the delegation text so every review-body draft carries it verbatim (see Convention 6 for the
   reason).
 - The user confirms the model string before pasting; the `Generated-by:` line in the PR description must match it.
 - Wording such as "reviewed by ... before posting" assumes the user read each draft; remind them of that in the draft's
   notes.
 - Other repos keep the default of no footer; when a repo explicitly asks for one, ask the user first.
 
-Case (apache/airflow #77776, third round): the orchestrator found the repo rule conflicting with maigo's default, switched
-to adding the footer on its own and told the user afterwards; the user kept it and agreed to carry it on every apache/airflow
-draft from then on.
-
 ## Docs PRs and code PRs from the usual provider-docs author: what of the local report is sent
 
-Scope gate: a review of an apache/airflow PR (a docs PR, or a PR with code) whose author is the frequent contributor of provider docs in the samples below. Other authors' PRs do not follow this directly; the generic rule for an already-approved PR is in [`review-templates.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md).
+Scope gate: a review of an apache/airflow PR (a docs PR, or a PR with code) whose author is the frequent contributor of provider docs in the samples below. Other authors' PRs do not follow this directly; the generic rule for an already-approved PR is in [`review-templates.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md). Within this scope, except the `providers/common/ai` code PRs below, and only when the local report has no must-fix, this section takes precedence over the "empty-body approve, no inline" first default in review-templates.md: when a factual error qualifies, rank the approve with that inline first; with none, rank the empty-body approve first.
 
-Preference inferred from what the user actually sent, not a rule the user stated: the send form is an approve with an empty or one-phrase body plus inline comments only for a **factual error**, meaning a sentence that contradicts another sentence on the same page or states behavior wrongly (for example "a limit that does not hold once the sandbox lifetime shortens it", or a reason string that reports the wrong limit). Wording nits, "could you also mention X" questions, example-style suggestions, and code-level non-blocking points (a narrowed constructor signature on a public exception, a test import placement, a missing symmetric test case) stay in the local report.
+**Exception first: this author's `providers/common/ai` code PRs do not take the default below** (neither "at most one factual-error inline" nor "code-level non-blocking points stay local"). At the gate, list the option of sending about three code-level inlines (input validation, an assertion that can never fail and the like). A must-fix may also go out as a comment rather than request-changes, even with CI red (one sample, #79388). Basis: on #79382 the user approved with three inlines and on #79388 sent a comment with four, both on the same day; the same day's docs PR (#79395) still got an empty-body approve. This exception also takes precedence over the "empty-body approve, no inline" first default in [`review-templates.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md): do not rank the empty-body approve first for these PRs (this ordering is inferred from the exception not taking that default; the user did not state it).
+
+For the other PRs in scope, a preference inferred from what the user actually sent, not a rule the user stated: the send form is an approve with an empty or one-phrase body plus inline comments only for a **factual error**, meaning a sentence that contradicts another sentence on the same page or states behavior wrongly (for example "a limit that does not hold once the sandbox lifetime shortens it", or a reason string that reports the wrong limit). Wording nits, "could you also mention X" questions, example-style suggestions, and code-level non-blocking points (a narrowed constructor signature on a public exception, a test import placement, a missing symmetric test case) stay in the local report.
 
 - Draft the factual error as the first inline. At the gate, when two or more findings each qualify, list a "several inlines" option next to "one" (#79237, a gate choice, not confirmed as sent); the filter is factual error or self-contradiction, not a count.
 - A local verdict of NEEDS_CHANGES can still go out as an approve plus the one or two inline comments that qualify; at the gate, list "approve with one inline" (and "with several" when more qualify) next to request-changes and say it has been sent that way before.

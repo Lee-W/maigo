@@ -47,6 +47,7 @@ details and recipes in `references/design-integrity.md`:
 - **Close a framework-internal sum-type structurally, not visibly** — an encoder-level allowlist, not `ABC` / "do not subclass" text (Part O).
 - **Version-skew tolerance at the client/transport boundary** — not by relaxing generated models or raising the dependency floor (Part P).
 - **Normalize partial helper data at its source** — a variant of the owning-layer rule in Part L.
+- **Let the engine enforce an access restriction** — don't re-implement its name resolution in the application and patch bypasses one by one (Part Q).
 
 ## Review judgment: when NOT to flag（索引）
 

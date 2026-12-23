@@ -207,7 +207,7 @@ harness 丟背景，最後曾觀察到回 `failed to get run log: stream error: 
 
 ## 8. macOS 的 BSD `sed` 不認 `\b` `\s`：要 word boundary 用 `perl`，替換後要對帳
 
-**規則**：這台 macOS 的 `sed` 是 BSD 版，`-E` 下不支援 `\b`、`\s` 這類 GNU/PCRE 擴充。需要
+**規則**：（主對話自己改檔時；被交辦的 agent 照第 9 節用 Edit）這台 macOS 的 `sed` 是 BSD 版，`-E` 下不支援 `\b`、`\s` 這類 GNU/PCRE 擴充。需要
 word boundary 或 lookaround 的批次替換，用 `perl -pi -e 's/(?<!\w)old_name\b/new_name/g'`。
 
 **理由**：不命中的替換 **exit 0 且檔案不變**，看起來像成功。實例：一次函式改名，第一輪 `sed`
@@ -222,6 +222,8 @@ word boundary 或 lookaround 的批次替換，用 `perl -pi -e 's/(?<!\w)old_na
 **規則**：交辦會跑指令的 agent 時，交辦文附上[交辦合約](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/delegation-contract.md)的指標；指令形狀與被擋就停的五條條文在合約第 2、3 節。
 
 **理由**：複合指令會被 harness 內建的安全檢查擋下——檢查器無法確定自己讀對了整條指令，就不能排除危險的刪除，即使那條指令本身沒有任何刪除動作。實例：agent 把整個 provider 的單元測試、`ruff check`、`ruff format --check` 與結尾的 `git status` 串成一條，被擋下；它依規定停手，三項驗收條件沒有結果，多耗一輪來回，拆成每次一條單純指令後全部順利跑完。同一輪另有一次漏了 `--directory`：`uv run` 在主 checkout 執行並在那裡安裝了套件（事後確認工作區乾淨）。
+
+**改檔不走 Bash**：有 Edit 的角色改檔只用 Edit／Write，不在 Bash 裡用 heredoc、sed、perl 或腳本改檔。理由：auto mode 下這種改寫出現過被判成破壞性動作而擋下，那一輪等於白跑；交辦文明寫改用 Edit 工具、一次一處之後重派，一次通過。
 
 ### 下載並執行套件的指令
 

@@ -32,6 +32,8 @@ teammate-flow 定義了 MyGO!!!!! 五人協作的共通流程骨架——從探�
 
 ## 共通流程（Sequential 段）
 
+**開 worktree 與派工前**：使用者貼上本機審查稿，或任務描述引用行號、數字、「現在缺 X」時，先照 [`references/planning-defaults.md`](https://github.com/Lee-W/maigo/blob/main/skills/teammate-flow/references/planning-defaults.md) 的「派工前先對照現況」查完。
+
 以下四步在 `/maigo:go` 和 `/maigo:team` 都必須照順序走：
 
 1. **🐱 樂奈 (Raana)** — 探 codebase，找出相關位置與既有慣例。「看完了。相關的在這三個檔案。」

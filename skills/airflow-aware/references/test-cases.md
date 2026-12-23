@@ -275,6 +275,8 @@ where the first CI failure was MySQL-only and the fix then failed on Postgres.
   cleanup fixture or an explicit helper from `tests_common.test_utils.db` (`clear_db_teams`, `clear_db_dag_bundles`,
   `clear_db_dags`, and the rest of the `clear_db_*` family). Running the same test twice against one database must
   pass; a leftover row shows up as `UNIQUE constraint failed` on the second run (apache/airflow #79107).
+- Rows written alongside need clearing too: asset-partition rows and `Log` (audit log) rows. A test that never reads `Log`
+  does not need the fixture that clears the audit log (apache/airflow #77588).
 - This is a non-blocking test-quality comment: name the rows that remain. The general rule for global state is in
   [`strict-review/references/pre-pr-sweeps.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pre-pr-sweeps.md)
   (b), "Cleanup paths count".
@@ -294,6 +296,24 @@ where the first CI failure was MySQL-only and the fix then failed on Postgres.
   by breeze's outer exit code and pytest's summary line. Case: #69849's first fix was pushed with
   Postgres marked "not verified", and the Postgres CI job then failed; all three supported
   databases have to be checked.
+
+**When the PR changes a SQL query, a row lock or an internal function that tests mock, the changed test files are not
+enough.** A test that patches the old function may sit in a file the PR never touches, and if it is marked
+`pytest.mark.backend("postgres", "mysql")` it is skipped on SQLite and a `-k` on the feature name may not select it.
+
+- Search the whole test directory for the name of each function the PR changes or bypasses, to find the tests that patch
+  or call it.
+- Run those, plus the backend-marked tests in the same file that reach the same logic, on Postgres and MySQL.
+- When the number of queries changes, also look for tests that count total queries (a statement budget): they do not name
+  the changed function, so a name search misses them. If the extra query is needed, raise the budget and say why in a
+  comment.
+- On a failure, rerun with the source file put back to base and the tests at head, to tell a regression from an existing
+  red.
+- If the PR's GitHub checks are only bot checks (common for a first-time contributor), the local run is the only
+  execution evidence; say so in the report.
+
+Cases: apache/airflow #74568 (the changed file was green on every backend while a backend-marked test elsewhere failed)
+and #79338 (query-count budget).
 
 ## httpx2 mock transport: assert the timeout and body the client received
 

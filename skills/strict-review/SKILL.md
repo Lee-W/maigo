@@ -209,7 +209,7 @@ discipline above; do not block the PR on the author not having attached one.
 
 ## Recurring must-fix patterns / Design integrity / Review judgment
 
-**每次審查都要逐條對照下面三組名單（共 50 項）**——它們補充上面的 9 項 checklist，不是「覺得像才去查」的選讀。名單只列名稱，與 `pattern-index.md` 一一對應；某一條命中、或判斷該不該 flag 時，再讀 [`references/pattern-index.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pattern-index.md)（每條一句判準），需要完整理由與配方才讀 [`recurring-patterns.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/recurring-patterns.md)、[`design-integrity.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/design-integrity.md)、[`review-judgment.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md)。
+**每次審查都要逐條對照下面三組名單（共 51 項）**——它們補充上面的 9 項 checklist，不是「覺得像才去查」的選讀。名單只列名稱，與 `pattern-index.md` 一一對應；某一條命中、或判斷該不該 flag 時，再讀 [`references/pattern-index.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pattern-index.md)（每條一句判準），需要完整理由與配方才讀 [`recurring-patterns.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/recurring-patterns.md)、[`design-integrity.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/design-integrity.md)、[`review-judgment.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md)。
 
 **Recurring must-fix patterns**（11 項，每次審查逐條對照）：
 
@@ -225,7 +225,7 @@ discipline above; do not block the PR on the author not having attached one.
 - State the rule, don't enumerate a code-derived set（規則本身而非列舉程式碼導出的集合）
 - 增刪或重排呼叫的 PR 要跑斷言該函式 mock 的既有測試
 
-**Design integrity**（11 項，每次審查逐條對照）：
+**Design integrity**（12 項，每次審查逐條對照）：
 
 - Base-layer completeness
 - No "experimental" hedge
@@ -238,6 +238,7 @@ discipline above; do not block the PR on the author not having attached one.
 - Close a framework-internal sum-type structurally, not visibly
 - Version-skew tolerance at the client/transport boundary
 - Normalize partial helper data at its source
+- Let the engine enforce an access restriction
 
 **Review judgment: when NOT to flag**（28 項，每次審查逐條對照）：
 

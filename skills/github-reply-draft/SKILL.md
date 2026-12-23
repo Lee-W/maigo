@@ -223,7 +223,7 @@ different footers and the checker twice asked the user to confirm. This replaces
 `<Agent Name and Version>` placeholder above for review bodies only; replies in a discussion
 thread carry no footer.
 
-Exception: in apache/airflow the repo's own rules require the footer, so a draft there carries it by default; see
+Exception: in apache/airflow, the body of a review on someone else's PR carries the footer by default (replies on your own PR's review threads do not); see
 [`airflow-aware`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/SKILL.md) (`references/delivery.md`).
 
 This convention is about replies, except that the review-body footer wording above also applies to
@@ -251,6 +251,6 @@ rule as it is after the fix, with no example input that shows how it was avoided
 no sentence on what used to be readable; see
 [`github-title-description` verification discipline](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/references/verification-discipline.md).
 
-Draft-shape rules (GitHub `suggestion` blocks for concrete fixes, one bullet per reviewer point,
+Draft-shape rules (GitHub `suggestion` blocks for concrete fixes, short sentences with no colon or semicolon chaining in replies on your own PR, one bullet per reviewer point,
 every thread listed, every reviewer inline thread given a pasteable reply (one word to one short sentence for done-as-asked points; only pure praise, plain agreement, or a thread the author already replied to is marked 不必回覆), design replies that pitch differentiation, a reply pointing at an attachment posted only after the attachment) live in
 [`references/draft-shape.md`](https://github.com/Lee-W/maigo/blob/main/skills/github-reply-draft/references/draft-shape.md).

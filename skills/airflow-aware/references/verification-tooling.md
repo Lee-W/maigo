@@ -226,6 +226,31 @@ pytest <file> -q` (take the floor from the version the file's own
 reads green while everything skipped proves nothing. The same `--with` must
 go into `.claude/test-command` (no `&&`; the hook has no shell).
 
+### A newly used third-party symbol or a renamed name: check it at the declared floor
+
+A locked-version run stays green when the declared floor in `pyproject.toml` is older than what the code uses. This
+covers writing and reviewing provider code that references a new third-party class, function or node type.
+
+- Import it and run the related tests at the floor:
+  `uv run --frozen --project providers/<name> --with '<package>==<floor>' python -m pytest <test file>`
+  (`python -m pytest`, so `--with` is not silently ignored). Name the floor version in the verification brief's
+  acceptance condition.
+- In code that must still run at the floor, look up a symbol the floor lacks with `getattr(module, "<name>", None)`
+  rather than a module-level attribute access. An older release may also parse the same input into a different type, so
+  run the tests on both versions.
+- To detect a deprecated name, load the file under `warnings.simplefilter("error", <warning class>)` with the locked
+  version.
+- In new code, examples, docs and tests, do not use a name that a pre-1.0 dependency has already deprecated. Use the new
+  name and raise the floor (extra and `dev` group) to the first release that exports it; read that release's wheel to
+  confirm, not the changelog or memory. Update the floor tables in docs and README and any comment that hard-codes the old
+  floor. This matters most when the old name sits in a `try` that guards a whole example file: an upstream removal then
+  drops its Dags silently.
+
+Cases: apache/airflow #79578 (a module-level symbol absent at the floor would have made whole modules fail to import while the locked
+version was green) and #79337 (a deprecated alias inside an example's `try`). Related:
+[`code-style.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/code-style.md), "Third-party
+behaviour that differs across the declared floor".
+
 ### A new Sphinx-app test passes alone but breaks its siblings — run all of `sphinx_exts/` in one process
 
 Scope gate: only when the diff touches `devel-common/tests/unit/sphinx_exts/` and adds a test that builds a
@@ -388,28 +413,28 @@ under `.build/mypy-venvs/`, which is not shared across worktrees). Confirm
 this rather than assuming: a light hook (`prek run trailing-whitespace
 --files <one file>`) should still return in well under a second, proving
 prek itself and its shared cache are fine. Once confirmed as "slow, not
-broken": unblock with `git commit --no-verify`, then run the full `prek run
---files <changed>` in the background and report its exit code once done.
+broken": run `prek run --files "<file 1>" "<file 2>"` on the changed files in
+the background, and once it passes, commit with `git commit --no-verify`.
 Don't retry the full hook set in the foreground repeatedly — each attempt
 just gets cut off by the timeout and restarts the same slow build from
-scratch.
-
-**Order, and the one exception.** The general rule (next section) is: run the named hooks
-first, commit with `--no-verify` only when they are green. This fresh-worktree case is the
-exception: the named mypy hook would itself hit the slow first build, so commit with
-`--no-verify` first and run the hooks in the background. Either way, list the hooks you ran by
-hand in the report.
+scratch. The order is the same as in the next section; list the hooks you ran
+in the report.
 
 ### Commit hook outruns the Bash timeout in a warm worktree
 
 Unlike the fresh-worktree case (slow environment build), here the whole `prek` set simply takes
 longer than the Bash tool's 120-second default timeout, so the commit is interrupted. Don't re-run
-it. Run the hooks that apply to what you changed, by name, first:
-`prek run ruff --from-ref upstream/main`, `prek run ruff-format --from-ref upstream/main`,
-`prek run mypy-<project> --files <changed files>` (e.g. `mypy-airflow-ctl`) and any other hook that
-matches the diff. Only when all are green, `git commit --no-verify`, and list the hooks you ran by
-hand in the report. `--no-verify` here is for the timeout situation only, not a general license
-to skip hooks.
+it. First run `prek run --files "<file 1>" "<file 2>"` on the changed files (each path quoted
+separately; run it in the background or with a longer timeout), and check that the hooks that apply
+to those files show `Passed`. `(no files to check)Skipped` lines for other hooks are normal. Only
+then `git commit --no-verify`, and list the hooks you ran in the report. `--no-verify` here is for
+the timeout situation only, not a general license to skip hooks.
+
+The same run belongs in every delegated verification or review brief: `ruff format` / `ruff check`
+alone never reaches hooks such as `check-no-new-unspecced-mocks`, so a change can pass two reviews
+and only fail at commit time. Because `prek` can rewrite files, the verifier runs it and a read-only reviewer reads the
+verifier's output. For provider files see the `check-provider-yaml-valid` note in §1,
+and §2 for what these hooks do not cover (mypy on `providers/`).
 
 ### Run one hook by name — a whole `--stage pre-commit` run dirties the tree
 

@@ -238,6 +238,12 @@ After the report is published, go straight into a fix pass instead of the gate:
   scope, commit-message wording, whether to write a changelog entry.
 - When the fix has several directions and they differ a lot (a rewrite versus a patch), ask which one before editing.
 
+The same default holds when the PR is already open and when the result comes from a re-verification:
+APPROVE_WITH_NITS is not left standing as the conclusion; fix the nits and should-fix items, verify, then close. A change
+that would not be equivalent is kept as it is, with the reason stated. With a NEEDS_CHANGES self-review, handle the
+should-fix items too before asking anyone to review (one sample, apache/airflow #79333, where a reviewer raised
+unchanged should-fix items as they were).
+
 Evidence: after a self-review of several local branches the user asked for the findings to be fixed without going through
 them one by one and later confirmed that as the default; on a third review round of apache/airflow #77776 the user said they
 do not want nits that could be changed left in. The "default" part was proposed by the orchestrator and accepted, not

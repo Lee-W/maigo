@@ -1,9 +1,10 @@
 # Teammate Flow — Planning Defaults for Decisions needed
 
-Loaded on demand by [`skills/teammate-flow/SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/teammate-flow/SKILL.md) 的第 2 步 —
-🩵 燈 (Tomori) 寫 `## Decisions needed` 時，遇到下列三種形狀的選擇，**預設值（`[**default**]`）
-照本表放**，另一個選項也要列出並標明它的成本。這些預設來自使用者過去在同形狀選擇上的改選
-方向；使用者仍可推翻，表只是讓第一版 plan 不必再被改一輪。
+Loaded on demand by [`skills/teammate-flow/SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/teammate-flow/SKILL.md) —
+派工前 orchestrator 讀「派工前先對照現況」一節；第 2 步 🩵 燈 (Tomori) 寫 `## Decisions needed`
+時，遇到下表三種形狀的選擇，**預設值（`[**default**]`）照本表放**，另一個選項也要列出並標明它的
+成本。這些預設來自使用者過去在同形狀選擇上的改選方向；使用者仍可推翻，表只是讓第一版 plan
+不必再被改一輪。
 
 ---
 
@@ -12,6 +13,22 @@ Loaded on demand by [`skills/teammate-flow/SKILL.md`](https://github.com/Lee-W/m
 | 新功能依賴一條**還沒 merge 的 feature branch** | 不等 merge，從該 branch 的 HEAD 開 worktree 疊上去（stacked）；PR base 設成該 branch，上層 merge 後 rebase 到 `main` | 等 merge 後再從 `main` 開：乾淨，但整個依賴部分被卡住；若被依賴的是別人的 PR，還要把「你的 branch 會帶著對方的 commit」寫進選項，見 `git-workflow` commit-hygiene 的 stacking 一節 |
 | 升版時，探索發現一條**重疊的 pending branch**（改同一塊檔案，例如 constraints 整塊），且上游已有比它更新的正式版 | 把相依的升級放進同一次改動一次做完，舊 branch 由使用者自行作廢 | 維持窄 scope、只升一項：diff 小，但之後與那條 pending branch 必然衝突，要付一次 rebase 的成本 |
 | 新的 UI／顯示類功能，有多個可以顯示的位置 | 先在最小必要位置上線，其他顯示點做成**預設關閉**的 opt-in 設定 | 一開始鋪滿所有位置：功能完整，但使用者事後曾收回部分位置，還要為此回頭改 |
+
+## 派工前先對照現況
+
+任務的前提可能在寫下之後就過期了。這兩項由 orchestrator 自己用幾個指令查完，相符才開
+worktree、派工；對不上先回報使用者。
+
+- **使用者貼上本機審查稿**（尚未送出的 review）要你處理：先確認稿子審的是哪個 head，和 PR
+  現在的 pushed head 比對。稿上沒有 head SHA 時，用 `git reflog` 看 branch 在審查時間之後
+  有沒有動過，並直接讀意見指向的那幾行。審完之後 branch 動過（amend、新 commit、rebase），
+  就逐條讀現在的檔案重判，不照稿上的行號與描述動手；已過期的意見要明講對應的審查稿不要送出。
+  已經在 GitHub 上的 review thread 另照 `/maigo:address-comments` 的現狀驗證處理。
+- **任務描述引用具體檔案行號、數字，或「現在缺 X」**：先看那幾行的現況，再用
+  `git log -3 -- <檔案>`（在更新過的基底上）看近期變動。對不上就回報差異（哪一行、哪個
+  commit、哪一天），問任務是不是過期了。任何 go／team／take-issue 入口都適用。
+
+---
 
 ## review 單位超過一個時：提案拆成一串 PR，由使用者拍板
 

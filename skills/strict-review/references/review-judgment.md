@@ -952,14 +952,24 @@ worth, and the community's real merge bar did not treat a single missing
 failure-path test as blocking, so a verdict stricter than that bar mostly
 leaves the draft unsent. A case with no maintainer approval is unchanged.
 
+**With no must-fix, check who approved and who wrote the PR.** Rank an
+empty-body approve with no inline first when a maintainer has already approved,
+or when the author is a maintainer even though nobody has approved yet (the
+latter rests on one sample). An approval from a non-committer does not count as
+"already approved" (one sample, apache/airflow #79427: the only approval was a
+non-committer's, the report had should-fix items, and the user chose approve
+plus three inlines). Details and evidence are in
+[`review-templates.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md),
+"rank \"empty-body approve, no inline\" first".
+
 How to apply: when listing the gate's options, mark the form that item 1 gives
-for this PR's approval state as Recommended first; for the nits that are sent (see item 2),
+for this PR's approval state (or, when the default above applies, that default) as Recommended first; for the nits that are sent (see item 2),
 collapse a PR with many nits (e.g. 14 on #68517) to the few with evidence. This coexists with "a missing changelog/newsfragment is not a
 blocker" (airflow-aware `review-checks.md` 10.6): the missing file alone is
 not a blocker, but a newsfragment whose *content* would mislead users can
 still be a must-fix.
 
-Calibration (someone else's PR; this narrows §32 item 1, it does not replace it): in a round with no must-fix, the evidenced findings go into the review, with the nits held to the two-or-three cap in item 2 (item 2 still applies to nits, and the "collapse nits" rule above still holds); in a round whose local report has a must-fix, the must-fix items are sent plus at most two or three nits under the same cap. Request changes is reserved for an error the PR **newly introduces**, and only where item 1 gives Request changes (no maintainer approval). A pre-existing problem the PR merely exposes, a rare risk, or a convention-style improvement is submitted as a comment / suggestion and does not block, because gradual improvement is worth having. The severity in your report and the submitted verdict can differ; in a round with no must-fix, do not drop an evidenced suggestion just because the verdict is Approve (within the cap in item 2).
+Calibration (someone else's PR; this narrows §32 item 1, it does not replace it): in a round with no must-fix where the empty-body-approve default above does not apply, the evidenced findings go into the review, with the nits held to the two-or-three cap in item 2 (item 2 still applies to nits, and the "collapse nits" rule above still holds); in a round whose local report has a must-fix, the must-fix items are sent plus at most two or three nits under the same cap. Request changes is reserved for an error the PR **newly introduces**, and only where item 1 gives Request changes (no maintainer approval). A pre-existing problem the PR merely exposes, a rare risk, or a convention-style improvement is submitted as a comment / suggestion and does not block, because gradual improvement is worth having. The severity in your report and the submitted verdict can differ; in a round with no must-fix, do not drop an evidenced suggestion just because the verdict is Approve (within the cap in item 2), except where the empty-body-approve default above applies.
 
 ---
 

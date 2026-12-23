@@ -302,6 +302,13 @@ another reviewer showed that `yield Metadata(..., alias=...)` used to work and n
 found the first on its own and missed the changelog note on the second. This is the opposite default from the
 security-hardening sub-case above, which excludes an opt-out; tell hardening apart from other narrowing first.
 
+**Never rewrite a released version's section.** A version that is already tagged (`git tag -l 'providers-<provider>/*'`)
+describes what was published, so a PR that edits `changelog.rst` must not change the notes under it, and must not add a
+note for unreleased behaviour there. New content goes in an upcoming note directly below the `Changelog` header. When
+reviewing, check the edited section against the published version (tag, and the release's metadata on PyPI). When writing
+your own PR, run the `git tag` command first to see whether the top version heading is already tagged. Cases: apache/airflow
+#74557 and #77858; a local review missed it on both (a review of another author's PR on #74557, a self-review on #77858).
+
 **What shape the entry takes** depends on whether the provider's version has
 been cut yet. If `pyproject.toml`'s `version =` for that provider is
 unchanged vs `main`, the release hasn't happened — the entry is a single

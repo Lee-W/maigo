@@ -53,8 +53,8 @@ that was simply done. A reviewer who gets no reply cannot tell whether the point
 the user should not have to write even the trivial ones.
 
 **A done-as-asked point gets a very short reply**: usually one word to one short sentence
-(`removed`, `dropped it`, `updated`, or one line saying what it became). No explanation, no
-pleasantries. The other conventions are unchanged: describe the change rather than citing a commit
+(`Removed.`, `Dropped it.`, `Updated.`, or one line saying what it became). No explanation, no
+pleasantries beyond the openers and the closing `Thanks` allowed in "Replies on your own PR: short sentences, only what was done" below. The other conventions are unchanged: describe the change rather than citing a commit
 SHA, cite only symbols that are committed, no footer, no `@`.
 
 **A point that needs substance** keeps the normal wording and length rules: the reviewer asked a
@@ -96,6 +96,28 @@ How to apply: for case (b), an already-replied item that is still unresolved and
 write the `不必回覆` entry with a note of why ("already replied to"). For a
 duplicated thread, give a short draft (e.g. pointing back to the main thread). In the
 conversation's table, the 動作 column says `貼` or `不必回覆` per item.
+
+---
+
+## Replies on your own PR: short sentences, only what was done
+
+For the user's replies to review threads on their own PR:
+
+- Open with a standalone short word and a period (`Fixed.`). `Sure,` and `Sound good.` also work as
+  openers, and a reply may end with `Thanks`.
+- One sentence says one thing. Do not chain clauses with a colon or a semicolon; split them or drop
+  them.
+- A done-as-asked reply says only what was done: no examples (`such as ...`), no reason clause, no
+  location clause, no "as you suggested" tail.
+- Write counts as digits (`3`, `5`, not `three`, `five`). One sample.
+
+A point that needs substance still gives what the next section asks for, each part as its own short
+sentence.
+
+How to apply: after drafting, scan for colons, semicolons and `such as`, then split or delete.
+
+Basis: inferred from how the user rewrote drafts on apache/airflow #78608, #77588, #77775 and
+#74488; the user did not state it as a rule.
 
 ---
 
