@@ -5,6 +5,18 @@ All notable changes to Maigo are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## v0.84.0 (2026-12-23)
+
+### Feat
+
+- **review**: support whole-repo reviews without a base branch
+- **repo-audit**: flag unpushed work and branches without PRs
+- **board**: mark approved own PRs and pin them to the top
+
+### Fix
+
+- **review**: quote Mermaid node labels in report diagrams
+
 ## v0.83.0 (2026-12-17)
 
 ### BREAKING CHANGE
