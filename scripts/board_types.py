@@ -7,7 +7,11 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 from . import board_sync as sync
+
+if TYPE_CHECKING:
+    from .board_checkout import LocalRefs
 
 
 _SAME_REPO_DETAIL_RE = re.compile(r"^i/\d+\.md$")
@@ -66,6 +70,16 @@ class Entry:
         return sync.ref_key(self.url)
 
 
+@dataclass(frozen=True)
+class BranchInfo:
+    """A PR's head branch as this checkout sees it."""
+
+    name: str
+    local: bool | None  # None: not looked up
+    worktree: str | None = None  # absolute path
+    reused: bool = False  # `worktree` carried over from the old detail file
+
+
 @dataclass
 class Gathered:
     root: Path
@@ -81,6 +95,7 @@ class Gathered:
     details: dict[str, bytes | None]
     exclusions: dict
     manual_urls: list[str]
+    local_refs: LocalRefs | None = None
 
 
 @dataclass

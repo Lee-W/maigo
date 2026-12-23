@@ -10,7 +10,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 from . import artifact_path, board_state, board_sync as sync
-from .board_types import _URL_RE
+from .board_types import BranchInfo, _URL_RE
+from .board_checkout import fact_lines
 
 
 SECTIONS = ("🎯", "👀", "⏳", "✅")
@@ -548,6 +549,7 @@ def render_detail_facts(
     pr_body: str | None = None,
     closing_issues: Sequence[dict] | None = None,
     self_notes: SelfNotes | None = None,
+    branch: BranchInfo | None = None,
 ) -> str:
     """The fact section (everything before `## 判斷`), work-board references/format-spec.md §1a; ends with a blank line.
 
@@ -586,6 +588,8 @@ def render_detail_facts(
         lines.append(f"{size} ｜ 作者：{author}" if author else size)
     elif author:
         lines.append(f"- 作者：{author}")
+    if branch:
+        lines.extend(fact_lines(branch))
     if is_pr and review_threads is not None:
         unresolved = sum(not t["isResolved"] for t in review_threads)
         resolved = len(review_threads) - unresolved

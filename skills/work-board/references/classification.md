@@ -16,7 +16,7 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
 # issue
 gh issue view <n> --repo <r> --json title,state,stateReason,assignees,author,comments,createdAt,updatedAt,labels,closedByPullRequestsReferences
 # PR（自己的與在審的同一組）
-gh pr view <n> --repo <r> --json title,state,isDraft,mergedAt,mergeable,reviewDecision,createdAt,updatedAt,headRefOid,headRefName,commits,reviews,comments,author,statusCheckRollup,additions,deletions
+gh pr view <n> --repo <r> --json title,state,isDraft,mergedAt,mergeable,reviewDecision,createdAt,updatedAt,headRefOid,headRefName,baseRefName,commits,reviews,comments,author,statusCheckRollup,additions,deletions
 ```
 
 「你」＝ `gh api user --jq .login`（沿用 review board 既有做法）。

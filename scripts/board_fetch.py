@@ -9,11 +9,12 @@ from pathlib import Path
 from . import board_state, board_sync as sync
 from .board_types import Entry, Gathered, RefreshError, _SHORT_REF_RE, _URL_RE, _sha
 from .board_render import sanitize_error, split_detail
+from .board_checkout import load_local_refs
 
 
 PR_FIELDS = (
     "title,state,isDraft,mergedAt,closedAt,mergeable,reviewDecision,createdAt,"
-    "updatedAt,headRefOid,headRefName,commits,reviews,comments,author,"
+    "updatedAt,headRefOid,headRefName,baseRefName,commits,reviews,comments,author,"
     "statusCheckRollup,additions,deletions,body,closingIssuesReferences"
 )
 ISSUE_FIELDS = (
@@ -203,6 +204,7 @@ def gather(
     discovery: bool,
     stale_days: int,
     jobs: int,
+    has_checkout: bool = True,
 ) -> Gathered:
     maigo_dir = root / ".maigo"
     board_path = maigo_dir / "board.md"
@@ -339,4 +341,5 @@ def gather(
     return Gathered(
         root, repo, you, now, stale_days, board_path, _sha(raw), text, plan,
         entries, details, exclusions, manual_urls,
+        load_local_refs(root) if has_checkout else None,
     )  # fmt: skip

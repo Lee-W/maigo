@@ -5,11 +5,23 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 from . import board_state, board_sync as sync
-from .board_types import Built, Entry, Gathered, RefreshError, WeightRule, _URL_RE, _sha
+from .board_types import (
+    BranchInfo,
+    Built,
+    Entry,
+    Gathered,
+    RefreshError,
+    WeightRule,
+    _SAME_REPO_DETAIL_RE,
+    _URL_RE,
+    _sha,
+)
+from .board_checkout import checkout_marker, previous_checkout, resolve_branch
 from .board_config import load_command_for
 from .board_render import (
     ACTION_SECTIONS,
     ERROR_NOTE_PREFIX,
+    JUDGMENT_HEADING,
     NEW_PRESERVED,
     SECTIONS,
     UNREACHABLE,
@@ -208,6 +220,7 @@ def _row_from_line(entry: Entry, g: Gathered) -> dict:
         "author": line["author"], "badges": badges,
         "action": line["action"], "result": line["result"], "size": line["size"],
         "ended": line["ended"] or _ended_label({"updatedAt": last_drop}),
+        "branch": line["branch"], "checkout": line["checkout"],
         "detail": line["detail"], "title": line["title"], "checked": line["checked"],
         "section": section,
         "rank": _status_rank(line["status"]),
@@ -264,6 +277,7 @@ def _unreachable_row(entry: Entry, g: Gathered) -> dict:
         "type": item_type, "status": UNREACHABLE,
         "note": note, "author": "", "badges": [], "detail": detail,
         "action": None, "result": None, "size": None, "ended": None,
+        "branch": None, "checkout": None,
         "title": sync._short_ref(entry.url), "checked": False,
         "section": _section_of(item_type, 0),
         "rank": 0, "updated_at": None, "mode": "new-unreachable", "gh_meta": None,
@@ -280,6 +294,24 @@ def _ended_label(meta: dict) -> str | None:
         return board_state._parse_ts(ended).astimezone().strftime("%m-%d")
     except ValueError:
         return None
+
+
+def _branch_info(
+    g: Gathered, item_type: str, detail: str, meta: dict
+) -> BranchInfo | None:
+    old = g.details.get(detail)
+    previous: tuple[str | None, str | None] = (None, None)
+    if old is not None:
+        facts = old.decode("utf-8").split(f"\n{JUDGMENT_HEADING}", 1)[0]
+        previous = previous_checkout(facts)
+    return resolve_branch(
+        meta.get("headRefName"),
+        meta.get("baseRefName"),
+        own=item_type == "🔀",
+        same_repo=bool(_SAME_REPO_DETAIL_RE.match(detail)),
+        refs=g.local_refs,
+        previous=previous,
+    )
 
 
 def _ended_at(row: dict) -> str | None:
@@ -344,6 +376,7 @@ def build(
     unprocessed = {r["url"] for r in ack_results if r["result"] in ("locked", "error")}
     rows: list[dict] = []
     closed_drops: list[dict] = []
+    branch_warnings: list[str] = []
     for entry in g.entries:
         if entry.excluded:
             rows.append(_row_from_line(entry, g))
@@ -376,12 +409,31 @@ def build(
         report_verdict = (result or "").removeprefix(board_state.RESULT_LAST_PREFIX)
         if r["shows_result"] and report_verdict in board_state.RESULT_VERDICTS:
             note = strip_duplicate_verdict_note(note, report_verdict)
+        item_type = item_type_of[id(entry)]
+        detail = line["detail"] if line else r["detail_path"]
+        meta = entry.fetch["gh_meta"]
+        info = None
+        if item_type != "🐛" and r["section"] != "✅":
+            info = _branch_info(g, item_type, detail, meta)
+            head_ref = meta.get("headRefName")
+            if (
+                item_type == "🔀"
+                and head_ref
+                and not board_state.displayable_branch(head_ref)
+            ):
+                n = _URL_RE.match(entry.url)
+                branch_warnings.append(
+                    f"#{n['number'] if n else '?'} 的 branch 名含空白、反引號或不可列印字元，未顯示"
+                )
         rows.append(
             {
                 "origin": entry.origin, "url": entry.url, "key": entry.key,
-                "type": item_type_of[id(entry)],
+                "type": item_type,
                 "status": r["status"], "note": note, "author": r["author"],
-                "badges": sorted(badges), "detail": line["detail"] if line else r["detail_path"],
+                "badges": sorted(badges), "detail": detail,
+                "branch": info.name if info else None,
+                "checkout": checkout_marker(info) if info else None,
+                "branch_info": info,
                 "title": r["title"],
                 "action": None if r["shows_result"] else r["short_action"],
                 "result": result, "size": r["size"],
@@ -479,6 +531,7 @@ def build(
                 review_threads=meta.get("reviewThreads"),
                 result=row.get("result") if row["type"] == "👀" else None,
                 related_files=related,
+                branch=row.get("branch_info"),
                 pr_body=meta.get("body"),
                 closing_issues=meta.get("closingIssuesReferences"),
                 self_notes=(
@@ -538,7 +591,7 @@ def build(
     for drop in closed_drops:
         events.append({**drop, "at": at})
 
-    warnings: list[str] = list(load_warnings)
+    warnings: list[str] = load_warnings + branch_warnings
     final_by_url = {r["url"]: r for r in all_rows}
     for result in ack_results:
         final = final_by_url.get(result["url"])

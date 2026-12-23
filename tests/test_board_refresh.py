@@ -4248,3 +4248,271 @@ def test_branch_field_does_not_change_what_the_budget_drops(note_width):
     line = refresh.render_line(**fields, branch=branch, checkout="無worktree")
     assert line == plain.replace(" — ", f" 🌿{branch} 無worktree — ")
     assert ("→修CI" in line) is (note_width == 20)
+
+
+def test_own_pr_shows_branch_and_same_named_worktree(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh)
+    checkout(gh)
+    apply_local(tmp_path)
+    assert line_of(tmp_path) == "- [ ] 🔀 CI 等待 @me 🌿fix-retry 📂 — PR 1 i/1.md"
+    assert local_facts(tmp_path) == [
+        "- Branch：`fix-retry`",
+        f"- Worktree：`{WT}/fix-retry`",
+    ]
+
+
+def test_own_pr_shows_directory_when_worktree_name_differs(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh, head="fix/retry")
+    checkout(gh, "fix/retry")
+    apply_local(tmp_path)
+    assert "🌿fix/retry 📂fix-retry — " in line_of(tmp_path)
+    assert local_facts(tmp_path) == [
+        "- Branch：`fix/retry`",
+        f"- Worktree：`{WT}/fix-retry`",
+    ]
+
+
+def test_own_pr_branch_without_worktree(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh)
+    gh.branches = ["fix-retry"]
+    apply_local(tmp_path)
+    assert "🌿fix-retry 無worktree — " in line_of(tmp_path)
+    assert local_facts(tmp_path) == ["- Branch：`fix-retry`", "- Worktree：無"]
+
+
+def test_own_pr_branch_missing_locally(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh)
+    apply_local(tmp_path)
+    assert "🌿fix-retry 本機無 — " in line_of(tmp_path)
+    assert local_facts(tmp_path) == [
+        "- Branch：`fix-retry`（本機沒有）",
+        "- Worktree：無",
+    ]
+
+
+def test_review_pr_without_local_branch_shows_nothing(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh, author="carol")
+    apply_local(tmp_path)
+    assert "🌿" not in line_of(tmp_path)
+    assert local_facts(tmp_path) == []
+
+
+def test_review_pr_with_local_branch_shows_it(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh, author="carol")
+    checkout(gh)
+    apply_local(tmp_path)
+    assert "🌿fix-retry 📂 — " in line_of(tmp_path)
+    assert local_facts(tmp_path)[1] == f"- Worktree：`{WT}/fix-retry`"
+
+
+def test_match_is_by_name_not_sha(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh)
+    checkout(gh, head="b" * 40)
+    apply_local(tmp_path)
+    assert "🌿fix-retry 📂 — " in line_of(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "head,base", [("main", "main"), ("master", "dev"), ("v3-test", "v3-test")]
+)
+def test_default_branch_name_from_a_fork_is_not_matched(tmp_path, gh, head, base):
+    setup_branch_pr(tmp_path, gh, author="carol", head=head)
+    gh.prs[1]["baseRefName"] = base
+    checkout(gh, head, "proj")
+    apply_local(tmp_path)
+    assert "🌿" not in line_of(tmp_path)
+    assert local_facts(tmp_path) == []
+
+
+def test_cross_repo_row_makes_no_local_claim(tmp_path, gh):
+    write_board(tmp_path, board_text(wait=["- [ ] 🔀 CI 等待 @me i/x-1.md — Title 1"]))
+    link = url(1, repo="o/x")
+    put_detail(tmp_path, 1).rename(tmp_path / ".maigo" / "i" / "x-1.md")
+    detail = tmp_path / ".maigo" / "i" / "x-1.md"
+    detail.write_text(detail.read_text().replace(url(1), link))
+    gh.prs[1] = pr_meta(1, author="me", headRefName="fix-retry", baseRefName="main")
+    checkout(gh)
+    apply_local(tmp_path)
+    (line,) = [ln for ln in board_lines(tmp_path) if ln.endswith("i/x-1.md")]
+    assert "🌿fix-retry — " in line
+    facts = detail.read_text().split("\n## 判斷")[0]
+    assert "- Branch：`fix-retry`\n- Worktree：未查" in facts
+
+
+def _state_own_pr(state_board: Path, gh, *facts: str) -> None:
+    (state_board / "board.md").write_text(board_text(wait=[waiting_row(1)]))
+    head = f"# 🔀 CI 等待 — PR 1\n\n- 連結：<{url(1)}>\n"
+    body = "".join(f"{fact}\n" for fact in facts)
+    (state_board / "i" / "1.md").write_text(f"{head}{body}\n## 判斷\n\n## 筆記\n")
+    gh.prs[1] = pr_meta(
+        1, author="me", headRefName="fix-retry", baseRefName="main",
+        comments=REPLIED, statusCheckRollup=PENDING_CI,
+    )  # fmt: skip
+    checkout(gh)
+
+
+def _state_apply(state_board: Path) -> tuple[str, list[str]]:
+    assert run_cli(state_board, "--apply", "--no-discovery") == 0
+    (line,) = [
+        ln
+        for ln in (state_board / "board.md").read_text().splitlines()
+        if ln.endswith("i/1.md")
+    ]
+    facts = (state_board / "i" / "1.md").read_text().split("\n## 判斷")[0]
+    return line, [
+        ln for ln in facts.splitlines() if ln.startswith(("- Branch：", "- Worktree："))
+    ]
+
+
+def test_state_dir_refresh_makes_no_local_claim(state_board, gh):
+    _state_own_pr(state_board, gh)
+    line, facts = _state_apply(state_board)
+    assert "🌿fix-retry — " in line
+    assert facts == ["- Branch：`fix-retry`", "- Worktree：未查"]
+    assert not any("for-each-ref" in call for call in gh.calls)
+
+
+@pytest.mark.parametrize(
+    "old_branch,old_worktree,kept",
+    [
+        ("fix-retry", f"`{WT}/fix-retry`", True),
+        ("fix-retry", f"`{WT}/fix-retry`（上次查到的值）", True),
+        ("fix-retry", "無", False),
+        ("old-name", f"`{WT}/fix-retry`", False),
+    ],
+)
+def test_state_dir_refresh_keeps_the_last_known_worktree(
+    state_board, gh, old_branch, old_worktree, kept
+):
+    _state_own_pr(
+        state_board, gh, f"- Branch：`{old_branch}`", f"- Worktree：{old_worktree}"
+    )
+    line, facts = _state_apply(state_board)
+    want = f"`{WT}/fix-retry`（上次查到的值）" if kept else "未查"
+    assert ("🌿fix-retry 📂 — " if kept else "🌿fix-retry — ") in line
+    assert facts == ["- Branch：`fix-retry`", f"- Worktree：{want}"]
+    first = tree_hash(state_board / "i"), (state_board / "board.md").read_bytes()
+    _state_apply(state_board)
+    second = tree_hash(state_board / "i"), (state_board / "board.md").read_bytes()
+    assert second == first
+
+
+@pytest.mark.parametrize("command", ["for-each-ref", "worktree"])
+def test_git_failure_makes_no_local_claim(tmp_path, gh, command):
+    setup_branch_pr(tmp_path, gh)
+    checkout(gh)
+    gh.git_fail = {command}
+    apply_local(tmp_path)
+    assert "🌿fix-retry — " in line_of(tmp_path)
+    assert local_facts(tmp_path) == ["- Branch：`fix-retry`", "- Worktree：未查"]
+    board = (tmp_path / ".maigo" / "board.md").read_text()
+    assert "本機無" not in board and "無worktree" not in board
+
+
+def test_unreachable_row_keeps_branch_field(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh)
+    checkout(gh)
+    apply_local(tmp_path)
+    gh.fail = {1}
+    apply_local(tmp_path)
+    line = line_of(tmp_path)
+    assert "抓不到" in line and "🌿fix-retry 📂 — " in line
+
+
+def test_unreachable_detail_file_is_untouched_with_branch_lines(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh)
+    checkout(gh)
+    apply_local(tmp_path)
+    detail = tmp_path / ".maigo" / "i" / "1.md"
+    before = detail.read_bytes()
+    assert local_facts(tmp_path)
+    gh.fail = {1}
+    apply_local(tmp_path)
+    assert detail.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "tree", [{"prunable": True}, {"detached": True}], ids=["prunable", "detached"]
+)
+def test_prunable_and_detached_worktrees_are_not_reported(tmp_path, gh, tree):
+    setup_branch_pr(tmp_path, gh)
+    gh.branches = ["fix-retry"]
+    branch = None if tree.get("detached") else "fix-retry"
+    gh.worktrees.append(Tree(f"{WT}/fix-retry", branch=branch, **tree))
+    apply_local(tmp_path)
+    assert "🌿fix-retry 無worktree — " in line_of(tmp_path)
+    assert local_facts(tmp_path)[1] == "- Worktree：無"
+
+
+def test_issue_and_done_rows_have_no_branch_field(tmp_path, gh):
+    write_board(
+        tmp_path,
+        board_text(
+            focus=["1. [ ] 🐛 待 triage @rep 🌿fix-retry 📂 i/3.md — Title 3"],
+            done=["- [ ] 🔀 merged @me 🌿fix-retry 📂 i/1.md — Title 1"],
+        ),
+    )
+    put_detail(tmp_path, 1)
+    put_detail(tmp_path, 3, kind="issues", icon="🐛", status="待 triage")
+    gh.prs[1] = pr_meta(
+        1, author="me", state="MERGED", mergedAt=RECENT,
+        headRefName="fix-retry", baseRefName="main",
+    )  # fmt: skip
+    gh.issues[3] = issue_meta(3)
+    checkout(gh)
+    apply_local(tmp_path)
+    for n in (1, 3):
+        assert "🌿" not in line_of(tmp_path, n)
+        assert local_facts(tmp_path, n) == []
+
+
+@pytest.mark.parametrize("name", ["a b", "a\x07b", "a`b"])
+@pytest.mark.parametrize("author", ["me", "carol"])
+def test_undisplayable_branch_name_warns_only_for_own_pr(
+    tmp_path, gh, capsys, author, name
+):
+    setup_branch_pr(tmp_path, gh, author=author, head=name)
+    checkout(gh, name, "odd")
+    apply_local(tmp_path)
+    assert "🌿" not in line_of(tmp_path)
+    assert local_facts(tmp_path) == []
+    assert ("#1 的 branch 名" in capsys.readouterr().out) is (author == "me")
+
+
+def test_worktree_directory_with_spaces_stays_one_token(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh)
+    checkout(gh, directory="my fix dir")
+    apply_local(tmp_path)
+    assert "🌿fix-retry 📂my_fix_dir — " in line_of(tmp_path)
+    parsed = sync.parse_board((tmp_path / ".maigo" / "board.md").read_text())
+    assert parsed["errors"] == []
+    assert local_facts(tmp_path)[1] == f"- Worktree：`{WT}/my fix dir`"
+
+
+def test_worktree_path_with_a_backtick_is_not_printed(tmp_path, gh):
+    setup_branch_pr(tmp_path, gh)
+    checkout(gh, directory="a`b")
+    apply_local(tmp_path)
+    assert "🌿fix-retry 📂a`b — " in line_of(tmp_path)
+    assert local_facts(tmp_path)[1] == "- Worktree：有（路徑含特殊字元，無法顯示）"
+
+
+def test_branch_lines_reach_a_fixed_point(tmp_path, gh):
+    write_board(
+        tmp_path,
+        board_text(wait=[waiting_row(1), waiting_row(2), waiting_row(3)]),
+    )
+    for n, head in ((1, "fix-retry"), (2, "no-tree"), (3, "gone")):
+        put_detail(tmp_path, n)
+        gh.prs[n] = pr_meta(
+            n, author="me", headRefName=head, baseRefName="main",
+            comments=REPLIED, statusCheckRollup=PENDING_CI,
+        )  # fmt: skip
+    checkout(gh)
+    gh.branches.append("no-tree")
+    apply_local(tmp_path)
+    maigo = tmp_path / ".maigo"
+    first = (maigo / "board.md").read_bytes(), tree_hash(maigo / "i")
+    assert "本機無" in first[0].decode()
+    apply_local(tmp_path)
+    assert ((maigo / "board.md").read_bytes(), tree_hash(maigo / "i")) == first

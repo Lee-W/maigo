@@ -116,6 +116,7 @@ def run_refresh(
     jobs: int = 8,
     weights_file: Path | None = None,
     now: datetime | None = None,
+    has_checkout: bool = True,
 ) -> dict:
     now = now or _now()
     rules = load_weights(root, weights_file)  # bad lines reject before any gh call
@@ -123,7 +124,7 @@ def run_refresh(
     takeover = load_takeover(root, repo)  # bad lines reject before any gh call
     g = gather(
         root, repo, you, now=now, add=add, max_new=max_new, discovery=discovery,
-        stale_days=stale_days, jobs=jobs,
+        stale_days=stale_days, jobs=jobs, has_checkout=has_checkout,
     )  # fmt: skip
     takeover_warnings = apply_takeover(g, takeover)  # before run_acks: no ack for 🔀
     with refresh_lock(root) if apply else contextlib.nullcontext():
@@ -442,6 +443,8 @@ def cli(args: argparse.Namespace, *, now: datetime | None = None) -> int:
                 root, repo, you, apply=args.apply, add=args.add, max_new=args.max_new,
                 discovery=not args.no_discovery, stale_days=args.stale_days,
                 jobs=args.jobs, weights_file=args.weights, now=now,
+                # the synthetic state-dir root has no checkout to ask
+                has_checkout=board_dir is None,
             )  # fmt: skip
         except RefreshError as error:
             reason = (

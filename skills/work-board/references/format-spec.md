@@ -36,6 +36,8 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
 
 - 連結：<https://github.com/Lee-W/maigo/pull/9201>
 - 規模：Δ+286/-74
+- Branch：`board-reading-view`
+- Worktree：`/Users/me/src/maigo/.worktrees/board-reading-view`
 - 下一步：`/maigo:address-comments`
 
 ## 判斷
@@ -187,6 +189,8 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
   - 做了什麼：<本地 run summary 的「做了什麼」，單行>
 - 關聯 issue：#<n>、<owner>/<repo>#<n>（只有 🔀 且 PR 有 closing issue 時才寫）
 - 規模：Δ+A/-D ｜ 作者：<author>
+- Branch：`<headRefName>`（只有 🔀／👀；本機沒有時後綴 `（本機沒有）`）
+- Worktree：`<worktree 絕對路徑>`
 - 下一步：`<next_action>`
 - 載入：`<依 board-load.txt 樣板代入的指令；沒設定樣板就整行省略>`
 - 本地 review 結果：<與 board 行相同的結果字串>
@@ -231,6 +235,17 @@ docstring），所以不同 owner 的同名 repo（例如 `Lee-W/maigo` 與另�
   - **關聯 issue**：來源是 `closingIssuesReferences`；同 repo 寫 `#12`、跨 repo 寫 `owner/repo#7`，以 `、` 連接、去重，至多 5 筆，超過寫 `…等 N 項`；不附 URL。
   - **已知限制**：一個任務對多張 PR 時，同一份 summary 會出現在每張對得上的 PR；summary 的結果可能是部分完成或中止，不顯示；`topic/<slug>/` 被封存後自用組消失；在預設分支開工或用 `--slug` 指定的任務，`headRefName` 對不上 topic 目錄，只能靠 `pr/<ident>/`；整行以 `<` 開頭的 HTML 區塊會被丟掉；行內 `<tag>` 形式的文字（例如泛型 `Vec<T>`）也會被當 HTML 移除；PR body 裡無法以 UTF-8 編碼的字元（孤立 surrogate）換成 `?`；長度以字元計，截斷可能切在行內 markdown 中間；自用組只在刷新時更新。
 - **規模**：issue 省略整行（沒有 additions/deletions 可言）。
+- **Branch／Worktree**：成對出現，接在 `- 規模：`（或 `- 作者：`）之後、`- Review 討論：` 之前；🐛 與 ✅ 結案項目兩行都不寫。
+  `Branch` 是 PR 的 `headRefName`，只按名稱比對本機 branch，不看 SHA。`Worktree` 寫絕對路徑（不縮寫）、`無`（查過了沒有）、
+  `未查`（這次查不到，不表示沒有），或 `有（路徑含特殊字元，無法顯示）`。
+  - 查不到的情況：從集中 state 目錄刷新（沒有 checkout）、git 查詢失敗、跨 repo 項目、branch 是 `main`／`master` 或與 PR 的 base branch 同名
+    （fork 的預設分支會撞上你自己的）。自己的 PR 照寫兩行、`Worktree` 為 `未查`；別人的 PR 兩行都不寫。
+  - 沿用：前兩種情況（沒有 checkout、git 失敗）下，舊細節檔記著**同一條 branch** 的 worktree 路徑時沿用，寫成
+    `` `<路徑>`（上次查到的值）``，行上照寫 `📂`；舊值是 `無`／`（本機沒有）` 不沿用。
+  - 查過了而本機沒有這條 branch：自己的 PR 寫 `（本機沒有）`＋`無`；別人的 PR 兩行都不寫。
+  - branch 名含空白、反引號或不可列印字元時整個不顯示，自己的 PR 另在刷新摘要警告。
+  - **已知限制**：rebase 進行中的 worktree 是 detached，那段時間會寫成 `無worktree`；別人的 PR 用常見 branch 名
+    （例如 `patch-1`）又與本機無關的 branch 同名時會誤標；兩行是刷新當下的快照，之後增減 worktree 要再刷新。
 - **載入**：只有設定了 `board-load.txt` 樣板（見〈排序〉之後的「載到本機的指令」）、且該項目是開著的同 repo PR 時才寫；
   🐛 issue、跨 repo 項目（`i/<repo>-<n>.md`）、✅ 結案項目、抓不到的列一律省略整行。delegate 命令寫細節檔時可省略這行，下一次刷新補上。
 - **下一步**：`next_action` 為 `null` 時省略整行——狀態沒有對應下一步，見

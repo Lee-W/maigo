@@ -2246,3 +2246,25 @@ def test_thread_resolution_does_not_clear_independent_review(
         _classify(bs.ItemType.OWN_PR, meta, bs.BoardStatus.NEW_COMMENT).status
         is expected
     )
+
+
+def test_index_entry_carries_branch_for_live_own_pr():
+    def item(kind, state="OPEN", **meta):
+        gh_meta = {"state": state, "headRefName": "fix-retry", **meta}
+        return {"type": kind, "gh_meta": gh_meta}
+
+    own, review, merged, unprintable = bs.evaluate_items(
+        [
+            item("🔀"),
+            item("👀"),
+            item("🔀", state="MERGED"),
+            item("🔀", headRefName="a b"),
+        ],
+        you=YOU,
+        repo="",
+        maigo_root="",
+        now=datetime(2026, 10, 1, tzinfo=timezone.utc),
+    )
+    assert own["index_entry"].endswith(" 🌿fix-retry —")
+    for other in (review, merged, unprintable):
+        assert "🌿" not in other["index_entry"]

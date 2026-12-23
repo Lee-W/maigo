@@ -1023,17 +1023,20 @@ def index_entry(
     short_action: str | None = None,
     size: str | None = None,
     result: str | None = None,
+    branch: str | None = None,
 ) -> str:
     """One-line display text `… — [<title> ]<detail>` (detail last, like a board line);
     checkbox, badges and numbering belong to the caller.
 
     `short_action` / `size` 只該在行動區（🎯／👀）傳入，呼叫端決定。
     `result` 佔 `→動作` 的位置（呼叫端有結果欄時不傳 `short_action`）。
+    `branch` 只輸出 `🌿<branch>`、不帶 checkout 標記：這裡沒有查本機。
     """
     contributor = f" @{author}" if author else ""
     action = f" →{short_action}" if short_action else ""
     action += f" {result}" if result else ""
     delta = f" {size}" if size else ""
+    delta += f" {BRANCH_GLYPH}{branch}" if branch else ""
     clean_title = " ".join(title.split())
     tail = " ".join(part for part in (clean_title, detail) if part)
     return (
@@ -1193,6 +1196,14 @@ def evaluate_items(
             if row_shows_result
             else None
         )
+        head_ref = gh_meta.get("headRefName")
+        branch = (
+            head_ref
+            if item_type is ItemType.OWN_PR
+            and result.section is not Section.DONE
+            and displayable_branch(head_ref)
+            else None
+        )
         extra: dict = {}
         if {"checked", "checkbox_change", "prior_badges"} & item.keys():
             extra = {
@@ -1234,6 +1245,7 @@ def evaluate_items(
                     else None,
                     size if in_action_section else None,
                     result_text,
+                    branch,
                 ),
             }
         )
