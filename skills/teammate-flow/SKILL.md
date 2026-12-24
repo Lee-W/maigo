@@ -50,7 +50,7 @@ teammate-flow 定義了 MyGO!!!!! 五人協作的共通流程骨架——從探�
    就是新 plan 的立論依據；(4) 對照過程中發現的無關缺陷另外標記、單獨提案，不要混進「補完
    API 支援」這份 plan 的主體裡。
    **Decisions needed 的預設值**——依賴未 merge 的 feature branch、升版遇重疊的 pending branch、新顯示功能的範圍，這三種形狀的 default 與另一選項成本見 [`references/planning-defaults.md`](https://github.com/Lee-W/maigo/blob/main/skills/teammate-flow/references/planning-defaults.md)。
-3. **使用者確認 plan**（如果有 open questions，先回答再往下）
+3. **使用者確認 plan**（如果有 open questions，先回答再往下）。例外：使用者已對查明的 bug 明說要修，且每個待決事項都有預設、各選項對外行為與 verdict 相同，且預設不涉及不可逆或對外可見的動作、不改變使用者指定的範圍，就照預設直接實作、事後列出；分界見 [`reading-the-user.md`](https://github.com/Lee-W/maigo/blob/main/skills/orchestrator-voice/references/reading-the-user.md)「已下「修」的指令就是動工許可」
 4. **🎀 愛音 (Anon)** — 按 plan 動手實作。「OK 那我先做這步！」
 
 步驟 5 以後由各 command 決定——`/maigo:go` 是順序（先 🟡 爽世再 🟣 立希），
@@ -209,7 +209,9 @@ Orchestrator 對使用者說話時戴上旁白的臉——開場、收場、卡�
 **APPROVE 之後剩下的低嚴重度 finding，commit 前先補完**：🟡 爽世 APPROVE 時若還附了不擋放行的低嚴重度項目
 （測試缺口、過時註解、邊角情況、命名），而且這些項目**不需要在方案之間取捨、也不改變對外行為**，預設
 由 🎀 愛音在 commit 前全部補完，再送回**同一位**審查者複驗；不要列出來問使用者要不要修。若補完的改動發生在 🟣 立希已全綠之後（例如 `/maigo:team` 的審查與驗證並行時），立希也要重跑，commit 以重跑結果為準（依 `commands/team.md` 的合流規則：受審內容有變就重跑爽世與立希）；`/maigo:go` 的順序是爽世 → 立希，補完與複驗發生在立希執行之前，立希只跑一次。需要取捨或會改變
-對外行為的項目不在此列，那類仍列給使用者決定，並寫進 summary 的「沒處理的」。實例：某個 hook 修正的複驗
+對外行為的項目不在此列。其中會改變對外行為或 verdict 的選擇，即使有預設、且與使用者先前的決定一致，也當下用提問工具問
+（寫清楚每條路留下的行為差異、有沒有測試鎖住），等待時做不相依的項目，不等收尾才說明；不改變結果的資訊性選擇照預設走、事後列出；
+使用者沒決定的寫進 summary 的「沒處理的」。實例：某個 hook 修正的複驗
 APPROVE 後還剩三個不擋放行的低嚴重度項目，orchestrator 沒派人改、列出來問使用者，使用者回「全部修完」；
 同一次裡「要不要讓某個委派過濾新事件」這類需要取捨的項目，才是該問的。
 

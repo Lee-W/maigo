@@ -306,6 +306,16 @@ After #77494, the type checker reads a single-column select as `Select[int]`, no
 2. For a `Select[tuple[X]]` mismatch, change the annotation to `Select[X]` as #77494 does, and write new annotations in that shape.
 3. Land the fix as its own commit, apart from any review-comment change, and say in the summary to the user that the rebase surfaced it.
 
+## Your PR is red on an unrelated flaky test: rebase onto `main` to rerun
+
+Once the red test on your own PR is shown to be flaky and unrelated to the PR, rebase onto the latest `upstream/main`
+and push so CI runs again in full; do not propose waiting for the run to finish and rerunning the failed job. The push
+(`--force-with-lease`) stays the user's action unless the user asks for it in this turn; see
+[`git-workflow`](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/SKILL.md). Re-read
+`git log -1` and the remote head before touching the branch, since the user may be rebasing or pushing in another
+terminal. The checks in the next section still run before the push. If the upstream fix is not merged yet, say that the
+rerun can still go red on the same test.
+
 ## A rebase with an unchanged patch still needs the full checks re-run
 
 Scope gate: any rebase of your own branch onto a newer base.

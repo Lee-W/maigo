@@ -266,8 +266,10 @@ as an existing sibling test file that file failed with `node class 'toctree' is 
 passed on `main`, 46 passed with the new file removed, and 52 passed after the fixture wrapped its `Sphinx(...)` and
 `app.build(...)` calls in `docutils_namespace()` (from `sphinx.util.docutils`).
 
-When reviewing, report it as a must-fix and suggest wrapping the app construction and build in `docutils_namespace()`.
-Whether CI runs these files in one process was not checked in that case — say so in the report rather than implying CI
+When reviewing a case where CI is green and the red appears only when two test files share one local pytest process,
+report it as should-fix or nit, not must-fix: give the reproduction command, state that CI is green, and suggest
+wrapping the app construction and build in `docutils_namespace()`. Must-fix is for a red CI or wrong behaviour a user
+sees. Whether CI runs these files in one process was not checked in that case — say so in the report rather than implying CI
 would catch (or miss) it.
 
 ### A new common.ai test file that needs an agent framework must be listed in `run_agent_framework_tests.sh`
@@ -682,20 +684,29 @@ manual`'s `mypy-providers` hook surfaces the same false failure.
 2. `breeze ci-image build` exiting 0 is **not** evidence the image
    changed — check the image `Created` timestamp, or rerun the `pip show`
    check above; the default cache path can no-op silently.
-3. Run providers' mypy on the host instead:
+3. **First choice: install the locked version inside the container, then run
+   mypy there.** In one disposable container:
+   `breeze run bash -c "<print the package version>; uv pip install <pkg>==<version in uv.lock> && mypy <files>"`.
+   Run the unchanged command first too, report both exit codes, and label the
+   second result as not CI as-is (verified 2026-12-24: the stale image failed
+   on a missing `openai` symbol and the same files passed after the install).
+   The CI image is shared by every local worktree, so whether to rebuild it is
+   the user's decision; do not rebuild it on your own. Put both runs in the
+   verifier's brief.
+   **Fallback when the container cannot start:** run providers' mypy on the host,
    `uv run --project providers/<provider> mypy providers/<provider>/src/...`
    — but first confirm the host venv actually matches the lock
    (`./.venv/bin/python -c "import importlib.metadata as m;
    print(m.version('<pkg>'))"`), or the fallback just becomes a second
    environment with a different stale version.
 4. Two failures with this exact shape in a row is the stop signal — don't
-   try a third `--docker-cache` permutation; switch to the host fallback
+   try a third `--docker-cache` permutation; switch to step 3
    and report the image problem separately. This is distinct from the mypy
    coverage gap noted in §2 above (that one is "the hook set never runs
    against `providers/`"; this one is "the image it *would* run against, if
    invoked directly, is stale").
 5. Worth filing upstream as a local-environment defect, but it never blocks
-   a PR whose own mypy is clean on the host.
+   a PR whose own mypy is clean against the locked version (step 3).
 
 ### `check-provider-yaml-valid` failing with an `ibm-db` `arch_` `NameError` is a stale CI image, not your `provider.yaml`
 
@@ -1278,6 +1289,13 @@ How to apply:
   report from the output file from the second round on.
 - An agent that never ran breeze (a read-only review, for example) is not affected; its follow-up
   reports arrive normally.
+
+### A claim that something loads on an older Airflow is checked at the provider's floor
+
+When a PR says an example or module loads or runs on an older Airflow, load it on a real install of the provider's
+`apache-airflow>=` lower bound, using the recipe below. Simulating the old version (setting a version flag to `False`)
+can surface problems early but is not evidence for that claim; if the real run cannot be done, mark it unverified.
+Case: apache/airflow #78310, two examples passed a simulation on 3.5 and still failed to load on 2.11.
 
 ### Reproducing a providers Compat job locally (common.ai as the example)
 

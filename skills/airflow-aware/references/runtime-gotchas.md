@@ -237,6 +237,12 @@ With the source degrade done correctly, a test that sets
 attribute the spec class lacks, not *setting* it. Assign the 2.0-only method explicitly on the mock
 (`mock.inspector.get_multi_table_comment = MagicMock(...)`).
 
+**Absence has a second shape: the attribute exists and raises `NotImplementedError`.**
+`Inspector.get_materialized_view_names` exists only on 2.x and only the PostgreSQL and Oracle
+dialects implement it, so guard both (`getattr(..., None)` plus `suppress(NotImplementedError)`) and
+write one test for each. Also assert the arguments passed (for example `schema=`), otherwise a
+dropped argument stays green (apache/airflow #77776).
+
 **A top-level name can be missing too, and one failed import fails more than one file.** On 1.4.54
 `sqlalchemy.quoted_name` does not exist (`hasattr` is `False`); import it from
 `sqlalchemy.sql.elements`, which works on both lines (checked 2026-12). A test file whose import

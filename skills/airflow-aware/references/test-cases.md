@@ -186,6 +186,20 @@ fetch is covered in `review-checks.md` (10.16 / 10.17).
 
 ---
 
+## A provider test of a base-class default compares with the installed base
+
+Provider tests also run on the compat jobs against older Airflow versions, using the installed core / SDK base classes.
+A test that hard-codes the new default return value of a base method fails there. When one PR touches a core or SDK base
+class and a provider test, check that the test's assertion about the base default still holds on the oldest supported
+version, and compare with what the installed base returns. A docs skeleton that tells users to call `super()` is walked
+through with the old base's return value too.
+
+Case: apache/airflow #74421 changed a store backend's default serialize result, and a provider test asserted the new
+`None` while the 3.3.2 and 3.4.0 base still returned `json.dumps(value)` (established by reading; no compat job ran on
+that head).
+
+---
+
 ## Inserting a new test class between a decorator and its class steals the decorator
 
 Rule: [`python-aware/references/test-conventions.md`](https://github.com/Lee-W/maigo/blob/main/skills/python-aware/references/test-conventions.md#inserting-a-new-test-class-between-a-decorator-and-its-class-steals-the-decorator) — "Inserting a new test class between a decorator and its class steals the decorator".

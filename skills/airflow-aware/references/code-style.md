@@ -169,6 +169,16 @@ fetch a token once). For lazily initialised cached attributes, build them in loc
 of them only after every one succeeded — otherwise a half-initialised state is reused by the next
 call. (apache/airflow #73932, `PydanticAISnowflakeHook`.)
 
+### Getting the hook or connection stays outside a fall-back `try`
+
+A `try` that falls back to a default when detection fails wraps only the step that can fail harmlessly (for example
+reading `hook.dialect_name`). `get_db_hook()` and fetching the connection stay outside: their failure means the
+configuration is wrong and must propagate, otherwise a mistyped `conn_id` turns into a misleading error later (SQL
+parsed with no dialect and reported as a syntax error, apache/airflow #76828). Ask for a test showing the error still
+propagates. The general rule is
+[`python-aware`'s code style](https://github.com/Lee-W/maigo/blob/main/skills/python-aware/references/code-style.md),
+"A `try` for one step's known failure wraps only that step".
+
 ### Keep only connection-backed calls on the hook
 
 Before adding a `@staticmethod` to a provider hook, ask whether it touches

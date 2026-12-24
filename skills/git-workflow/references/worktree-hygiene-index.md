@@ -23,6 +23,8 @@ recipes in `references/worktree-hygiene.md`:
 - **Start a task in its own worktree from the outset, not midway** — a
   mid-task switch costs more than staying (untracked files don't follow a
   branch switch, running agents get interrupted); correct on the *next* task.
+  Exception: the maigo repo is worked on directly on local `main`, see
+  [`maigo-self-check`](https://github.com/Lee-W/maigo/blob/main/skills/maigo-self-check/SKILL.md).
 - **Work already finished in the shared tree, user wants it committed from a
   worktree** — move it, don't redo it: save `git diff HEAD` as a patch (not
   `--cached`: a failed commit hook resets the index, leaving it empty) and

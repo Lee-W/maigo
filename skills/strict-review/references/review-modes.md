@@ -185,9 +185,11 @@ went red, and prove the fix when it is mechanical). Guards:
   patch (one report kept "library X 2.0.1 accepts any case" as present tense while the
   head's lock had already moved to 2.1.0; the independent check caught it, apache/airflow
   #75072). When the versions differ, rerun on the current ones or drop the line.
-- **The draft carries only this round's runs.** A sentence in a review draft that has a
-  version number or a test count is limited to what was run this round on this head;
-  "tests pass locally" is not carried over either. Put that in the drafting delegation's
+- **The draft carries only this round's runs.** A sentence in a review draft that states
+  any run result (a version number, a test count, an observed behaviour) is limited to what was run this round on this head;
+  "tests pass locally" is not carried over either. An observation from an earlier revision can only be
+  reworded as a reading of the code, as in Draft hygiene item 2 of
+  [`review-templates.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md). Put that in the drafting delegation's
   acceptance criteria, and keep "which round and head does the report describe" in the
   verification check of the draft.
 - **The verdict can still move.** A rebase brings in new `main` content, so the PR's own

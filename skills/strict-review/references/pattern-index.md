@@ -48,6 +48,8 @@ details and recipes in `references/design-integrity.md`:
 - **Version-skew tolerance at the client/transport boundary** — not by relaxing generated models or raising the dependency floor (Part P).
 - **Normalize partial helper data at its source** — a variant of the owning-layer rule in Part L.
 - **Let the engine enforce an access restriction** — don't re-implement its name resolution in the application and patch bypasses one by one (Part Q).
+- **Replacing a library or bypassing a wrapper** — compare retries, fallbacks, caught-exception scope and defaults with the old implementation; intended changes go in the changelog; ask as a question (Part R).
+- **Pin a hand-written list to its source** — a new member at the source must turn a test red; only catching removals is not enough (Part S).
 
 ## Review judgment: when NOT to flag（索引）
 
@@ -66,7 +68,7 @@ and how much change a comment warrants; details in
 - **Prefer conforming new code to an existing checker over extending the checker** — a local annotation fix beats a cross-cutting change to checker logic.
 - **Verify installed-package evidence against the commit actually under test** — confirm the `.venv` matches the commit's lockfile and Python-version marker before citing package source.
 - **Judge only the current/latest diff state** — commit history and prior review rounds are irrelevant to the verdict.
-- **Don't silently overwrite a prior round's verdict** — a stricter new verdict needs discriminating evidence; surface conflicts to the user instead.
+- **Don't silently overwrite a prior round's verdict** — a stricter new verdict needs discriminating evidence; surface conflicts to the user instead. A verdict that turns on how a contract is read is also the user's call.
 - **Verify a cited convention belongs to the same architectural layer** — a same-codebase precedent from a different layer is a category error, not support.
 - **Calibrate naming-nit persistence by visibility** — one round then drop for private names; public API naming drift is worth pushing on. Exception: when the nit enforces a repo-documented naming convention (e.g. Airflow AGENTS.md's action-verb-prefix rule), private names don't get the one-round-then-drop treatment — the convention's own counter-examples are often private.
 - **Action-verb naming violations and "no test goes red for this new branch" are nits** — keep raising them each round, but they never alone drive REQUEST_CHANGES / must-fix; and a must-fix needs a check against `main` first (same behaviour before the PR = out of scope).

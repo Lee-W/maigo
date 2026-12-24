@@ -290,6 +290,20 @@ overturn the prior finding. Surface the disagreement to the user: state both
 rounds' verdicts and their respective evidence, and let the user pick which
 stands. Record the dissenting round as an annotation, not as the final call.
 
+### A verdict that turns on how a contract is read goes to the user
+
+When the verdict depends on how a contract or document is read (a security model, a stability
+promise, the scope of a public API) and each reading is supported by the text, do not pick one.
+This changes the verdict, so ask at the time with the question tool, even if one reading looks like
+a sensible default, and carry on with the work that does not depend on the answer.
+
+- First settle the behaviour difference by running it, so that only the reading is in dispute.
+- Each option states the reading, the passage it rests on, and the verdict and send form it leads to.
+- Record the chosen reading and date in the local report and keep the other one there with its basis.
+  The draft follows only the chosen reading.
+
+Case: apache/airflow #78361 (masking by key name only), a single occurrence.
+
 ---
 
 ## 13. Verify a cited convention belongs to the same architectural layer

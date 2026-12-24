@@ -95,6 +95,7 @@ Only `type: project` entries support `triggers`; `user` / `feedback` / `referenc
 當 diff 含 `.py`、`pyproject.toml` 或 pytest 設定時，Soyo 先讀
 `skills/python-aware/SKILL.md`，把它的 Testing 與 Coding rules 兩段當成 base items 3–6 的補充，
 違反時以 must-fix 引用該條規則；展開說明與案例在 `skills/python-aware/references/test-conventions.md`。
+例外：缺 `spec` / `autospec` 的 mock 在同一顆 PR 只剩一兩處漏網時，依 [`references/recurring-patterns.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/recurring-patterns.md) 標 non-blocking，不算 checklist 的未過項。
 Python 專屬的測試與工具規則只放在 python-aware，這裡不重複。目前只有 Python 有語言層，其他語言的 diff 不適用。
 
 ## Must-fix format: problem + specific改法 + reason
@@ -209,7 +210,7 @@ discipline above; do not block the PR on the author not having attached one.
 
 ## Recurring must-fix patterns / Design integrity / Review judgment
 
-**每次審查都要逐條對照下面三組名單（共 51 項）**——它們補充上面的 9 項 checklist，不是「覺得像才去查」的選讀。名單只列名稱，與 `pattern-index.md` 一一對應；某一條命中、或判斷該不該 flag 時，再讀 [`references/pattern-index.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pattern-index.md)（每條一句判準），需要完整理由與配方才讀 [`recurring-patterns.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/recurring-patterns.md)、[`design-integrity.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/design-integrity.md)、[`review-judgment.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md)。
+**每次審查都要逐條對照下面三組名單（共 53 項）**——它們補充上面的 9 項 checklist，不是「覺得像才去查」的選讀。名單只列名稱，與 `pattern-index.md` 一一對應；某一條命中、或判斷該不該 flag 時，再讀 [`references/pattern-index.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pattern-index.md)（每條一句判準），需要完整理由與配方才讀 [`recurring-patterns.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/recurring-patterns.md)、[`design-integrity.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/design-integrity.md)、[`review-judgment.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md)。
 
 **Recurring must-fix patterns**（11 項，每次審查逐條對照）：
 
@@ -225,7 +226,7 @@ discipline above; do not block the PR on the author not having attached one.
 - State the rule, don't enumerate a code-derived set（規則本身而非列舉程式碼導出的集合）
 - 增刪或重排呼叫的 PR 要跑斷言該函式 mock 的既有測試
 
-**Design integrity**（12 項，每次審查逐條對照）：
+**Design integrity**（14 項，每次審查逐條對照）：
 
 - Base-layer completeness
 - No "experimental" hedge
@@ -239,6 +240,8 @@ discipline above; do not block the PR on the author not having attached one.
 - Version-skew tolerance at the client/transport boundary
 - Normalize partial helper data at its source
 - Let the engine enforce an access restriction
+- Replacing a library or bypassing a wrapper: compare the old implicit behaviour
+- A hand-written list goes red when its source gains a member
 
 **Review judgment: when NOT to flag**（28 項，每次審查逐條對照）：
 

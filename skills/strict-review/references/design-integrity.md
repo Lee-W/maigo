@@ -702,3 +702,46 @@ Ask first whether the engine can enforce the restriction. If it can, do not writ
 
 Cases: apache/airflow #77776 (a column checker drew a new bypass every review round and was replaced by a subquery
 rewrite) and #76828 (a query guard in a generic provider was removed).
+
+---
+
+## Part R — Replacing a library or bypassing a wrapper: compare the implicit behaviour item by item
+
+### Rule
+
+When a diff migrates an in-house adapter to a third-party library, or calls the underlying function directly instead of
+going through a wrapper, green tests do not show the behaviour is the same: a regression sits only on failure paths and
+defaults, and users meet it after upgrading. Compare the old implementation with the new path on four items: retries,
+fallbacks, the scope of caught exceptions, and default values. A difference that is kept on purpose gets a changelog
+line (for example "a 429/529 on create now relies on task retry").
+
+A bypassed wrapper usually did exception conversion that disappears with it: keep that conversion, and check which
+types the callers actually catch.
+
+### How to apply during review / design
+
+List the four items for the old implementation first, then walk the new path. Raise each difference as a question
+("Is that intended?") so the author decides whether it is a bug or a choice.
+
+Cases: apache/airflow #76974 (a migration lost a fallback to tool mode on schema mismatch, turned the SDK's default of
+2 retries into `max_retries=0`, and widened an `except` to `Exception`); #79427 (calling `decode_timetable` directly to
+save work lost the conversion done by `SerializedDAG.timetable`, so a missing plugin turned a route's fallback into a 500).
+
+---
+
+## Part S — A hand-written list or parallel definition needs a test that goes red when the source grows
+
+### Rule
+
+A hand-written list, a mapping table, or two parallel definitions (for example the values a schema and a loader each
+accept) that must agree with a source is derived from that source, or has a test that locks both directions. A guard
+that only checks the listed members still exist catches removal, not addition, and the drift is silent.
+
+### How to apply during review / design
+
+Ask "if the source gains a member and nobody remembers to edit this, what happens?" Then run the reverse check: add a
+fake member at the source and see whether an existing test goes red. If none does, raise it and say that the test
+wanted locks both directions. The same applies to a list you write yourself.
+
+Cases: apache/airflow #79554 (a list of generated classes did not catch a server enum later becoming `StrEnum`) and
+#79468 (a JSON Schema and its loader accepted different values; a consistency test was added).

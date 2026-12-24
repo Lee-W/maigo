@@ -214,6 +214,15 @@ SHA differs, so `git log <pushed>..HEAD` and `git merge-base --is-ancestor` say 
 was pushed. Take `headRefOid` from `gh pr view --json headRefOid` and check content, with
 `git show <oid>:<file> | grep` for a symbol unique to the fix (a new name, a moved import).
 
+**Look at the local worktree before diagnosing.** When the user asks about a CI failure on their own
+PR, check for unpushed commits before dispatching a diagnosis or offering fix options: find the
+branch's worktree with `git worktree list`, then run `git -C <worktree> status --short --branch` and
+`git -C <worktree> log --oneline <PR head>..HEAD`. These are read-only commands the orchestrator runs
+itself. When the local branch is ahead, read those commits first and make the first sentence of the
+report "there are N unpushed commits locally" with their titles; CI scanned the old head, so state the
+diagnosis against those commits. Case: apache/airflow #79336, where two fix options were offered for a
+CodeQL red that an unpushed local commit had already fixed.
+
 Cross-reference "Recompute base refs live" and "A green/skipped CI check and
 a changelog line are proxies, not proof" above — same family of stale-proxy
 traps, this one specific to CI-red triage.

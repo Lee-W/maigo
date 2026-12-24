@@ -31,6 +31,14 @@ empty diff means clean; checked 2026-11-24 that it rewrites `if (x := f()):` to 
 
 ---
 
+## Each sentence reads on its own
+
+The reader has not seen our discussion. The rule is item 6 of "Draft hygiene" in
+[`review-templates.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)
+and applies to replies too.
+
+---
+
 ## Mirror the reviewer's bullets one to one
 
 When replying to a single reviewer comment that lists several points, the draft has the same
@@ -216,3 +224,13 @@ A reply or PR description that goes to a reviewer states what was run and what h
 - **A universal word ("always", "every", "all", "no longer") is kept only after checking that sentence against the code or the run record.** If the code covers fewer paths than the sentence, narrow the sentence. This is the same re-check as Convention 5 in `SKILL.md`, applied to the first draft instead of a carried-over one.
 
 Put these three into the drafting delegation as acceptance criteria, and in the review delegation ask the reviewer to check each universal word and each "ran" target against the record. The independent review of the apache/airflow #77776 reply drafts found the same four mistakes in two rounds in a row: a unit-test-only query written as run, a database that was never run written as readable, a rewritten query written as the original, and "writes are always rejected" written wider than the code.
+
+**The independent check is not optional.** Before a reply draft, a PR description draft or a squash
+commit message draft goes to the user, dispatch an agent that took no part in drafting to check it
+sentence by sentence against the final code and the diff: each behaviour statement against the code,
+each named symbol against the diff, and the drafts against each other. A replacement sentence the
+checker proposes can itself be too broad, so check it again after applying it, and send the revised
+draft back to the same checker. In the report to the user, state "the drafter checked it" and "it
+passed an independent check" separately. Case: apache/airflow #79578, #79670 and #79671 — all three
+drafts failed the first round with 8 required changes, 2 of them sentences the checker had suggested,
+after the drafter's own check had reported a full pass on all three.

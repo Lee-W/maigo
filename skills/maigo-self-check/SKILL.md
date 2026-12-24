@@ -91,6 +91,14 @@ PR 編號可以留。
 交辦 🎀 愛音、🩵 燈時，把「不具名」寫成硬約束；審查與驗證時另外掃一次新增的行（人名、login、`@` 開頭的帳號），
 不只靠實作者自查。
 
+## maigo repo 直接在本機 main 上做
+
+在 maigo 自己的 repo 動工，預設直接在本機 `main` 上做，不另開 worktree。開工前若有未合入的 branch 或未 commit 的改動與任務重疊，先全部收進 main（未 commit 的 commit 掉，branch rebase 到 main 後快轉；平行 session 進行中的改動不在內，只收自己的，依 [`git-workflow`](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/SKILL.md) 的「Stage explicit files, never `git add -A`」），再從乾淨的 main 開工；不疊在 pending branch 上。規劃時遇到「改動或升版與 pending branch 重疊」的待決事項，預設值是「先收進 main」。
+
+- 只限 maigo 這個 repo；要開 PR 的 repo 照舊走 worktree／branch。
+- 「進 main」指本機 main，push 仍由使用者做。
+- 例外（會寫狀態的 script 拆成多顆 commit 時，在 worktree 做完再快轉）見 repo 根目錄 [`AGENTS.md`](https://github.com/Lee-W/maigo/blob/main/AGENTS.md) 的 Verification quirks。
+
 ## 兩條都必須綠才算完成
 
 任何一條紅 → 驗證未通過，不算 Taki PASS。回報實際錯誤，不跳過、不假裝綠。

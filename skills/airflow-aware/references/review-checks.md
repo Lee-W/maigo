@@ -15,7 +15,7 @@ scope and severity. Resolve uncertain matches by reading the relevant section.
 | Possible security finding relative to Airflow's documented security model | 10.5 |
 | User-visible Core, chart, or `dev/mypy/` changes, newsfragments, or a claim about migration immutability | 10.6; 10.11 for newsfragment content |
 | Provider breaking or notable behavior change, or provider changelog edits | 10.7 |
-| Revert of a recent fix, or a self-discovered bugfix or CI-red fix | 10.8, 10.9 respectively |
+| Revert of a recent fix, or a self-discovered bugfix, CI-red fix or newly assigned implementation task | 10.8, 10.9 respectively |
 | Deferred work or forward-looking wording in a comment, PR, commit, log, audit entry, or error message | 10.10 |
 | Direct `BaseOperator` subclass edits or operator template-field value handling | 10.12, 10.29 respectively |
 | Edits to `registry/src/*.njk` or its data sources, or other `dev/registry/` or `registry/` changes | 10.13 for templates and data sources, 10.23 for module category/label |
@@ -39,8 +39,10 @@ scope and severity. Resolve uncertain matches by reading the relevant section.
 | Agent `Co-Authored-By` trailer on another contributor's PR | 10.41 |
 | Added or changed `asyncio` use or supervisor comms calls | 10.42 |
 | Diff adds an allow-list, filter, or state-selection parameter | 10.43 |
+| New constructor parameter on an existing operator, or a new subclass-set attribute on a mixin or base class | 10.44 |
+| Writes to a task state store or durable journal, or a batch helper or its docs example | 10.45 |
 | Claim that a symbol is released, a change is breaking, or docs promise support on Airflow X and later | Before calling a symbol “already released” or a change “breaking”, check the release tags |
-| Scheduler timer callback, `DELETE` built from a subquery, Postgres error-code handling, unique-constraint get-or-create, new scheduler-loop work that creates or resolves rows, or a shared-lock read followed by a write | DB portability and concurrency |
+| Scheduler timer callback, `DELETE` built from a subquery, Postgres error-code handling, unique-constraint get-or-create, new scheduler-loop work that creates or resolves rows, a row lock around a check-then-write, or a shared-lock read followed by a write | DB portability and concurrency |
 
 Stop the initial read here. Locate section boundaries with `rg -n '^## ' <file>`
 and read the selected line ranges up to the next heading. Honor each section's
@@ -345,14 +347,21 @@ tracking issue's content and confirm the revert is actually listed in it
 before treating it as intentional; absence of any such reference is when to
 treat it as a real regression.
 
-## 10.9 Self-discovered bugfix: verify upstream doesn't already have it *(Request changes if evidence is missing)*
+## 10.9 Before building: verify nobody already has it *(Request changes if evidence is missing)*
 
-**Scope gate**: only applies to a bugfix PR/branch where the bug was
+**Scope gate**: applies to a bugfix PR/branch where the bug was
 **self-discovered** (found by the agent itself while working on something
-else) or is a CI-red fix, not opened from a tracked issue.
+else), to a CI-red fix not opened from a tracked issue, and to any new
+implementation task the user assigns.
+
+For an assigned task, search **before dispatching exploration** and put the
+result in the first reply; when one message holds several tasks, search each.
+Besides the commands below, look at the open PRs of the maintainers closest
+to the area and at the branches on your own working fork, and say what the
+search cannot see (work not pushed yet, internal tickets).
 
 Before investing further in the branch, and again before opening the PR,
-check whether `upstream/main` already has an equivalent fix in flight or
+check whether `upstream/main` already has an equivalent change in flight or
 merged:
 
 ```bash
@@ -373,6 +382,19 @@ Full-text `gh pr list --search` is noisy on a large repo; `gh pr list --author <
 reliable (find the login with `gh pr view <a PR they merged> --json author`). Finding nothing does not
 mean nobody is on it — that information often lives only in chat — so put what you searched and "is
 anyone already on this?" to the user **before opening a worktree**, not after implementing.
+
+**Claimed in a comment only.** That question is for the case with no claim signal at all. When
+someone has said in an issue comment that they will do it but there is no open PR, implement it:
+do not first draft a coordination comment on the issue, and still leave out the parts the issue
+explicitly reserves. An open PR is what counts as taken.
+
+**Your PR overlaps someone's approved PR.** When both change the same class or function and would
+conflict, check the other PR's state (`gh pr view <n> --json state,reviewDecision,mergeStateStatus`),
+list the overlapping files, functions and any opposite behaviour to the user, and ask which goes
+first; do not choose. When the other PR is approved with green checks, recommend by default that it
+merges first, then rebase onto it, delete the overlapping part and keep only the extra behaviour,
+and judge every review comment again against the new HEAD. Case: apache/airflow #79578 (one data
+point).
 
 ## 10.10 Forward-looking code comments need a tracking-issue URL or a neutral rewrite *(Request changes)*
 
@@ -1479,8 +1501,9 @@ Source: apache/airflow #76381 (missed in one review round, caught by a second re
 
 The repo's contributor instructions say never to list an agent as a commit co-author. When a
 commit in someone else's PR carries an agent's `Co-Authored-By` trailer, do not list it as
-must-fix and do not let it change the verdict. Mention it in the review body as one
-non-blocking sentence. When the same author has several PRs in one batch and each carries the
+must-fix and do not let it change the verdict. List it in the report as a nit and remind the
+author in a separate general PR comment (not inline, and not in the review body, so an empty
+approve stays empty). When the same author has several PRs in one batch and each carries the
 trailer, mention it on one of them only and leave the rest silent. The reason is that Airflow
 merges by squash, so the committer can drop the trailer from the merge message.
 
@@ -1546,6 +1569,29 @@ Related: a field whose legal values form a closed set is covered by "A closed va
 [`design-integrity.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/design-integrity.md);
 item 1 here is the same principle applied to validation.
 
+## 10.44 A new operator parameter or mixin attribute meets existing `default_args` and subclasses *(narrow — only when a diff adds a constructor parameter to an existing operator, or a mixin or base class gains an attribute that subclasses set)*
+
+- **A `default_args` entry of the same name flows in.** When the parameter name is already used by other operators,
+  values users put in `default_args` for those now apply to this operator too after upgrading. Work out what happens
+  on each supported version and configuration (error, silent behaviour change, extra writes), and have the verifier
+  run a Dag that carries that `default_args`. Case: apache/airflow #78308 (`durable`).
+- **A mixin attribute that subclasses set needs a class-level default.** Ask what happens when a custom subclass of
+  the released version first reaches this code after upgrading. Require a class-level (empty) default and an updated
+  "must set" list in the docstring; push harder when the failure would come after an expensive step. Case: #78541,
+  an `AttributeError` raised after the LLM call had run.
+
+## 10.45 Data written to a store or moved in bulk: estimate the volume *(narrow — only when a diff writes to a task state store, a durable journal or similar storage, or adds a batch helper or its docs example)*
+
+- **State store or journal.** Estimate from the real data shape: the size of each key against the store's configured
+  limit, and the total written over a whole task (a backend that rewrites the whole file on each write grows with the
+  square of the item count). When the feature is on by default, also check whether existing tasks start writing after
+  upgrading. Write the formula and the assumptions; when it cannot be estimated, ask the author. Case: #78308, about
+  1.6 MB per key for a batch of 100 vectors.
+- **Batch helpers** (`providers/common/ai` repair, merge and the like, possibly 100k rows). Check whether the helper
+  or the docs example reads everything into memory or passes it through XCom, and whether that contradicts a bounded
+  memory or "results never go to XCom" statement in the same module or page. If so, ask for streaming, or for the
+  docs to state the scale it applies to. Case: #77908 (one PR, low confidence).
+
 ## Before calling a symbol "already released" or a change "breaking", check the release tags *(judgment gate — when a review comment or recommendation rests on a compatibility claim)*
 
 Companion to 10.25 (framing) and 10.37 (reading each path's released behavior). Before saying a
@@ -1583,7 +1629,7 @@ instance drops the stored run id by default. That behavior, and the parameter th
 The first round compared against core `main` and passed; the second found that a 3.3 user following the page's advice
 to clear the task instance gets the old id back from a run that already succeeded, so the work never reruns.
 
-## DB portability and concurrency: six review checks *(narrow — when a diff touches a scheduler timer callback, a `DELETE` built from a subquery, Postgres error-code handling, a unique-constraint get-or-create, new scheduler-loop work that creates or resolves rows, or a shared-lock read followed by a write in the same transaction; Request changes)*
+## DB portability and concurrency: seven review checks *(narrow — when a diff touches a scheduler timer callback, a `DELETE` built from a subquery, Postgres error-code handling, a unique-constraint get-or-create, new scheduler-loop work that creates or resolves rows, a row lock added around a check-then-write, or a shared-lock read followed by a write in the same transaction; Request changes)*
 
 - **A scheduler timer that queries the DB and recomputes from scratch each round gets
   `non_fatal=True`.** For `timers.call_regular_interval` callbacks where skipping one round is
@@ -1619,8 +1665,20 @@ to clear the task instance gets the old id back from a run that already succeede
   and the same row is created twice or a callback fires twice. Exceptions that user definitions
   can cause (a missing Variable, an invalid interval) are caught per item, otherwise one bad item
   crashes the scheduler and it crashes again after restart. The scheduler is a single point, so
-  this outranks a missed alert. Evidence level: one PR (apache/airflow #77023), so ask it as a
+  this outranks a missed alert. The same applies to new code in a function the existing loop calls
+  every round. List the other inputs a Dag author declares and the scheduler resolves too: a run or
+  asset that does not exist and comes back as `None`, and callback definitions; have a verifier run
+  the scheduler path with a Dag that lacks that input. Two events arriving together are the same
+  race as two replicas (read unresolved rows, then queue a callback and mark them), so ask whether
+  a row lock or a unique constraint backs it up; when the tests use a single session, report it as
+  unverified, not as passed. Evidence level: one PR (apache/airflow #77023), so ask it as a
   question; it blocks only with a reproduction.
+- **A row lock sits right before the check-then-write it protects.** With `with_row_locks` /
+  `SELECT ... FOR UPDATE` held until commit, everything done inside is time other writers are
+  blocked: parameter validation, walking a timetable and assembling data move to before the lock.
+  List each step inside the lock and mark the ones unrelated to the race. The bullet on
+  scheduler-loop work asks whether to lock; this one asks how much. Case: #75982, a backfill held a
+  `DagModel` row lock while walking the whole timetable.
 - **A shared-lock read followed by a write to the same row in one transaction can deadlock on
   MySQL.** If the read takes a shared lock (`LOCK IN SHARE MODE`, `FOR SHARE`) and the same
   transaction later `UPDATE`s that row, two concurrent producers can each take the shared lock and
@@ -1753,6 +1811,16 @@ acceptance criterion that counts `marker = ` occurrences as a
 "serialization noise" proxy for "nothing legitimate changed" (see the uv
 version-pin section below). The authority on lock consistency is
 `lock --check`'s exit code, not a grep count.
+
+### Review angle — a PR that re-locks, such as adding a Python version
+
+`uv.lock` must resolve the already-supported Python versions exactly as the merge-base does; only
+entries specific to the new version differ. List every downgrade, upgrade, addition and removal and
+ask the author to explain it. Redo the comparison after every rebase (the PR re-locks each time, so
+a clean result does not carry over), and state the head and merge-base sha with the conclusion. The
+comparison method is in
+[`verification-tooling.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/verification-tooling.md).
+Case: apache/airflow #74557, where one head held 35 downgrades and 4 upgrades for 3.11–3.14.
 
 ### A `generate-airflowctl-datamodels` prek failure that never names `uv.lock`
 

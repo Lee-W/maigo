@@ -611,6 +611,11 @@ both writing and reviewing:
    suggested wording would have produced a second inaccurate sentence, so check a reviewer's
    proposed narrowing against the same branch list and, when it differs, say in the reply
    where (apache/airflow #76797).
+   "When it fails, the record says X" is such a claim: check at which step the record is
+   written and what the closing `except` catches. A failure before the write leaves no record,
+   and `except Exception` misses `BaseException` subclasses (`AirflowTaskTimeout`,
+   `AirflowTaskTerminated`, `TaskDeferred`), so write "when step N fails", not "when the task
+   fails" (#79670).
 2. **Review a behaviour table cell by cell.** Docs that describe "what happens after this
    operation" (for example what clearing a task does to its stored state and to an external
    job) get read as guarantees. For each cell ask "when is this not true?" and answer from
@@ -814,6 +819,12 @@ plus a fifth caught while fixing them).
   measured.
 - **Don't pin a third-party package's minor or patch version** in prose; it
   is stale at the next release. Name the major version, or the behaviour.
+  **Exception, for framework integration pages (`docs/frameworks/*.rst`) only:**
+  when a sentence describes third-party behaviour that no test or version pin in
+  the repo holds in place, write the observed versions ("observed on X and Y")
+  and say the common.ai provider does not guarantee the behaviour; in review, ask for it
+  as a nit or a question (apache/airflow #79237). Connection docs are not
+  covered; "Connection docs stay actionable-only" above applies to them.
 - **SQL and hook-API calls in an example need a source** — a line you can point
   to in the code, or a run that exercised them. A column name or method that
   merely looks right (a MySQL catalog column, in the case above) is the
@@ -829,7 +840,7 @@ plus a fifth caught while fixing them).
 
 ## A doc sentence "do X and you get Y" states where Y does not hold; example output omits unstable values
 
-When reviewing or writing docs, ask of every "does / will / can" sentence: when does this not hold? Add one sentence for the exception or the unsupported input; a docs author who writes only the happy path sends readers into the exception (case: a doc told readers to match a retry rule on one exception class while the code raised a different one, #76783; a conversion that did not cover `bytearray` / `memoryview`, #76861). If an example's output contains values that differ on every run (memory addresses, timestamps), omit them or say they vary, so readers don't take them as fixed output (#76877). This section is about stating exceptions; keeping several mentions in sync is in "Status claims in provider docs" above.
+When reviewing or writing docs, ask of every "does / will / can" sentence: when does this not hold? Add one sentence for the exception or the unsupported input; a docs author who writes only the happy path sends readers into the exception (case: a doc told readers to match a retry rule on one exception class while the code raised a different one, #76783; a conversion that did not cover `bytearray` / `memoryview`, #76861). If an example's output contains values that differ on every run (memory addresses, timestamps), omit them or say they vary, so readers don't take them as fixed output (#76877). This section is about stating exceptions; keeping several mentions in sync is in "Status claims in provider docs" above. After adding a sentence that points readers to a non-default policy or option, reread the paragraph: put "By default" on each statement that holds only for the default, and say what happens otherwise ("the scheduler holds ..." is false under `MinimumCount`, #77775).
 
 ## An "upstream task prepares, downstream task uses" example passes the same hook params the downstream operator builds its hook with
 

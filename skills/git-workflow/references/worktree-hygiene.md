@@ -297,7 +297,9 @@ there and finish it, then commit** — don't switch mid-task. The switch costs
 more than the risk it avoids: untracked files don't follow a branch switch,
 an already-running agent has to be interrupted, and partial work gets
 discarded and redone. Apply the worktree-from-the-outset rule starting with
-the *next* task, not the current one.
+the *next* task, not the current one. Exception: the maigo repo itself is worked on directly on
+local `main`; see "maigo repo 直接在本機 main 上做" in
+[`maigo-self-check`](https://github.com/Lee-W/maigo/blob/main/skills/maigo-self-check/SKILL.md).
 
 **Before touching the git index (`git add`) or committing on a shared
 checkout, run `ListAgents`** to rule out an active peer session on the same

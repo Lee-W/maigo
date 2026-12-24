@@ -231,6 +231,8 @@ reference docs go stale silently; use `gh pr view`, `git show HEAD:<path>`, or
 `gh pr diff <n>` to confirm. Details and a per-claim-type recipe in
 `references/verification-discipline.md`.
 
+A PR description or squash commit message draft also gets an independent sentence-by-sentence fact check before it goes to the user — see [`draft-shape.md`](https://github.com/Lee-W/maigo/blob/main/skills/github-reply-draft/references/draft-shape.md), "Claims in a reply reach only as far as the evidence does".
+
 A PR that adds user-visible output (metrics, log lines, CLI output) states its use case and attaches a screenshot or real-run output in the description — same reference, "A PR that adds user-visible output needs a use case and a real run".
 
 ## Tracking issue body: short prose, not a template

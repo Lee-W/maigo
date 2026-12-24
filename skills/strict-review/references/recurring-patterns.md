@@ -187,6 +187,10 @@ for a logger attribute (`instance._log = mock.MagicMock()`), per `python-aware`'
 test conventions. Attach the hit list to the review output so the enumeration is
 auditable.
 
+For mocks without `spec` / `autospec`, list every one in a single finding rather than adding more in
+later rounds. Many of them can be must-fix; when the same PR has only one or two stragglers left,
+put them inline marked non-blocking instead of escalating (one sample, apache/airflow #71349).
+
 ## Naming: name by what it is, not by its first caller's use case
 
 Flag a name that encodes the calling context rather than the operation it

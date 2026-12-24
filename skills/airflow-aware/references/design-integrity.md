@@ -200,10 +200,10 @@ single test covered only that form.
    accepts; a stricter rule than the program's is a regression for valid configs.
 5. Never mutate the user's dict in place.
 
-## Provider public-surface compatibility: six checks for trigger / hook / operator changes
+## Provider public-surface compatibility: eight checks for trigger / hook / operator changes
 
 Scope: a diff that changes a provider's public trigger, hook or operator surface — signatures,
-capability detection, new parameters, serialized payloads. Once a provider is at 1.0 its public
+capability detection, new parameters, serialized payloads, or adds a field to a public type third parties construct. Once a provider is at 1.0 its public
 signatures are frozen, and already-serialized state (triggers queued on a triggerer, Dag hashes,
 serde payloads written by the previous version) must keep working across a rolling upgrade. Check
 each of the following; every rule has at least one reviewer-flagged instance in apache/airflow.
@@ -256,6 +256,21 @@ each of the following; every rule has at least one reviewer-flagged instance in 
    Protocol in `durable/strands.py`) and do not add `@runtime_checkable`, which the precedent also
    omits. A class whose constructor argument names are compatible (extra keyword-only parameters
    with defaults are fine) can be passed directly as the factory (#75369).
+7. **A new field on a public type that third parties may construct (a listener dataclass and the
+   like) has a default and goes last.** A required field, or one inserted in the positional order,
+   breaks a third party's tests and mocks that build the instance (`TypeError`, or values landing in
+   the wrong field). `kw_only` only avoids the positional misplacement: a required `kw_only` field still
+   breaks existing construction calls, and the listener `AssetEvent` cited here now has required
+   `kw_only` fields, so know that when asking. Cite a precedent already in the repo (`partition_date` on the listener
+   `AssetEvent`, #67285), and ask about intent as a question ("is it deliberate that only core
+   constructs this?") rather than ruling; attach a `suggestion` block with the comment line when it
+   helps (#76750).
+8. **A released provider method that needs a new return type gets a new method instead.** Add a
+   verb-named method returning the new type; the old one keeps its return value and emits
+   `AirflowProviderDeprecationWarning` with `stacklevel=2`; every caller in the repo moves to the new
+   one in the same PR. Verify that the old method's return value is identical at the merge-base and
+   at the head, and that the warning points at the caller (#73466, `DataFusionEngine.get_schema()`
+   kept returning a string and `get_table_schema()` was added).
 
 ---
 
@@ -331,7 +346,9 @@ The fix follows `Window.Direction` — a nested `class Direction(str, Enum)` in 
 - Type the field with a converter that builds the enum, so an unknown value is rejected at
   construction. On the core side the same converter rejects it during deserialization.
 - Serialize `.value`, not the member.
-- Add one test that asserts the two enums have the same members, so the copies cannot drift.
+- Add one test that asserts the two enums have the same members, so the copies cannot drift. The same
+  applies to any hand-written list or parallel definition: see Part S of
+  [`strict-review`'s design-integrity checks](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/design-integrity.md).
 - `Literal[...]` is not enough: it is erased at runtime and never rejects an unknown value.
 
 How to check: when reviewing a new or changed field of this kind, list the declared type at every
