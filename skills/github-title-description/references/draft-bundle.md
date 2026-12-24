@@ -25,8 +25,12 @@ Loaded on demand by [`/maigo:describe-pr`](https://github.com/Lee-W/maigo/blob/m
 
 4. **偵測 PR template**：
    - 依序找：`.github/PULL_REQUEST_TEMPLATE.md` → `.github/pull_request_template.md` → `.github/PULL_REQUEST_TEMPLATE/` 目錄內第一個 `.md` 檔
-   - 找到 → 讀取 template 內容，作為描述框架傳給燈（template 其餘區塊照用，但 Why / What 標題仍須保留、層級依 template 的容器 section 往下降，見 skill 的「若 repo 有 PR template」）
+   - 找到 → 讀取 template 內容，作為描述框架傳給燈（template 其餘區塊照用，但 Why / What 標題仍須保留、層級依 template 的容器 section 往下降，見 skill 的「若 repo 有 PR template」；沒有內容可填的 issue／已知限制段落例外，見 skill 的「沒有對應 issue 或已知限制時」）
    - 找不到 → 用 skill 預設結構
+
+燈看不到對話、也沒有 Bash：使用者在對話裡提過的 issue 與已知限制、`/maigo:take-issue` 處理的 issue、plan 對應的 issue 要一併放進 bundle。orchestrator 知道本次 plan 路徑時也附上路徑（已知限制的素材）；不知道就略過、不中斷。另沿用
+[`pr-sync-check`](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/SKILL.md)
+步驟 1 的 `gh pr view`（指令見下方「收尾情境」第 1 點），有開啟中的 PR 就把 body 放進 bundle；抓不到，或 `state` 為 `MERGED`／`CLOSED`，就略過、不中斷。這幾個來源都沒有 issue 時，寫明「這幾個來源沒有 issue」。
 
 ## 收尾情境（`/maigo:go`、`/maigo:team`）
 
@@ -54,4 +58,4 @@ Loaded on demand by [`/maigo:describe-pr`](https://github.com/Lee-W/maigo/blob/m
 3. **失敗分支一律改為略過**：找不到 base、HEAD 就在 base 上、`<base>..HEAD` 沒有 commit、
    `gh` 不可用或其他任何抓料失敗，都**略過草稿**，在 summary 印一行原因（例：「PR 草稿略過：找不到 base
    branch」），然後繼續完成 summary；不印錯誤退出、不以非 0 結束。
-4. 步驟 3、4（commit-style、PR template）照上面執行；偵測不到時照原本的預設。
+4. 步驟 3、4（commit-style、PR template）照上面執行；偵測不到時照原本的預設。步驟 4 後面的附帶資料同樣適用。

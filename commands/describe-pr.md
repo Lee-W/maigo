@@ -34,7 +34,7 @@ commit-style、偵測 PR template）與各自的失敗條件，照
 [`draft-bundle`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/references/draft-bundle.md)
 執行。
 
-把 1–4 的結果整理成一份 bundle，連同「不 hallucinate」守則一起寫進啟動燈的 Task prompt。
+把 1–4 的結果，加上該檔步驟後列的附帶資料（issue、已知限制、plan 路徑、既有 PR 的 body），整理成一份 bundle，連同「不 hallucinate」守則一起寫進啟動燈的 Task prompt。
 
 ### 2. 🩵 燈 (Tomori) — 把料寫成 PR 草稿。「……讓我先理清楚它想做什麼。」
 
@@ -48,7 +48,7 @@ orchestrator 依 model-dispatch 執行 🩵 燈的階段，把前置 bundle 交�
 
 ### 3. Orchestrator 收尾
 
-- 把燈的草稿原樣印到對話。**不寫任何檔**（不存 `.maigo/`、不 push、不開 PR）。
+- 把燈的草稿原樣印到對話（`## 對話提示` 段除外，留到最末的「附帶提示」才印）。**不寫任何檔**（不存 `.maigo/`、不 push、不開 PR）。
 - **再附一份「可整段複製」的 description**：把燈草稿 `## Suggested PR description` 底下的 body
   原封不動放進**單一** fenced code block，讓使用者一鍵複製貼到 GitHub。
   - **外層 fence 用四個 backtick**（````` ```` `````），這樣 description 內部的三 backtick code block
@@ -59,10 +59,11 @@ orchestrator 依 model-dispatch 執行 🩵 燈的階段，把前置 bundle 交�
   - 燈的草稿若已把 body 放在單一的四個 backtick fence 裡，該 fence 就是可複製版：
     只印一次，在 fence 後補 `**Title:**` 行，並說明兩份內容相同所以不重複印。
   - 此為 [`skills/copyable-deliverable`](https://github.com/Lee-W/maigo/blob/main/skills/copyable-deliverable/SKILL.md) 的具體套用。
-- **使用者要求修改描述結構時，回覆也必須附 copyable block**：任何針對 PR description 的修改回覆（例：加 Why/What、重整結構），都必須把修改後的完整描述重新放進 4-backtick fence，並在 fence 後附 `**Title:** <one line>`。不能只用 markdown 呈現修改版本——那樣使用者拿不到可複製的純淨文字。
+- **使用者要求修改描述結構時，回覆也必須附 copyable block**：任何針對 PR description 的修改回覆（例：加 Why/What、重整結構），都必須把修改後的完整描述重新放進 4-backtick fence，並在 fence 後附 `**Title:** <one line>`。不能只用 markdown 呈現修改版本——那樣使用者拿不到可複製的純淨文字。重印時不必重複同一句對話提示，除非省略的段落有變。
 - **附帶提示**（最末，放在可複製 block 之後）：
   - 「若要直接開 PR：`gh pr create --title '<title>' --body-file -`（接 stdin 貼 description）」
   - 若燈的草稿標出 `<待補：...>`，列出來提醒使用者補。
+  - 草稿有 `## 對話提示` 時，把那一句印在可複製 block 之後，只印一次、不放進 fence；規則見 [`skills/github-title-description`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/SKILL.md) 的「沒有對應 issue 或已知限制時」。
 
 ### 4. Work Board 回寫
 
@@ -88,7 +89,7 @@ orchestrator 依 model-dispatch 執行 🩵 燈的階段，把前置 bundle 交�
 - **只開一個 agent（燈）**——前置抓料與收尾印出是 orchestrator 的事；中間「把混亂寫成 narrative」交給燈。其他命令的 orchestrator-solo pattern（`/maigo:remember` / `/maigo:memory` / `/maigo:retro`）不適用這條。
 - **不寫任何檔**——describe-pr read-only on filesystem；燈在這條命令是 PR-draft 模式，也不寫 `plan.md`。
 - **不開 PR / 不 push**——只產草稿，使用者自己貼到 GitHub。
-- **不 hallucinate**：commits / diff 沒給的訊號就標 `<待補：...>`，不要編造 motivation 或 test plan——這條守則要明寫進給燈的 Task prompt。
+- **不 hallucinate**：commits / diff 沒給的訊號就標 `<待補：...>`，不要編造 motivation 或 test plan（issue 與已知限制除外，依 [`skills/github-title-description`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/SKILL.md) 的「沒有對應 issue 或已知限制時」處理）——這條守則要明寫進給燈的 Task prompt。
 - **不對 title 套 conventional commits**——即使 repo 用 commitizen 也不套；那是 commit message 的事，不是 PR title 的事。
 
 → Skill 完整內容：

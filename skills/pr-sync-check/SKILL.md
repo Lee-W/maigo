@@ -67,7 +67,7 @@ git diff <baseRefName>...HEAD
 ### 3. 不符 → 套 `github-title-description` 邏輯草擬新版，交給使用者
 
 依 [`skills/github-title-description`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/SKILL.md) 的 Title 規則與 Description 結構，用步驟 2 抓到的 commits/diff 重新草擬 title + description。呈現方式依
-[`skills/copyable-deliverable`](https://github.com/Lee-W/maigo/blob/main/skills/copyable-deliverable/SKILL.md)：完整的新 title + description 放進**單一** fenced code block（四個 backtick 外層，避免內部三-backtick code block 把它截斷），讓使用者可以直接複製貼到 GitHub 的 PR edit 頁面。
+[`skills/copyable-deliverable`](https://github.com/Lee-W/maigo/blob/main/skills/copyable-deliverable/SKILL.md)：完整的新 title + description 放進**單一** fenced code block（四個 backtick 外層，避免內部三-backtick code block 把它截斷），讓使用者可以直接複製貼到 GitHub 的 PR edit 頁面。重寫時沿用 `github-title-description` 的「沒有對應 issue 或已知限制時」：既有 body 裡的 issue 連結與已知限制依該小節的保留判準處理，對話提示印在 fence 之外。
 
 **絕不自動編輯**：不執行 `gh pr edit`，不論之前的動作有沒有被授權過開 PR。「開 PR」跟「編輯既有 PR 的 description」不是同一個授權——依
 `skills/git-workflow/references/outward-ops-authority.md`「Creating a PR and editing an existing one's description are not the same authorization」那條規則，這裡只交出草稿，由使用者自己貼上。

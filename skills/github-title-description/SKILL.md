@@ -98,14 +98,14 @@ PR title / description 是 reviewer 對這次變更的第一印象。常見的�
 | `## Test Plan` 貼整段 test 檔內容 | reviewer 要的是「測了什麼」的摘要，不是原始碼；貼檔案內容讓 test plan 難掃 |
 | 帶確切 commit sha（`(a8910e8)`、`見 306feea`） | rebase / squash 後 sha 失效，對 reviewer 也沒有資訊量；改用描述性文字（「移除 exclude-newer 豁免」）。**永遠不帶**，不因為「方便對照」而例外 |
 
-**可選段（有才加，不要為了塞而塞）**：
+**可選段（有才加，不要為了塞而塞）**：沒有內容就整段不寫、不寫 None；issue 與已知限制另見「沒有對應 issue 或已知限制時」。
 
 ```markdown
 ## Design rationale
 <選了什麼、放棄了哪個替代方案、一句理由。≤3 句。>
 
 ## Known limitations
-- <作者已知、刻意不處理的邊界或後續。≤5 條，每條一句。只收 plan 明確不處理的邊界與 🟡 Soyo 的 nit；「沒驗證到」的事項屬於 Test Plan 的 `Not checked`，不放這裡。>
+- <作者已知、刻意不處理的邊界或後續。≤5 條，每條一句。只收 plan 明確不處理的邊界、🟡 Soyo 的 nit，以及「沒有對應 issue 或已知限制時」列的其他來源；「沒驗證到」的事項屬於 Test Plan 的 `Not checked`，不放這裡。>
 
 ## Breaking changes
 <API / config / behaviour 改了什麼會打破既有 caller。沒有就不加這段。>
@@ -136,9 +136,23 @@ PR title / description 是 reviewer 對這次變更的第一印象。常見的�
 - 以 template 的 section 結構作為描述框架
 - 用 commits / diff 萃取的內容填入對應 section
 - template 內原有的 checklist / 說明文字保留在適當位置（template 開頭的 HTML 註解可省）
-- 不要增加 template 沒有的 section；不要刪掉 template 要求的 section
+- 不要增加 template 沒有的 section；不要刪掉 template 要求的 section（唯一例外見「沒有對應 issue 或已知限制時」）
 - **Why / What 必須保留，且必須帶 `## Why` / `## What` 標題**：即使 template 沒有這兩個 section，也要把它們加在 template 開頭的自由描述區（通常在第一條 `---` 分隔線之前），不能寫成無標題散文。Why/What 是 reviewer 理解改動的最低資訊，不能因 template 不含它們就省略。這是上一條「不要增加 template 沒有的 section」的明確例外；`## Test Plan` 同樣加在那一區（template 已有等價的測試說明 section 時，用 template 的）。
 - **標題層級跟著 template 走**：template 若已有承載自由描述的 section（例如 `## Description`），Why / What / Test Plan 是它的**內容**，要降一級寫成 `### Why` / `### What` / `### Test Plan` 掛在該 section 底下，不可與它同級並列成 `## Why`。只有 template 沒有這種容器 section 時，才用 `##`。寫完對照一次：每個標題的層級是否反映它在 template 結構裡的從屬關係。
+
+### 沒有對應 issue 或已知限制時
+
+- 沒有內容就整段不寫，連標題也不留；不寫 None、無、N/A，也不放 `closes`／`Refs` 類的 `<待補>` 佔位符。知道有 issue 但不知道編號也一樣，改在對話提示裡問。
+- 判斷「沒有 issue」要看完 commit message、caller 給的資料（使用者提過的 issue、plan 對應的 issue）、既有 PR 的 body；任何一處有就照寫。
+- 判斷「沒有已知限制」要看完下方的素材對照、commit message、caller 給的資料（使用者提過的限制）、既有 PR 的 body；任何一處有就照寫。沒驗到的事項仍進 `Not checked`，不受本節影響。
+- 保留判準：既有 PR body 裡的 issue 連結與已知限制，以及任何來源的已知限制，只保留仍適用於目前改動的；不適用的不算「有」。
+- template 例外：template 要求的段落**只**用來填 issue 連結或已知限制、而且確實沒有內容時，整段刪掉。段落裡還有別的要求時，只拿掉沒內容的那一行（issue 或已知限制），其餘保留。checklist 與其他段落不適用這個例外。
+- 有省略時輸出一段 `## 對話提示`，放在 `## Suggested PR title` 之前，只寫一句，不進 description；兩段都有內容時不輸出。措辭依情況取一句：
+  - 兩者都沒有：「commits 和手上的資料裡沒有對應的 issue，也沒有已知限制，所以 description 沒寫這兩段；有的話跟我說，我補進去。」
+  - 只少一種：「commits 和手上的資料裡沒有對應的 issue，所以 description 沒寫這段；有的話跟我說，我補進去。」（少的是已知限制時，把「對應的 issue」換成「已知限制」）
+  - 知道有 issue 但沒有編號：「這個改動有對應的 issue 但我沒有編號，所以 description 沒寫這段；給我編號我補進去。」（同時沒有已知限制時，在「所以」前加「也沒有已知限制，」、「這段」改成「這兩段」）
+  - 刪了 template 的段落：只有實際被刪的那一項改講「PR template 的「<段落名>」段已拿掉」（刪了兩段就兩個段名都點出），只是省略的那一項仍講「description 沒寫」；併成一句，分號後的句尾照原句。例：「commits 和手上的資料裡沒有對應的 issue，也沒有已知限制，所以 PR template 的「Related issues」段已拿掉、description 也沒寫已知限制；有的話跟我說，我補進去。」
+- 只適用 issue 與已知限制；Why、Test Plan 等缺料照舊用 `<待補：...>`。
 
 ## 怎麼從 commits / diff 萃取這四段
 
@@ -148,9 +162,9 @@ PR title / description 是 reviewer 對這次變更的第一印象。常見的�
 | What | branch commits 的主旨合併 + diff 摘要的 net effect |
 | Test Plan | diff 裡新增 / 改動的 test 檔 + 推測的手動驗證 |
 | Breaking changes | public API signature 改變、config key 改名、預設值翻轉 |
-| Related issues | commit message 裡的 `#<n>` / `Closes #<n>` / `Refs #<n>` |
+| Related issues | commit message 裡的 `#<n>` / `Closes #<n>` / `Refs #<n>`、caller 給的 issue、既有 PR 的 body |
 
-**找不到 signal 不要編造**——標記 `<待補：...>` 留給使用者填，不要 hallucinate。
+**找不到 signal 不要編造**——標記 `<待補：...>` 留給使用者填，不要 hallucinate。issue 與已知限制除外，見「沒有對應 issue 或已知限制時」。
 
 ### 有 plan 與 go／team 產物時的素材對照
 
@@ -159,16 +173,16 @@ caller 另附 plan 路徑與審查／驗證摘要時，可選段與 Test Plan �
 | 段落 | 素材來源 |
 |------|---------|
 | Design rationale | plan 的 `## Decisions needed` 與使用者的選擇（選了什麼、另一選項為何放棄） |
-| Known limitations | plan 的 `## Risks / Open questions` 中明確不處理的邊界、🟡 Soyo 的 Nit 與 Evidence pending（🟣 Taki 的未驗項目不在這裡，見下一列） |
+| Known limitations | plan 的 `## Risks / Open questions` 中明確不處理的邊界、🟡 Soyo 的 Nit 與 Evidence pending（🟣 Taki 的未驗項目不在這裡，見下一列）；另含「沒有對應 issue 或已知限制時」列的其他來源 |
 | Test Plan | 🟣 Taki 的 command 與 exit code；🎀 Anon 附的 mutation 逐測試表（只寫一句摘要）；🟣 Taki 的未驗項目併成最後一條 `Not checked` |
 
 兩段的價值在於先講限制與被否決的方案，不在篇幅；長度以上方的上限為準。
 
-**target repo 有自己的 PR 撰寫規範時**（例：[`skills/airflow-aware/SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/SKILL.md) 指向的 repo skill、PR template），repo 規範優先；這兩段放進 template 的自由描述區（標題層級依上方「若 repo 有 PR template」處理）。
+**target repo 有自己的 PR 撰寫規範時**（例：[`skills/airflow-aware/SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/SKILL.md) 指向的 repo skill、PR template），repo 規範優先；這兩段放進 template 的自由描述區（標題層級依上方「若 repo 有 PR template」處理）。issue 類段落沒有內容時，仍依「沒有對應 issue 或已知限制時」處理。
 
 ## Output format
 
-skill 跑完直接給 caller 兩塊 markdown：
+skill 跑完給 caller title 與 description 兩塊 markdown；依「沒有對應 issue 或已知限制時」有省略時，在兩塊之前多一段 `## 對話提示`：
 
 ```markdown
 ## Suggested PR title
@@ -206,7 +220,7 @@ skill 跑完直接給 caller 兩塊 markdown：
 **不是每個 `<待補>` 都屬於 fence 裡面**。分兩種：
 
 - **Content placeholder**——使用者填完會留在 body 裡，變成正式內容
-  （例：`<待補: closes #NNNNN>`）→ 留在可複製的 fenced block 裡。
+  （例：`<待補: 觸發這次改動的場景>`）→ 留在可複製的 fenced block 裡。
 - **Advisory placeholder**——caller 在提醒使用者一個要自己判斷的決定，
   使用者不管怎麼決定，那句話本身都不會變成 body 文字
   （例：「這個 PR 要不要加 newsfragment？黃金原則是只有 user-facing 才需要，

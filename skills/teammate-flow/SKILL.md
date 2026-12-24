@@ -254,7 +254,7 @@ orchestrator 先依 [`pr-sync-check`](https://github.com/Lee-W/maigo/blob/main/s
 抓料（base 的決定與失敗處理照該檔「收尾情境」一節：**任何失敗只略過草稿並在 summary 印一行原因，
 不中斷 final summary**），另附 plan 路徑、可見變更的截圖結果（有做才附）、🟡 爽世複驗後仍未處理的 Nit 與 Evidence pending、🟣 立希的驗證摘要，派 🩵 燈以
 describe-pr 模式產出草稿，依 [`commands/describe-pr.md`](https://github.com/Lee-W/maigo/blob/main/commands/describe-pr.md)
-步驟 3 的格式，在 final summary 給出可整段複製的 description 與 title。素材怎麼對應到
+步驟 3 的格式，在 final summary 給出可整段複製的 description 與 title；草稿有 `## 對話提示` 時，那一句一併印在 block 之外（見 [`github-title-description`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/SKILL.md)）。素材怎麼對應到
 Design rationale、Known limitations 與 Test Plan，見
 [`github-title-description`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/SKILL.md)
 的素材對照。**只產草稿，不開 PR、不 push**；使用者自己貼到 GitHub。
