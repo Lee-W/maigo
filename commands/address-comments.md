@@ -147,6 +147,18 @@ repo 設了 `fetch.prune=true` 時，帶 `:refs/remotes/<remote>/<branch>` 目�
 
 ### 2. 抓 GitHub 上的 comments
 
+**先看這顆 PR 有沒有上一輪留下的產物**：抓意見之前，先跑步驟 4 那條 `artifact_path.py pr-comments` 指令。
+回 `status: same_topic`／`same_source` 就先讀既有的 `pr-comments.md`，並列出同一個目錄的其他檔案
+（回覆草稿、計畫、上游 issue 草稿等）：
+
+- **編號接續上一輪**：既有檔最大編號是 C7，這一輪新的意見就從 C8 開始；上一輪已有編號、仍未解決的 thread
+  沿用原編號。步驟 3 列給使用者的就是這組編號，不要先從 C1 重編、到步驟 4 才改。
+- 既有產物與本輪意見有關時（例如 reviewer 再問一次上一輪已起草、還沒送出的東西），在步驟 3 的清單裡
+  寫出該檔的路徑與現況，不要把檔案裡已經有答案的事拿去問使用者。
+
+（實例：2026-12-23 apache/airflow #79481 第二輪，步驟 3 用 C1–C5 列給使用者，步驟 4 讀到既有的 C1–C7 才改成
+C1、C8–C11；上一輪起草的上游 issue 草稿也是那時才看到。）
+
 把三種意見來源都抓齊（orchestrator 直接跑 `gh`）：inline review threads（含 `isResolved`）、
 review 摘要、conversation comments。三段查詢指令逐字稿（GraphQL query、`<owner>`/`<repo>`
 取法、`--json reviews` 缺 `url` 的補丁）見
