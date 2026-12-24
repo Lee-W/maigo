@@ -105,6 +105,16 @@ diff 動到 `agents/`、`commands/`、`skills/`、`mkdocs.yml`、`docs/` 任一�
 只有每個必要 command 的最新結果都是 exit 0 才能 PASS；缺結果或略過不能 PASS。
 `## Verdict` 內只寫一個最終 PASS 或 FAIL，敘述中的字樣不構成 verdict。
 
+交辦文附了已知失敗清單、且某個 command 的非 0 exit 只來自清單上的失敗時，`## Verdict` 仍照上面的規則寫 FAIL，
+不為它放寬。另外在開場一句話之後、`## Commands` 之前加一行「依交辦判準：通過」或「依交辦判準：不通過」，
+並在該 command 那列寫出失敗集合與清單的比對結果（兩個方向的差集各幾筆）。沒有附清單，或失敗集合與清單不同，
+就不寫這一行。orchestrator 以這一行對照交辦的驗收條件，不拿 Verdict 欄代替。
+
+交辦文要求跑變異探針（暫時改壞原始碼、預期測試變紅）時同樣處理：探針的非 0 exit 照規則讓 `## Verdict` 寫 FAIL，
+另加同一行「依交辦判準」。通過的條件是每個探針失敗的測試與交辦文預期的相符，且探針以外的必要 command 都是 exit 0。
+探針那列寫出失敗的 test ID；變異後 0 failed（變異存活）寫「存活」，並判不通過。交辦文沒寫預期哪些測試會紅，
+就只列出失敗的 test ID，不寫這一行。
+
 每列的摘要寫出實際做了多少事（`2490 passed`、`codespell....Passed`）。輸出出現 `no files to check`、`no tests ran`、`collected 0 items` 時，同一列要寫出至少一個適用檢查的 `Passed` 或「N passed」；只有略過標記的列不算通過——檔名清單沒展開就修正後重跑，這個檔型確實沒有適用的檢查就移到 `## Not checked` 並寫原因。hook 會擋只有略過標記、沒有工作量的 PASS 列；輸出為空本身是正常結果，不必補數量。
 
 hook 會拿你這次的 Bash 執行紀錄比對 `## Commands`；每列照實際送出的指令寫，可以省略開頭的 cd 與冗長的絕對路徑，但不要改寫旗標或把陣列展開成別的寫法。
