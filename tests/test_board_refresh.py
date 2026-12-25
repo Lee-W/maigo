@@ -3550,6 +3550,8 @@ def test_review_thread_fetch_follows_both_connections(monkeypatch):
     def run(cmd):
         calls.append(cmd)
         assert "--paginate" in cmd and "--slurp" in cmd
+        # top-level 回覆要靠 comment 的 url 對回 thread
+        assert any("createdAt url pullRequestReview" in part for part in cmd)
         if "id=T1" in cmd:
             assert "endCursor=C1" in cmd
             return json.dumps([{"data": {"node": {"comments": {"nodes": [comment]}}}}])

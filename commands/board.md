@@ -345,4 +345,4 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board_index.py [--repo-list ~/.config/maig
 
 ### Review thread 解決狀態
 
-完整刷新（含 `--all`）另外用 GitHub GraphQL 分頁抓完 `reviewThreads` 與 comments，以 `isResolved` 判定是否已解決；不把 outdated 當成 resolved。細節檔事實區顯示「Review 討論：未解決 N ｜ 已解決 M」。未解決 thread 的留言納入球權判定，已解決的留言不再觸發待處理；空白內文的 `COMMENTED` review 若對應的 threads 全部已解決，也不再觸發「有新 comment」。有內文的 review、正式 `CHANGES_REQUESTED`、一般 PR 留言與新 commit 仍依原規則判定。抓取失敗或不完整不當成零筆，保留舊資料並回報錯誤；不修改本地 review 報告、判斷或筆記。
+完整刷新（含 `--all`）另外用 GitHub GraphQL 分頁抓完 `reviewThreads` 與 comments，以 `isResolved` 判定是否已解決；不把 outdated 當成 resolved。細節檔事實區顯示「Review 討論：未解決 N ｜ 已解決 M」。未解決 thread 的留言納入球權判定，已解決的留言不再觸發待處理；空白內文的 `COMMENTED` review 若對應的 threads 全部已解決，也不再觸發「有新 comment」。以上只過濾別人的活動；你自己的回覆不論 thread 是否已解決，都算你最後一次活動。自己的 🔀 另有一條不看時間先後的規則：只要有未解決、且你還沒回的 thread，就是「有新 comment」（接棒的 PR 要你有過活動才適用）。已回＝thread 最後一則留言是你的，或之後你在 PR 的 top-level 留言貼了該 thread 任一留言的 `#discussion_r<id>` 連結；沒貼連結的一般留言不算。有內文的 review、正式 `CHANGES_REQUESTED`、一般 PR 留言與新 commit 仍依原規則判定。抓取失敗或不完整不當成零筆，保留舊資料並回報錯誤；不修改本地 review 報告、判斷或筆記。

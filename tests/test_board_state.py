@@ -2248,6 +2248,229 @@ def test_thread_resolution_does_not_clear_independent_review(
     )
 
 
+@pytest.mark.parametrize(
+    "replied_at,submitted_at,later_review_at,expected",
+    [
+        pytest.param(
+            "2026-09-03", "2026-09-03", None, bs.BoardStatus.AWAITING_REVIEW, id="reply"
+        ),
+        pytest.param(
+            "2026-09-03",
+            None,
+            None,
+            bs.BoardStatus.AWAITING_REVIEW,
+            id="thread-comment-only",
+        ),
+        pytest.param(
+            "2026-09-01",
+            "2026-09-03",
+            None,
+            bs.BoardStatus.AWAITING_REVIEW,
+            id="draft-reply-submitted-later",
+        ),
+        pytest.param(
+            "2026-09-03",
+            "2026-09-03",
+            "2026-09-04",
+            bs.BoardStatus.NEW_COMMENT,
+            id="review-after-reply",
+        ),
+    ],
+)
+def test_your_reply_in_resolved_thread_counts_as_your_activity(
+    replied_at, submitted_at, later_review_at, expected
+):
+    def review(review_id, login, body, day):
+        return {
+            "id": review_id,
+            "state": "COMMENTED",
+            "body": body,
+            "author": {"login": login},
+            "submittedAt": f"{day}T00:00:00Z",
+        }
+
+    reviews = [review("R1", "other", "Please explain", "2026-09-02")]
+    if submitted_at:
+        reviews.append(review("R2", YOU, "", submitted_at))
+    if later_review_at:
+        reviews.append(review("R3", "other", "One more thing", later_review_at))
+    meta = {
+        "state": "OPEN",
+        "author": {"login": YOU},
+        "createdAt": "2026-09-01T00:00:00Z",
+        "reviews": reviews,
+        "reviewThreads": [
+            {
+                "isResolved": True,
+                "comments": [
+                    {
+                        "author": {"login": YOU},
+                        "createdAt": f"{replied_at}T00:00:00Z",
+                        "pullRequestReview": {"id": "R2"},
+                    }
+                ],
+            }
+        ],
+    }
+    assert (
+        _classify(bs.ItemType.OWN_PR, meta, bs.BoardStatus.NEW_COMMENT).status
+        is expected
+    )
+
+
+@pytest.mark.parametrize(
+    "author,open_repliers,resolved_reply,expected",
+    [
+        pytest.param(
+            YOU, ["other"], True, bs.BoardStatus.NEW_COMMENT, id="unanswered-thread"
+        ),
+        pytest.param(
+            YOU,
+            ["other", YOU],
+            True,
+            bs.BoardStatus.AWAITING_REVIEW,
+            id="answered-thread",
+        ),
+        pytest.param(
+            YOU,
+            ["other", YOU, "other"],
+            True,
+            bs.BoardStatus.NEW_COMMENT,
+            id="follow-up-after-your-reply",
+        ),
+        pytest.param(
+            "other",
+            ["other"],
+            False,
+            bs.BoardStatus.TAKEN_OVER,
+            id="untouched-takeover",
+        ),
+    ],
+)
+def test_unanswered_thread_outlasts_your_later_activity_elsewhere(
+    author, open_repliers, resolved_reply, expected
+):
+    def thread(resolved, day, *logins):
+        return {
+            "isResolved": resolved,
+            "comments": [
+                {"author": {"login": login}, "createdAt": f"{day}T0{hour}:00:00Z"}
+                for hour, login in enumerate(logins)
+            ],
+        }
+
+    threads = [thread(False, "2026-09-02", *open_repliers)]
+    if resolved_reply:
+        threads.append(thread(True, "2026-09-03", YOU))
+    meta = {
+        "state": "OPEN",
+        "author": {"login": author},
+        "createdAt": "2026-09-01T00:00:00Z",
+        "reviewThreads": threads,
+    }
+    assert (
+        _classify(bs.ItemType.OWN_PR, meta, bs.BoardStatus.AWAITING_REVIEW).status
+        is expected
+    )
+
+
+@pytest.mark.parametrize(
+    "linker,body_link,later_comments,expected",
+    [
+        pytest.param(
+            YOU,
+            "#discussion_r11",
+            [],
+            bs.BoardStatus.AWAITING_REVIEW,
+            id="linked-reply",
+        ),
+        pytest.param(
+            YOU,
+            "#discussion_r12",
+            [],
+            bs.BoardStatus.AWAITING_REVIEW,
+            id="linked-reply-to-follow-up",
+        ),
+        pytest.param(YOU, "", [], bs.BoardStatus.NEW_COMMENT, id="unlinked-reply"),
+        pytest.param(
+            YOU,
+            "#discussion_r11",
+            [("thread", "other", "04"), ("top", YOU, "05")],
+            bs.BoardStatus.NEW_COMMENT,
+            id="follow-up-after-linked-reply",
+        ),
+        pytest.param(
+            YOU,
+            "#discussion_r123",
+            [],
+            bs.BoardStatus.NEW_COMMENT,
+            id="longer-id-link",
+        ),
+        pytest.param(
+            "other",
+            "#discussion_r11",
+            [("top", YOU, "04")],
+            bs.BoardStatus.NEW_COMMENT,
+            id="link-by-someone-else",
+        ),
+    ],
+)
+def test_top_level_reply_linking_a_thread_answers_it(
+    linker, body_link, later_comments, expected
+):
+    def comment(login, day, **extra):
+        return {
+            "author": {"login": login},
+            "createdAt": f"2026-09-{day}T00:00:00Z",
+            **extra,
+        }
+
+    pr_url = "https://github.com/o/r/pull/1"
+    thread_comments = [
+        comment("other", "02", url=f"{pr_url}#discussion_r{number}")
+        for number in (11, 12)
+    ]
+    top_level = [comment(linker, "03", body=f"Done, see {pr_url}{body_link}")]
+    for place, login, day in later_comments:
+        if place == "thread":
+            thread_comments.append(comment(login, day))
+        else:
+            top_level.append(comment(login, day, body="Pushed"))
+    meta = {
+        "state": "OPEN",
+        "author": {"login": YOU},
+        "createdAt": "2026-09-01T00:00:00Z",
+        "comments": top_level,
+        "reviewThreads": [{"isResolved": False, "comments": thread_comments}],
+    }
+    assert (
+        _classify(bs.ItemType.OWN_PR, meta, bs.BoardStatus.AWAITING_REVIEW).status
+        is expected
+    )
+
+
+@pytest.mark.parametrize("untimed", ["thread-comment", "top-level-reply"])
+def test_linked_reply_without_comparable_time_leaves_thread_unanswered(untimed):
+    url = "https://github.com/o/r/pull/1#discussion_r11"
+    thread_comment = {"author": {"login": "other"}, "url": url}
+    reply = {"author": {"login": YOU}, "body": f"Done, see {url}"}
+    if untimed != "thread-comment":
+        thread_comment["createdAt"] = "2026-09-02T00:00:00Z"
+    if untimed != "top-level-reply":
+        reply["createdAt"] = "2026-09-03T00:00:00Z"
+    meta = {
+        "state": "OPEN",
+        "author": {"login": YOU},
+        "createdAt": "2026-09-01T00:00:00Z",
+        "comments": [reply],
+        "reviewThreads": [{"isResolved": False, "comments": [thread_comment]}],
+    }
+    assert (
+        _classify(bs.ItemType.OWN_PR, meta, bs.BoardStatus.AWAITING_REVIEW).status
+        is bs.BoardStatus.NEW_COMMENT
+    )
+
+
 def test_index_entry_carries_branch_for_live_own_pr():
     def item(kind, state="OPEN", **meta):
         gh_meta = {"state": state, "headRefName": "fix-retry", **meta}

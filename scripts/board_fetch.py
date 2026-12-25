@@ -32,7 +32,7 @@ _THREAD_QUERY = """query($owner:String!,$repo:String!,$number:Int!,$endCursor:St
       pageInfo { hasNextPage endCursor }
       nodes { id isResolved comments(first:100) {
         commentPage: pageInfo { hasNextPage endCursor }
-        nodes { author { login } createdAt pullRequestReview { id } }
+        nodes { author { login } createdAt url pullRequestReview { id } }
       } }
     }
   } }
@@ -41,7 +41,7 @@ _THREAD_COMMENTS_QUERY = """query($id:ID!,$endCursor:String) {
   node(id:$id) { ... on PullRequestReviewThread {
     comments(first:100,after:$endCursor) {
       pageInfo { hasNextPage endCursor }
-      nodes { author { login } createdAt pullRequestReview { id } }
+      nodes { author { login } createdAt url pullRequestReview { id } }
     }
   } }
 }"""

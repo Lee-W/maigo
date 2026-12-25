@@ -538,8 +538,12 @@ def _parse_ts(ts: str) -> datetime:
     return parsed
 
 
-def _activity_events(gh_meta: dict) -> list[tuple[str, str]]:
-    """收集 (author_login, timestamp) 事件：開 issue/PR ＋ comments ＋ reviews。"""
+def _activity_events(gh_meta: dict, you: str) -> list[tuple[str, str]]:
+    """
+    收集 (author_login, timestamp) 事件：開 issue/PR ＋ comments ＋ reviews。
+
+    已解決 thread 只過濾別人的活動；`you` 的回覆仍要算進你最後一次活動。
+    """
     events: list[tuple[str, str]] = []
     author = (gh_meta.get("author") or {}).get("login")
     created_at = gh_meta.get("createdAt")
@@ -557,21 +561,22 @@ def _activity_events(gh_meta: dict) -> list[tuple[str, str]]:
             review_id = (comment.get("pullRequestReview") or {}).get("id")
             if review_id:
                 review_threads.setdefault(review_id, []).append(thread)
-            if not thread["isResolved"]:
-                login = (comment.get("author") or {}).get("login")
+            login = (comment.get("author") or {}).get("login")
+            if not thread["isResolved"] or login == you:
                 ts = comment.get("createdAt")
                 if login and ts:
                     events.append((login, ts))
     for review in gh_meta.get("reviews") or []:
         linked = review_threads.get(review.get("id"))
+        login = (review.get("author") or {}).get("login")
         if (
-            linked
+            login != you
+            and linked
             and all(t["isResolved"] for t in linked)
             and review.get("state") == "COMMENTED"
             and not (review.get("body") or "").strip()
         ):
             continue
-        login = (review.get("author") or {}).get("login")
         ts = review.get("submittedAt") or review.get("createdAt")
         if login and ts:
             events.append((login, ts))
@@ -623,6 +628,46 @@ def _has_others_activity_after(
     return any(
         _is_others_event(author, you) and _parse_ts(ts) > since for author, ts in events
     )
+
+
+_DISCUSSION_ID_RE = re.compile(r"discussion_r(\d+)")
+
+
+def _linked_from_your_comment(gh_meta: dict, you: str, comments: list[dict]) -> bool:
+    """`you` 有沒有在 thread 最後一則之後，用 PR 的 top-level 留言貼它的連結回覆。"""
+    ids = {
+        found
+        for comment in comments
+        for found in _DISCUSSION_ID_RE.findall(comment.get("url") or "")
+    }
+    last_ts = comments[-1].get("createdAt")
+    if not ids or not last_ts:
+        return False
+    last = _parse_ts(last_ts)
+    return any(
+        (reply.get("author") or {}).get("login") == you
+        and (ts := reply.get("createdAt"))
+        and _parse_ts(ts) > last
+        and not ids.isdisjoint(_DISCUSSION_ID_RE.findall(reply.get("body") or ""))
+        for reply in gh_meta.get("comments") or []
+    )
+
+
+def _has_unanswered_thread(gh_meta: dict, you: str) -> bool:
+    """
+    有沒有未解決、`you` 還沒回的 review thread（留言依時間先後排列）。
+
+    已回＝最後一則是 `you` 的，或之後有 `you` 貼了該 thread 連結的 top-level 留言。
+    """
+    for thread in gh_meta.get("reviewThreads") or []:
+        comments = thread.get("comments") or []
+        if thread["isResolved"] or not comments:
+            continue
+        if (comments[-1].get("author") or {}).get("login") == you:
+            continue
+        if not _linked_from_your_comment(gh_meta, you, comments):
+            return True
+    return False
 
 
 def _ci_status(rollup: list[dict]) -> str:
@@ -680,7 +725,7 @@ def _classify_issue(
         return BoardStatus.READY
     if prior_status is BoardStatus.IN_PROGRESS:
         return BoardStatus.IN_PROGRESS
-    events = _activity_events(gh_meta)
+    events = _activity_events(gh_meta, you)
     your_last = _last_timestamp_by(events, you)
     if your_last is not None and _has_others_activity_after(events, you, your_last):
         return BoardStatus.NEW_REPLY
@@ -706,9 +751,13 @@ def _classify_own_pr(gh_meta: dict, you: str) -> BoardStatus:
         return BoardStatus.CI_RED
     if gh_meta.get("reviewDecision") == "CHANGES_REQUESTED":
         return BoardStatus.CHANGES_REQUESTED
-    events = _activity_events(gh_meta)
+    events = _activity_events(gh_meta, you)
     your_last = _last_timestamp_by(events, you)
-    if your_last is not None and _has_others_activity_after(events, you, your_last):
+    # 別處較晚的回覆不代表回過每個 thread，所以未回的 thread 不看時間先後。
+    if your_last is not None and (
+        _has_unanswered_thread(gh_meta, you)
+        or _has_others_activity_after(events, you, your_last)
+    ):
         return BoardStatus.NEW_COMMENT
     if gh_meta.get("reviewDecision") == "APPROVED" and ci == "green":
         return BoardStatus.MERGEABLE
@@ -775,7 +824,7 @@ def _classify_review_pr(
         if review.get("acknowledged_by") == you and you
         else None
     )
-    events = _activity_events(gh_meta)
+    events = _activity_events(gh_meta, you)
     posted_times = [
         _parse_ts(r.get("submittedAt") or r["createdAt"])
         for r in reviews
@@ -1135,7 +1184,7 @@ def evaluate_items(
             review, you, gh_meta.get("headRefOid")
         )
         others_latest = (
-            latest_others_activity(_activity_events(gh_meta), you)
+            latest_others_activity(_activity_events(gh_meta, you), you)
             if item_type is ItemType.OWN_PR
             else None
         )
