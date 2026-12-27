@@ -5,6 +5,17 @@ All notable changes to Maigo are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## v0.86.0 (2026-12-27)
+
+### Feat
+
+- **board**: remove resolved threads from own reply drafts on refresh
+- **board**: add a pure pruner for resolved reply-draft sections
+
+### Fix
+
+- **board**: keep own PRs with unanswered threads flagged
+
 ## v0.85.0 (2026-12-23)
 
 ### Feat
