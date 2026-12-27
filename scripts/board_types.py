@@ -117,3 +117,6 @@ class Built:
         default_factory=list
     )  # subset of `aged`: cut by DONE_CAP
     learn_expiring: list[dict] = field(default_factory=list)
+    draft_writes: list[dict] = field(default_factory=list)  # own-PR reply drafts
+    draft_removals: list[dict] = field(default_factory=list)
+    draft_skips: list[dict] = field(default_factory=list)  # label None: whole file

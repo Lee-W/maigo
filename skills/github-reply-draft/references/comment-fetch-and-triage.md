@@ -133,7 +133,8 @@ or writing the triage file.
 步驟 6 把每條已處理 comment 的回覆草稿**寫成檔案**（檔案是正本；對話只印路徑與「在哪裡回」對照表）。
 路徑 `.maigo/pr/<id>/reply-draft.md`（別人的 PR 是 `.maigo/review/<id>/reply-draft.md`），
 由 `scripts/artifact_path.py reply-draft --owner mine|others` 算出。`status: same_topic`（PR 改了標題時是 `status: same_source`，H1 維持 `existing_topic:`）時以既有檔為底稿：先讀、用 `Edit` 局部更新，不整份 `Write`；仍成立的條目逐字保留，只更新事實，
-新的 comment 附加在後，要移除的先在對話列出再移除（見 `commands/address-comments.md` 步驟 6）。
+新的 comment 附加在後，要移除的先在對話列出再移除（見 `commands/address-comments.md` 步驟 6）；例外是 `/maigo:board` 刷新，它直接移除自己 PR 草稿（`pr/<id>/`）裡 thread 已 resolved 且最後一則留言是你的那些節，事後列出。
+刷新靠標題的 `— inline ·` 與 `- **連結**：` 行（冒號寫在粗體內也認）認出 inline 節，只移除由欄位行（粗體標籤加冒號的 `- ` 項目，標籤不限）、欄位的縮排續行、一個回覆 block 與結尾 `---` 組成的節；回覆 block 裡只要有任何標題行（`#` 到 `######`，或 `=` 底線）、連到這顆 PR 未 resolved 或對不上的 thread，或有連結欄位、帶留言連結的欄位行，就無法確定這一節到哪裡結束，整節保留；改標題或欄位行的形狀要同步改 [`scripts/reply_draft.py`](https://github.com/Lee-W/maigo/blob/main/scripts/reply_draft.py)。
 
 版面規範見 [`vim-friendly-artifacts`](https://github.com/Lee-W/maigo/blob/main/skills/vim-friendly-artifacts/SKILL.md)；回覆內文放在 `text` fenced block 裡（外層 4 個反引號，回覆內含 `suggestion` 區塊時才不會被截斷），一段一行（不手動斷行）。
 需要不只一句時，block 內的形狀是「結論一行、空一行、細節一行」（見 `SKILL.md` 的 Voice baseline）：「一段一行」管的是單一段落不折行，不是整則回覆只能有一段，兩者不衝突。

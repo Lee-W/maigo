@@ -26,6 +26,24 @@ def _read_hash(path: Path) -> str | None:
         return None
 
 
+def _new_stamp_dir(parent: Path, now: datetime) -> Path:
+    """Create and return `<parent>/<UTC timestamp>[-n]`."""
+    stamp = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    path = parent / stamp
+    suffix = 1
+    while path.exists():
+        suffix += 1
+        path = parent / f"{stamp}-{suffix}"
+    path.mkdir(parents=True)
+    return path
+
+
+def _copy_into(directory: Path, maigo_dir: Path, rel: str) -> None:
+    target = directory / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(maigo_dir / rel, target)
+
+
 def _replace_from(src: Path, dst: Path) -> None:
     """Restore bytes with our own tmp+replace (must work even if atomic_write is broken)."""
     tmp = dst.with_name(f".{dst.name}.restore-{os.getpid()}")
@@ -103,11 +121,12 @@ def _apply_refresh(g: Gathered, built: Built) -> dict:
     root, maigo_dir = g.root, g.root / ".maigo"
     new_board = built.board_text
     board_changed = new_board != g.board_text
+    file_writes = built.detail_writes + built.draft_writes  # drafts after details
 
     # 8. CAS #2
     if _read_hash(g.board_path) != g.board_hash:
         raise RefreshError(2, CAS2_MESSAGE.format(what="board.md"))
-    for write in built.detail_writes:
+    for write in file_writes:
         current = _read_hash(maigo_dir / write["path"])
         if current != write["old_hash"]:
             raise RefreshError(2, CAS2_MESSAGE.format(what=write["path"]))
@@ -117,33 +136,32 @@ def _apply_refresh(g: Gathered, built: Built) -> dict:
 
     # 9. backup
     backup_dir: Path | None = None
-    to_backup = [w["path"] for w in built.detail_writes if not w["create"]]
+    draft_backup: Path | None = None
+    to_backup = [w["path"] for w in file_writes if not w["create"]]
     to_backup += [d["path"] for d in built.detail_deletes]
     if board_changed or to_backup:
-        backup_root = sync._state_dir(root) / "backup"
-        stamp = g.now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         try:
-            backup_dir = backup_root / stamp
-            suffix = 1
-            while backup_dir.exists():
-                suffix += 1
-                backup_dir = backup_root / f"{stamp}-{suffix}"
-            backup_dir.mkdir(parents=True)
+            backup_dir = _new_stamp_dir(sync._state_dir(root) / "backup", g.now)
             if board_changed:
                 shutil.copy2(g.board_path, backup_dir / "board.md")
             for rel in to_backup:
-                target = backup_dir / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(maigo_dir / rel, target)
+                _copy_into(backup_dir, maigo_dir, rel)
+            # Removed draft text has no other source, so this copy is never pruned.
+            if built.draft_writes:
+                draft_backup = _new_stamp_dir(
+                    sync._state_dir(root) / "draft-backup", g.now
+                )
+                for write in built.draft_writes:
+                    _copy_into(draft_backup, maigo_dir, write["path"])
         except OSError as error:
             raise RefreshError(3, f"備份失敗，尚未動到正式檔：{error}") from error
 
-    # 10-11. write details (new first), then the board
+    # 10-11. write details (new first), reply drafts, then the board
     created: list[Path] = []
     attempted: list[str] = []
     board_attempted = False
-    ordered = [w for w in built.detail_writes if w["create"]] + [
-        w for w in built.detail_writes if not w["create"]
+    ordered = [w for w in file_writes if w["create"]] + [
+        w for w in file_writes if not w["create"]
     ]
     try:
         for write in ordered:
@@ -198,6 +216,20 @@ def _apply_refresh(g: Gathered, built: Built) -> dict:
         except OSError as error:
             warnings.append(f"刪除 {delete['path']} 失敗：{error}")
 
+    # Rerunning after a post-write failure finds the drafts already pruned, so the
+    # failure itself has to say what was removed.
+    removed_extra = {
+        "reply_draft_removals": built.draft_removals,
+        "reply_draft_backup": str(draft_backup) if draft_backup else None,
+    }
+    removed_note = "".join(
+        f"\n回覆草稿已移除 {r['path']}：{'、'.join(r['labels'])}"
+        + (f"（對照表 {r['rows']} 列）" if r["rows"] else "")
+        for r in built.draft_removals
+    )
+    if draft_backup:
+        removed_note += f"\n草稿備份：{draft_backup}"
+
     # 13. ledger
     ledger = sync._state_dir(root) / sync.LEDGER_NAME
     pending_events = list(built.ledger_events)
@@ -223,9 +255,11 @@ def _apply_refresh(g: Gathered, built: Built) -> dict:
         raise RefreshError(
             3,
             f"board 已是新版，但 ledger 有 {len(left)} 筆事件沒寫進去：{error}\n"
-            + json.dumps(left, ensure_ascii=False),
+            + json.dumps(left, ensure_ascii=False)
+            + removed_note,
             reason="post_write_failed",
             backup=str(backup_dir) if backup_dir else None,
+            **removed_extra,
         ) from error
 
     # 14. snapshot (re-reads the final board)
@@ -264,12 +298,14 @@ def _apply_refresh(g: Gathered, built: Built) -> dict:
         )  # fmt: skip
     except (OSError, ValueError) as error:
         raise RefreshError(
-            3, f"board 已是新版，但 snapshot 沒寫成：{error}",
+            3, f"board 已是新版，但 snapshot 沒寫成：{error}{removed_note}",
             reason="post_write_failed",
             backup=str(backup_dir) if backup_dir else None,
+            **removed_extra,
         ) from error  # fmt: skip
     return {
         "backup": str(backup_dir) if backup_dir else None,
+        "draft_backup": str(draft_backup) if draft_backup else None,
         "warnings": warnings,
         "ledger_events": ordered_events,
     }

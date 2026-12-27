@@ -6,9 +6,9 @@
 - 不帶 `--apply` ＝預覽：整套流程照算（含 gh 抓料），但一個檔都不寫、不建 `_internal/`、
   不 append ledger、不寫 snapshot、**不 ack**（ack 只模擬）。輸出 board.md 的 unified diff。
 - `--apply`：取得該 repo 狀態目錄 `_internal/board/` 下的刷新鎖後，依序 CAS 預檢 #1 → ack → 渲染 → CAS 預檢 #2 →
-  備份 → 寫細節檔 → 寫 board.md →
+  備份 → 寫細節檔 → 寫自己 PR 的回覆草稿（移除 thread 已 resolved 且最後一則留言是你的那些節）→ 寫 board.md →
   刪老化細節檔 → append ledger → 寫 snapshot。CAS 不一致（別人動過檔）→ exit 2，除了 ack 已寫的
-  review.md 標記外不寫任何檔；寫細節檔／board 失敗 → 從備份還原、exit 3（`write_failed`）；
+  review.md 標記外不寫任何檔；寫細節檔／草稿／board 失敗 → 從備份還原、exit 3（`write_failed`）；
   board 已寫成功後 ledger／snapshot 失敗 → exit 3 但不還原（`post_write_failed`，重跑安全）。步驟與失敗語義見 `skills/work-board/SKILL.md` §3(b)。
 
 渲染器（`render_line` / `render_board` / `render_detail_facts` / `split_detail`）是
@@ -148,8 +148,14 @@ def run_refresh(
             return summary
         outcome = _apply_refresh(g, built)
         summary["backup"] = outcome["backup"]
+        summary["reply_draft_backup"] = outcome["draft_backup"]
         summary["warnings"] += outcome["warnings"]
         return summary
+
+
+def _draft_warning(skip: dict) -> str:
+    what = f"保留 {skip['label']}" if skip["label"] else "整份未動"
+    return f"回覆草稿 {skip['path']} {what}：{skip['reason']}"
 
 
 def summarize(g: Gathered, built: Built) -> dict:
@@ -169,7 +175,10 @@ def summarize(g: Gathered, built: Built) -> dict:
         "pending_reviews": built.pending_reviews,
         "top": top["🎯"],
         "top_review": top["👀"],
-        "warnings": built.warnings,
+        "warnings": built.warnings + [_draft_warning(s) for s in built.draft_skips],
+        "reply_draft_removals": built.draft_removals,
+        "reply_draft_skips": built.draft_skips,
+        "reply_draft_backup": None,
         "ack_results": [
             {k: v for k, v in r.items() if k != "simulated_review"}
             for r in built.ack_results
@@ -252,6 +261,15 @@ def format_summary(summary: dict) -> str:
         out.append(
             f"\n細節檔：新增/更新 {len(summary['detail_writes'])}、刪除 {len(summary['detail_deletes'])}"
         )
+    removals = summary["reply_draft_removals"]
+    if removals:
+        verb = "已移除" if summary["applied"] else "預定移除"
+        out.append(f"\n回覆草稿{verb}已 resolved 的節（{len(removals)} 顆 PR）")
+        for r in removals:
+            rows = f"（對照表 {r['rows']} 列）" if r["rows"] else ""
+            out.append(f"- {r['path']}：{'、'.join(r['labels'])}{rows}")
+        if summary["reply_draft_backup"]:
+            out.append(f"草稿備份：{summary['reply_draft_backup']}")
     if not summary["applied"]:
         out.append(f"\n預定 ledger 事件：{len(summary['ledger_events'])} 筆")
         out.append("\n" + (summary.get("diff") or "（board.md 無變動）"))

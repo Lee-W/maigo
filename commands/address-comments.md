@@ -313,7 +313,7 @@ triage 檔全欄位骨架（selected 意見 + work items）與路由判斷表（
    - 呼叫 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/artifact_path.py" reply-draft --url <PR url> --repo <owner/name> --owner <owner> --topic "Reply drafts: <PR title> (#<number>)"`
      取得路徑（自己的 PR 是 `.maigo/pr/<id>/reply-draft.md`，別人的是 `.maigo/review/<id>/reply-draft.md`）；
      歸屬判斷同步驟 4（`status: new` 直接寫、`conflict` 停下問、`same_topic`／`same_source` 續寫，H1 不動）。
-     `same_topic`／`same_source` 時**以既有的 `reply-draft.md` 為底稿**：先讀、用 `Edit` 局部更新，不整份 `Write`——使用者可能手改過措辭。仍成立的條目逐字保留，只更新事實（thread 狀態、連結、head）；本輪新增的 comment 附加在後；要移除的先在對話列出再移除（共用規則見 [`review-templates` 的 Draft hygiene 第 2 條](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)）。
+     `same_topic`／`same_source` 時**以既有的 `reply-draft.md` 為底稿**：先讀、用 `Edit` 局部更新，不整份 `Write`——使用者可能手改過措辭。仍成立的條目逐字保留，只更新事實（thread 狀態、連結、head）；本輪新增的 comment 附加在後；要移除的先在對話列出再移除（例外只限自己 PR 的 `pr/<id>/` 草稿：`/maigo:board` 刷新會直接移除 thread 已 resolved 且最後一則留言是你的那些節，事後列出；`review/<id>/` 的草稿不適用；共用規則見 [`review-templates` 的 Draft hygiene 第 2 條](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)）。
      目錄不存在先 `mkdir -p` 父目錄。
    - 檔案內容依
      `skills/github-reply-draft/references/comment-fetch-and-triage.md`「回覆草稿檔模板」：

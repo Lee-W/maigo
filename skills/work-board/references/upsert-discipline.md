@@ -92,8 +92,19 @@ A stale lock after a killed process may be removed only after confirming that
 the original writer has stopped. Inside the lock it uses compare-and-swap: it hashes
 what it read, re-checks the hash before acking and again right before writing,
 backs up to `.maigo/_internal/board/backup/`, then writes atomically (tmp +
-rename). If the board (or a detail file it is about to change) moved underneath
-it, it stops with **exit 2** and writes no board or detail file (the only thing
+rename). It also removes, from your own PRs' `pr/<id>/reply-draft.md`, the sections
+whose threads are resolved and whose last thread comment is yours (a top-level comment
+linking the thread does not count), under the same hash check and rollback, keeping a
+copy in `.maigo/_internal/board/draft-backup/`. A section is kept, because its end
+is uncertain, when its reply block contains a heading (`#` to `######` and a space, or a
+`=` underline), a link to a thread of this PR that is not resolved, or a link field. A
+`---` underline, `##` without a space and a bold line do not count as headings. So one
+case cannot be told apart from a normal reply: the closing fence is missing, the text
+after it has none of these, and a stray fence closes it later. That text goes with the
+section without being listed; recover it from `draft-backup/`.
+
+If the board (or a detail file or reply draft it is about to change) moved underneath
+it, it stops with **exit 2** and writes no board, detail or draft file (the only thing
 that may already be written is the `review.md` ack mark, because the ack happens
 between the two hash checks). The fix for exit 2 is to **re-run**, not to fall
 back to `Write`. Exit 3 means a write failed: before the board was written it is
@@ -110,7 +121,8 @@ clobbering a concurrent update to the hand-written `## 判斷` / `## 筆記`.
 rows, checkbox state and displayed report generation) are owned by `scripts/board_sync.py` and nobody else:
 the ledger is **append-only** (one line per event, never rewritten) and the
 snapshot is written **atomically** (tempfile + replace). `backup/` holds the
-copies `refresh --apply` takes before it writes. Do not `Write` or `Edit`
+copies `refresh --apply` takes before it writes; `draft-backup/` holds the
+reply drafts it removed sections from and is never pruned. Do not `Write` or `Edit`
 anything under `_internal/`. `plan` / `ack` / `drop` / `revive` / `snapshot`
 never write `board.md` or `i/*.md`; they only report changes for you to apply
 with `Edit`. Only `refresh --apply` writes them, under the compare-and-swap

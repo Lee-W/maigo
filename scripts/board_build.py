@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta
-from . import board_state, board_sync as sync
+from . import board_state, board_sync as sync, reply_draft
 from .board_types import (
     BranchInfo,
     Built,
@@ -319,6 +319,60 @@ def _ended_at(row: dict) -> str | None:
     if meta is None:
         return row.get("updated_at")  # excluded: ledger last_drop_at
     return meta.get("mergedAt") or meta.get("closedAt") or meta.get("updatedAt")
+
+
+def _plan_reply_drafts(
+    g: Gathered, rows: list[dict]
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """Writes, removals and skips for the `pr/<id>/reply-draft.md` of each own PR."""
+    writes: list[dict] = []
+    removals: list[dict] = []
+    skips: list[dict] = []
+    for row in rows:
+        if row["type"] != "🔀" or row["mode"] in ("keep", "new-unreachable"):
+            continue
+        threads = (row.get("gh_meta") or {}).get("reviewThreads")
+        match = _URL_RE.match(row["url"])
+        ident = board_state.github_ref(row["url"], g.repo)
+        if not isinstance(threads, list) or not match or not ident:
+            continue
+        rel = f"pr/{ident}/reply-draft.md"
+        path = g.root / ".maigo" / rel
+        unusable = {"path": rel, "label": None}
+        if not path.exists() and not path.is_symlink():
+            continue
+        # `.maigo` itself may be a symlink to the state dir; nothing below it may be.
+        if path.resolve() != (g.root / ".maigo").resolve() / rel:
+            skips.append({**unusable, "reason": "是 symlink，或在 symlink 目錄裡"})
+            continue
+        try:
+            old = path.read_bytes()
+            text = old.decode("utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            skips.append({**unusable, "reason": f"讀不到：{error}"})
+            continue
+        result = reply_draft.prune(
+            text, match["owner"], match["repo"], match["number"], threads, g.you
+        )
+        if result.skipped:
+            skips.append({**unusable, "reason": result.skipped})
+        skips += [
+            {"path": rel, "label": k.label, "reason": k.reason} for k in result.kept
+        ]
+        if result.text == text:
+            continue
+        writes.append(
+            {"path": rel, "create": False, "text": result.text, "old_hash": _sha(old)}
+        )
+        removals.append(
+            {
+                "url": row["url"],
+                "path": rel,
+                "labels": [s.label for s in result.removed],
+                "rows": result.removed_rows,
+            }
+        )
+    return writes, removals, skips
 
 
 def build(
@@ -661,10 +715,12 @@ def build(
                     "status": row["status"], "last_reviewed_at": verdict["last_reviewed_at"],
                 }
             )  # fmt: skip
+    draft_writes, draft_removals, draft_skips = _plan_reply_drafts(g, all_rows)
     return Built(
         text, rows_by_section, detail_writes, detail_deletes, events, manual_revive,
         ack_results, warnings, pending, count_learn_pending(all_rows),
         [{"url": r["url"], "detail": r["detail"]} for r in aged], closed_drops,
         snapshot_overrides,
         [{"url": r["url"], "detail": r["detail"]} for r in capped], learn_expiring,
+        draft_writes, draft_removals, draft_skips,
     )  # fmt: skip

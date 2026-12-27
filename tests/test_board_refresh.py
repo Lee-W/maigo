@@ -443,7 +443,7 @@ def test_overflow_never_prints_bare_at():
     summary = {
         "applied": False, "board_path": "b", "pending_reviews": [], "top": [],
         "top_review": [],
-        "capped": [], "learn_expiring": [],
+        "capped": [], "learn_expiring": [], "reply_draft_removals": [],
         "counts": {"🎯": 0, "👀": 0, "⏳": 0, "✅": 0}, "warnings": [], "errors": [],
         "pending_orphans": [], "removed": [], "revived": [], "unattributed": [],
         "excluded_detail_files": [], "detail_writes": [], "detail_deletes": [],
@@ -4536,3 +4536,363 @@ def test_branch_lines_reach_a_fixed_point(tmp_path, gh):
     assert "本機無" in first[0].decode()
     apply_local(tmp_path)
     assert ((maigo / "board.md").read_bytes(), tree_hash(maigo / "i")) == first
+
+
+# --- own-PR reply draft: resolved threads are removed -------------------------------
+
+DRAFT_LABELS = [f"C{i}" for i in range(1, 7)] + [f"A{i}" for i in range(1, 6)]
+OPEN_LABELS = DRAFT_LABELS[6:]  # C* are resolved, A* are not
+
+
+def _comment_url(label: str) -> str:
+    return f"{url(1)}#discussion_r{100 + DRAFT_LABELS.index(label)}"
+
+
+def _draft(labels: list[str] = DRAFT_LABELS) -> str:
+    rows = "".join(f"| {name} | 貼 | <{_comment_url(name)}> |\n" for name in labels)
+    sections = "".join(
+        f"## {name} — inline · `src/a.py` · @reviewer\n\n"
+        f"- **連結**：<{_comment_url(name)}>\n\n````text\nremoved\n````\n\n"
+        for name in labels
+    )
+    return (
+        "# Reply drafts: Invented (#1)\n\n| # | 動作 | 連結 |\n|---|---|---|\n"
+        f"{rows}\n{sections}## 依據\n\n| 敘述 | 依據 |\n|---|---|\n| a | b |\n"
+    )
+
+
+def _draft_threads() -> list[dict]:
+    return [
+        {
+            "id": f"T-{name}",
+            "isResolved": name.startswith("C"),
+            "comments": [
+                {
+                    "author": {"login": "reviewer"},
+                    "createdAt": RECENT,
+                    "url": _comment_url(name),
+                }
+            ]
+            # You had the last word in the resolved ones.
+            + [
+                {
+                    "author": {"login": YOU},
+                    "createdAt": "2026-09-30T01:00:00Z",
+                    "url": f"{_comment_url(name)}0",
+                }
+            ]
+            * name.startswith("C"),
+        }
+        for name in DRAFT_LABELS
+    ]
+
+
+def _seed_draft(root: Path, gh, text: str | None = None) -> Path:
+    write_board(
+        root,
+        board_text(focus=[row(1, icon="🔀", status="有新 comment", author=YOU)]),
+    )
+    put_detail(root, 1, icon="🔀")
+    gh.prs[1] = pr_meta(1, author=YOU, reviewThreads=_draft_threads())
+    return write_note(root, "pr/1/reply-draft.md", _draft() if text is None else text)
+
+
+def _draft_backups(root: Path) -> list[Path]:
+    return sorted(
+        (root / ".maigo/_internal/board/draft-backup").glob("*/pr/1/reply-draft.md")
+    )
+
+
+def _apply_draft(root: Path, capsys) -> dict:
+    assert run_cli(root, "--apply", "--no-discovery", "--json") == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def test_refresh_removes_resolved_sections_from_own_reply_draft(tmp_path, gh, capsys):
+    draft = _seed_draft(tmp_path, gh)
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert draft.read_text() == _draft(OPEN_LABELS)
+    assert summary["reply_draft_removals"] == [
+        {
+            "url": url(1),
+            "path": "pr/1/reply-draft.md",
+            "labels": DRAFT_LABELS[:6],
+            "rows": 6,
+        }
+    ]
+    [backup] = _draft_backups(tmp_path)
+    assert backup.read_text() == _draft()
+    assert summary["reply_draft_backup"] == str(backup.parents[2])
+
+
+def test_reply_draft_second_refresh_writes_nothing(tmp_path, gh, capsys):
+    draft = _seed_draft(tmp_path, gh)
+    _apply_draft(tmp_path, capsys)
+    once = draft.stat().st_mtime_ns
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert draft.stat().st_mtime_ns == once
+    assert summary["reply_draft_removals"] == []
+    assert summary["reply_draft_backup"] is None
+    assert len(_draft_backups(tmp_path)) == 1
+
+
+def test_reply_draft_is_cleaned_when_board_and_details_are_unchanged(
+    tmp_path, gh, capsys
+):
+    draft = _seed_draft(tmp_path, gh)
+    _apply_draft(tmp_path, capsys)
+    draft.write_text(_draft())
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert summary["detail_writes"] == []
+    assert draft.read_text() == _draft(OPEN_LABELS)
+    assert len(_draft_backups(tmp_path)) == 2
+    assert (Path(summary["backup"]) / "pr/1/reply-draft.md").read_text() == _draft()
+    assert not (Path(summary["backup"]) / "board.md").exists()
+
+
+def test_reply_draft_preview_reports_and_writes_nothing(tmp_path, gh, capsys):
+    _seed_draft(tmp_path, gh)
+    before = tree_hash(tmp_path)
+
+    assert run_cli(tmp_path, "--no-discovery") == 0
+
+    assert tree_hash(tmp_path) == before
+    out = capsys.readouterr().out
+    assert "預定移除" in out
+    assert "pr/1/reply-draft.md：C1、C2、C3、C4、C5、C6（對照表 6 列）" in out
+
+
+def test_reply_draft_summary_lists_removals_and_kept_sections(tmp_path, gh, capsys):
+    held = _draft().replace("removed\n````\n", "removed\n````\n\n另一段\n", 1)
+    _seed_draft(tmp_path, gh, held)
+
+    assert run_cli(tmp_path, "--apply", "--no-discovery") == 0
+
+    out = capsys.readouterr().out
+    assert "已移除" in out and "C2、C3" in out
+    assert "⚠️ 回覆草稿 pr/1/reply-draft.md 保留 C1：" in out
+    assert str(tmp_path / ".maigo/_internal/board/draft-backup") in out
+
+
+def test_reply_draft_skipped_file_is_reported(tmp_path, gh, capsys):
+    draft = _seed_draft(tmp_path, gh, _draft() + "````text\n")
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert draft.read_text() == _draft() + "````text\n"
+    assert summary["reply_draft_removals"] == []
+    assert any("pr/1/reply-draft.md 整份未動" in w for w in summary["warnings"])
+
+
+@pytest.mark.parametrize("kind", ["symlink", "not-utf8"])
+def test_unusable_reply_draft_is_left_alone(tmp_path, gh, capsys, kind):
+    draft = _seed_draft(tmp_path, gh)
+    if kind == "symlink":
+        target = draft.with_name("elsewhere.md")
+        draft.rename(target)
+        draft.symlink_to(target)
+    else:
+        draft.write_bytes(_draft().encode() + b"\xff")
+    before = draft.read_bytes()
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert draft.read_bytes() == before
+    assert draft.is_symlink() == (kind == "symlink")
+    assert any("整份未動" in w for w in summary["warnings"])
+
+
+def test_reply_draft_untouched_when_thread_fetch_fails(
+    tmp_path, gh, monkeypatch, capsys
+):
+    draft = _seed_draft(tmp_path, gh)
+
+    def run(cmd):
+        if cmd[:3] == ["gh", "api", "graphql"]:
+            return json.dumps([{"errors": [{"message": "forbidden"}]}])
+        return gh(cmd)
+
+    monkeypatch.setattr(sync, "run", run)
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert draft.read_text() == _draft()
+    assert summary["reply_draft_removals"] == []
+
+
+def test_review_drafts_and_other_peoples_prs_are_untouched(tmp_path, gh, capsys):
+    _seed_draft(tmp_path, gh)
+    write_board(
+        tmp_path,
+        board_text(focus=[row(1, icon="🔀", author=YOU), row(2)]),
+    )
+    put_detail(tmp_path, 2)
+    other = _draft().replace("/pull/1#", "/pull/2#")
+    gh.prs[2] = pr_meta(
+        2,
+        reviewThreads=json.loads(
+            json.dumps(_draft_threads()).replace("/pull/1#", "/pull/2#")
+        ),
+    )
+    untouched = {
+        write_note(tmp_path, "review/1/reply-draft.md", _draft()): _draft(),
+        write_note(tmp_path, "review/2/reply-draft.md", other): other,
+        write_note(tmp_path, "pr/2/reply-draft.md", other): other,
+    }
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert {path: path.read_text() for path in untouched} == untouched
+    assert [r["path"] for r in summary["reply_draft_removals"]] == [
+        "pr/1/reply-draft.md"
+    ]
+
+
+def test_own_pr_without_reply_draft_refreshes_normally(tmp_path, gh, capsys):
+    _seed_draft(tmp_path, gh).unlink()
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert summary["reply_draft_removals"] == []
+    assert summary["reply_draft_skips"] == []
+    assert not (tmp_path / ".maigo/pr/1/reply-draft.md").exists()
+
+
+def test_reply_draft_changed_before_apply_exits_2_and_writes_nothing(
+    tmp_path, gh, monkeypatch
+):
+    draft = _seed_draft(tmp_path, gh)
+    board = (tmp_path / ".maigo/board.md").read_bytes()
+    detail = (tmp_path / ".maigo/i/1.md").read_bytes()
+    edited = _draft() + "\n手改\n"
+    _hook_apply(monkeypatch, lambda: draft.write_text(edited))
+
+    assert run_cli(tmp_path, "--apply", "--no-discovery") == 2
+
+    assert draft.read_text() == edited
+    assert (tmp_path / ".maigo/board.md").read_bytes() == board
+    assert (tmp_path / ".maigo/i/1.md").read_bytes() == detail
+    assert _draft_backups(tmp_path) == []
+
+
+def test_reply_draft_is_restored_when_the_board_write_fails(tmp_path, gh, monkeypatch):
+    draft = _seed_draft(tmp_path, gh)
+    real = report.atomic_write
+    written: list[str] = []
+
+    def flaky(path, text):
+        if Path(path).name == "board.md":
+            raise OSError("disk full")
+        written.append(Path(path).name)
+        real(path, text)
+
+    monkeypatch.setattr(report, "atomic_write", flaky)
+
+    assert run_cli(tmp_path, "--apply", "--no-discovery") == 3
+
+    assert "reply-draft.md" in written  # it was rewritten, then put back
+    assert draft.read_text() == _draft()
+
+
+def test_reply_draft_backups_outlive_the_rotating_backups(tmp_path, gh, capsys):
+    draft = _seed_draft(tmp_path, gh)
+    rounds = refresh.BACKUP_KEEP + 2
+    for n in range(rounds):
+        draft.write_text(_draft() + f"\nround {n}\n")
+        _apply_draft(tmp_path, capsys)
+
+    rotating = list((tmp_path / ".maigo/_internal/board/backup").iterdir())
+    assert len(rotating) == refresh.BACKUP_KEEP
+    kept = [path.read_text() for path in _draft_backups(tmp_path)]
+    assert len(kept) == rounds and _draft() + "\nround 0\n" in kept
+
+
+@pytest.mark.parametrize("failing", ["append_event", "write_snapshot"])
+def test_post_write_failure_still_reports_removed_reply_sections(
+    tmp_path, gh, monkeypatch, capsys, failing
+):
+    _seed_draft(tmp_path, gh)
+    gh.prs[8] = pr_meta(8)
+    state = tmp_path / ".maigo/_internal/board"
+    state.mkdir(parents=True)
+    drop = {"url": url(8), "event": "drop", "reason": "dd"}
+    drop["at"] = "2026-09-01T00:00:00+00:00"
+    (state / "dropped.jsonl").write_text(json.dumps(drop) + "\n")
+
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(sync, failing, broken)
+
+    code = run_cli(tmp_path, "--apply", "--no-discovery", "--json", "--add", "8")
+
+    assert code == 3
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert out["exit_reason"] == "post_write_failed"
+    [backup] = _draft_backups(tmp_path)
+    assert out.get("reply_draft_backup") == str(backup.parents[2])
+    assert [r["labels"] for r in out["reply_draft_removals"]] == [DRAFT_LABELS[:6]]
+    # Without --json only the message is printed, so it has to carry the same.
+    assert "pr/1/reply-draft.md：C1、C2、C3、C4、C5、C6" in captured.err
+    assert str(backup.parents[2]) in captured.err
+
+
+@pytest.mark.parametrize("linked", ["pr", "pr/1"])
+def test_reply_draft_behind_a_symlinked_directory_is_left_alone(
+    tmp_path, gh, capsys, linked
+):
+    draft = _seed_draft(tmp_path, gh)
+    directory = tmp_path / ".maigo" / linked
+    elsewhere = tmp_path / ".maigo/review"
+    directory.rename(elsewhere)
+    directory.symlink_to(elsewhere, target_is_directory=True)
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert draft.read_text() == _draft()
+    assert summary["reply_draft_removals"] == []
+    assert any("整份未動" in w for w in summary["warnings"])
+
+
+def test_reply_draft_is_cleaned_through_a_symlinked_state_dir(
+    state_board, tmp_path, gh, capsys
+):
+    checkout = tmp_path / "ck"
+    write_board(checkout, board_text(focus=[row(1, icon="🔀", author=YOU)]))
+    gh.prs[1] = pr_meta(1, author=YOU, reviewThreads=_draft_threads())
+    draft = write_note(checkout, "pr/1/reply-draft.md", _draft())
+    assert (checkout / ".maigo").is_symlink()
+
+    summary = _apply_draft(checkout, capsys)
+
+    assert draft.read_text() == _draft(OPEN_LABELS)
+    assert [r["path"] for r in summary["reply_draft_removals"]] == [
+        "pr/1/reply-draft.md"
+    ]
+
+
+def test_reply_draft_backup_path_is_real_from_the_state_dir(
+    state_board, gh, monkeypatch, capsys
+):
+    (state_board / "board.md").write_text(
+        board_text(focus=[row(1, icon="🔀", author=YOU)])
+    )
+    gh.prs[1] = pr_meta(1, author=YOU, reviewThreads=_draft_threads())
+    (state_board / "pr/1").mkdir(parents=True)
+    (state_board / "pr/1/reply-draft.md").write_text(_draft())
+    monkeypatch.chdir(state_board)
+
+    argv = ["refresh", "--apply", "--no-discovery", "--json", "--you", YOU]
+    assert sync.main(argv) == 0
+
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["reply_draft_backup"].startswith(
+        str(state_board / "_internal/board/draft-backup")
+    )
