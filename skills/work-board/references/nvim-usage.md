@@ -1,7 +1,7 @@
 # Work Board — 在 nvim 裡怎麼用（§6）
 
 Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/SKILL.md) §6 — nvim 操作手冊（搜尋、gf、gx、勾選、dd）與 rewrite_note_paths 用法。
-本檔內文原樣自 SKILL.md 搬出，章節編號（§1a、§3a 等）沿用原編號，SKILL.md 內仍以這些編號互相引用。
+章節編號（§1a、§3a 等）沿用原編號，SKILL.md 內仍以這些編號互相引用。
 
 ## 6. 在 nvim 裡怎麼用
 
@@ -13,6 +13,30 @@ Loaded on demand by [`skills/work-board/SKILL.md`](https://github.com/Lee-W/maig
 
 本節是 [`vim-friendly-artifacts`](https://github.com/Lee-W/maigo/blob/main/skills/vim-friendly-artifacts/SKILL.md) 在 board.md 與 i/ 細節檔上的具體應用；
 nvim 行為的前提與實測依據（Neovim 核心預設；實測涵蓋 repo root、`.maigo`、state 目錄與其他 cwd）都在那份規範。
+
+### 從看板到筆記，再刷新看板
+
+1. 在 `board.md` 搜尋 PR 編號（例如 `/78423`），按 `$` 再按 `gf` 開細節檔。
+   把自己的判斷和筆記寫在 `## 判斷`、`## 筆記` 下方，按 `:w` 存檔，再用 `<C-o>` 回到看板。
+   刷新會重寫前面的事實區和索引行的狀態詞，保留這兩段手寫內容。
+2. 看完待審報告就把該行的 `[ ]` 改成 `[x]`，不再追蹤的項目用 `dd` 刪掉。
+   在看板按 `:w` 存檔。若其他 session 也在更新看板，先確認磁碟上的變更再存檔，避免覆蓋別人的更新。
+3. 要直接在 nvim 刷新，先把環境變數 `MAIGO_HOME` 設成 Maigo checkout 或外掛安裝目錄。
+   用 `:pwd` 確認目前位於目標 repo 的 worktree 或其 state 目錄（`<owner>/<repo>`）內，再執行下列指令。
+   省略 `--apply` 可先預覽差異，不會寫檔或標記已讀。
+
+```vim
+:!python3 "$MAIGO_HOME/scripts/board_sync.py" refresh --apply
+```
+
+刷新成功後按 `:e` 讀回新版看板。若有其他已開啟的細節檔，也先確認沒有未存修改，再用 `:e` 重讀。
+若回傳 exit 2，代表刷新期間有人改了檔案，先重跑一次。其他旗標、錯誤處理與
+`--learn`、`--drop`、`--cross-repo` 等操作見 [看板命令手冊](https://github.com/Lee-W/maigo/blob/main/commands/board.md) §3a、§5–8。
+
+若想固定同一優先等級內的順序，請用 `board-weights.txt`，手動搬動索引行的順序會在刷新時重排。
+規則由上往下比對，第一條命中的規則決定順序。詳見 [看板格式規範](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/format-spec.md) 的「同 rank 內加權」。
+
+### 導覽與編輯細節
 
 1. **用 `/` 與 `gO` 在四個區之間移動**：四個 `## ` section 標題是純文字，`/我的下一件`、`/待我 review`、`/等別人`
    直接命中；filetype plugin 開啟時（一般預設）`gO` 會列出標題大綱。Neovim 預設**沒有** fold
