@@ -215,6 +215,20 @@ Evidence: one PR (apache/airflow#77776). Two replies saying "attached runs" were
 
 ---
 
+## Replies that wait on the same prerequisite say it is the same one
+
+When two or more replies wait on one thing that does not exist yet — the same upstream issue, the same follow-up PR, the same push — the draft file says once that it is one thing. Repeating "先開上游 issue、填上連結" in each section reads as one issue per reply.
+
+How to apply, in the reply-draft file:
+
+- In the header, write one line naming the shared prerequisite, the sections that wait on it, and where its draft is: "C1、C9 等同一個上游 issue（草稿在 `upstream-issue-draft.md`），開一個、兩則填同一個連結".
+- In each section's 前置條件 and in the 在哪裡回 table, write "同一個" and name the other sections ("與 C1 同一個上游 issue").
+- If the replies really wait on different things, name each one so they cannot be confused.
+
+Evidence: one PR (apache/airflow#79481). Two replies each said to open an upstream issue first; the user had to ask whether they were the same issue.
+
+---
+
 ## Claims in a reply reach only as far as the evidence does
 
 A reply or PR description that goes to a reviewer states what was run and what happened. Keep every such claim inside the evidence that exists:
