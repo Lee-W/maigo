@@ -3537,7 +3537,14 @@ def test_refresh_resolved_inline_review_stops_needing_a_reply(tmp_path, gh, reso
 
 def test_review_thread_fetch_follows_both_connections(monkeypatch):
     calls = []
-    comment = {"author": {"login": "reviewer"}, "createdAt": RECENT}
+    comment, later = (
+        {
+            "author": {"login": "reviewer"},
+            "createdAt": RECENT,
+            "url": f"{url(1)}#discussion_r{number}",
+        }
+        for number in (11, 12)
+    )
     thread = {
         "id": "T1",
         "isResolved": False,
@@ -3554,7 +3561,7 @@ def test_review_thread_fetch_follows_both_connections(monkeypatch):
         assert any("createdAt url pullRequestReview" in part for part in cmd)
         if "id=T1" in cmd:
             assert "endCursor=C1" in cmd
-            return json.dumps([{"data": {"node": {"comments": {"nodes": [comment]}}}}])
+            return json.dumps([{"data": {"node": {"comments": {"nodes": [later]}}}}])
         return json.dumps(
             [
                 {
@@ -3582,7 +3589,7 @@ def test_review_thread_fetch_follows_both_connections(monkeypatch):
 
     monkeypatch.setattr(sync, "run", run)
     assert refresh.fetch_review_threads("o", "r", "1") == [
-        {"id": "T1", "isResolved": False, "comments": [comment, comment]},
+        {"id": "T1", "isResolved": False, "comments": [comment, later]},
         {"id": "T2", "isResolved": False, "comments": []},
     ]
     assert len(calls) == 2
