@@ -217,6 +217,8 @@ timeout: 60
 
 **重審同一顆 PR：以既有的 `draft.md`、`inline-comments.md`、`rubric.md` 為底稿，先讀再用 `Edit` 修改，不整份 `Write`**——使用者可能手改過。仍成立的 finding 逐字保留，只更新行號、head SHA 與連結；新的 finding 附加在後；要移除的（已解）先在對話列出再移除。共用規則見 [`review-templates` 的 Draft hygiene 第 2 條](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)。**不留 `.bak-<日期>`、`.old` 或加後綴的副本，也不為同一顆 PR 另開檔**；歷史靠 `review.md` 的已解／未解清單與 git。既有的 `inline-comments.md` 若還是舊形狀（內文沒有 fence），舊條目照舊逐字保留、不整份改寫；新附加與本輪改寫的條目用新形狀；fence 形狀的查核只對新形狀條目套用。`inline-comments.md` 沒有可貼的 comment 時，head 那行下面補一行原因（例如「無新 finding；3 個 nit 上輪已貼」），不要只留 head 一行。
 
+**重審時同目錄有 `reply-draft.md`：查它回覆的 thread 現況。** 這份草稿不是重審的底稿，流程其他步驟不會讀它。用草稿開頭的回覆位置找到那個 thread，看它是否已 resolved、對方是否已經回覆或改了做法。草稿內容已不成立時，在對話告訴使用者，並在細節檔 `## 筆記` 加一行標明不要送；不刪檔、不改寫，要不要重寫由使用者決定。（2026-12-28 實例：一份回覆自己提問的草稿寫完三天後重審，作者已在該 thread 回覆並換了做法、thread 已 resolved，草稿講的前提已經不存在。）
+
 **同一個 head、草稿還沒送、其他 reviewer 之後留了意見：只做去重，不重審。** 條件三項都要成立：PR 的 `headRefOid` 等於既有 `review.md` 的 reviewed commit、`draft.md` 還沒送出、上次 review 之後有別人的 review 或 comment。這時不重跑樂奈、燈、爽世、立希，也不重新 publish `review.md`（重發會把審查時間蓋成今天）；即使舊報告沒有 coverage metadata 也適用，因為被審的 commit 沒變。要做的是：抓對方的 inline 意見，逐則對照草稿，已被講過的整則移除、講了一部分的縮成只剩沒講到的部分，`draft.md` 內文改成附議而不重述；修改後照下面的查核流程走一輪，查核項目加上「沒有重複其他 reviewer 的點，且每個『already raised』都找得到對應的那一則」；最後刷新 board。回覆使用者時明講這一輪沒有重審程式碼、verdict 沿用上次，並列出每則草稿的處置。head 有變就不適用，走一般重審或 [delta 重審](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-modes.md)。（2026-11-19 實例：#77073 的 7 則 inline 去重後剩 5 則，查核另外抓到一句過頭的說法。）
 
 **每則 inline comment 1–3 句**：must-fix 只寫「壞在哪＋一個證據＋改法（用問句提出）」；推導過程、旁支說明（例如「這個問題 base 上其實也存在」）、行號引用與完整程式碼建議都不放——那些留在 `review.md`。nit 只寫結論。（2026-11-12 實例：#76862、#76882 兩份草稿各三段的 must-fix 被退回「太長」，砍到每則 1–3 句才收。）
