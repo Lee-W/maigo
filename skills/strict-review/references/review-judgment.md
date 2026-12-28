@@ -895,7 +895,8 @@ recommended option:
 
 1. **A must-fix with evidence is submitted as Request changes — unless a
    maintainer has already approved the PR, in which case it is drafted as a
-   COMMENT.** Check the PR's reviews before drafting (for example
+   COMMENT.** A PR with merge conflicts is the exception (item 4). Check the
+   PR's reviews before drafting (for example
    `gh api repos/<owner>/<repo>/pulls/<n>/reviews`).
    - *No maintainer approval*: Request changes. An approval pinned to a
      commit that no longer exists does not count as an approval for this
@@ -943,6 +944,17 @@ recommended option:
    (other reviewers had already approved or the PR had merged); that is a
    delivery decision, not part of this item (see the delivery note in
    [`review-batch-queue.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-batch-queue.md)).
+4. **A PR with merge conflicts (`mergeable` is `CONFLICTING`) gets a rebase request first, even with
+   a verified must-fix.** Only in a round with a finding; with none, the normal flow is unchanged.
+   Before listing the gate options, run `gh pr view <n> --json mergeable`. The first option is "only
+   ask the author to rebase"; it overrides items 1 and 2 and the defaults below. Silence means that
+   option, and any other choice by the user is followed. `draft.md` holds only the one-sentence
+   rebase request plus the attribution footer (the board sends the whole file as the body); the
+   findings stay in `inline-comments.md`, marked as not sent this round, and in `review.md`; the send
+   form is `comment`. After the rebase, re-check them against the new head before sending. Why: a
+   rebase changes the diff, so lines and comments sent now may no longer match. Cases: #74568 (only
+   the rebase request was sent) and #65618 (BLOCKED with two run-confirmed must-fix items, and the
+   option chosen was still to only ask for a rebase).
 
 Why: the earlier default was Request changes even when an approval existed. In
 an apache/airflow batch review (#74272, #74334, #74355, #74296, #68517) the

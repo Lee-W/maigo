@@ -173,7 +173,7 @@ report 印完後，orchestrator 邀請使用者**逐條**對 must-fix / nit 表�
 - `不提`——不寫進 review，不寫記憶
 - `標記本 repo 不適用 + 理由`——同上，導向 Soyo propose
 
-**送出形式怎麼定**（唯一規則表；值是 `gh pr review` 的旗標名 `approve`／`comment`／`request-changes`）：放進 review 且有 must-fix、PR 沒有 maintainer approve → `request-changes`；PR 已有 maintainer approve → `comment`（[review-judgment §32](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md) 第 1 條）；只有 should-fix／nit → `approve`，但有一則需要作者自行判斷的 nit 時 → `comment`（見 [review-templates](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)）；全部降成建議 → `approve`；零 finding 無聲略過 gate → `approve`。使用者在 gate 選了別的，以使用者為準。
+**送出形式怎麼定**（唯一規則表；值是 `gh pr review` 的旗標名 `approve`／`comment`／`request-changes`）：放進 review 且有 must-fix、PR 沒有 maintainer approve → `request-changes`；PR 已有 maintainer approve → `comment`（[review-judgment §32](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md) 第 1 條）；只有 should-fix／nit → `approve`，但有一則需要作者自行判斷的 nit 時 → `comment`（見 [review-templates](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-templates.md)）；全部降成建議 → `approve`；零 finding 無聲略過 gate → `approve`。使用者在 gate 選了別的，以使用者為準。例外（只在這一輪有 finding 時；零 finding 照上述流程）：別人的 PR `mergeable` 為 `CONFLICTING` 時（列 gate 選項前就查），即使有已驗證的 must-fix，gate 的第一個選項也是「只請作者 rebase」（`comment`，一句話），使用者沉默即照這個選項，做法見 [review-judgment §32](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md) 第 4 條。
 
 gate 結束後（含下面無聲略過 gate 的路徑），orchestrator 執行
 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/review_report.py" set-send-form --cwd <repo-root> --repo <owner/name> --source <canonical> --owner <owner> --head <reviewed sha> --send-form <form>`
@@ -257,7 +257,7 @@ def _fingerprint_call_content(call: ToolCallPart) -> str | None:
 **只有「標記不適用 + 理由」才觸發 propose + 寫記憶**；其餘選項不寫任何記憶。
 
 **gate 不 block report、不改 verdict**——gate 決定的是送出形式，記在 `send_form`；report 出完後純收集意願，不影響 Soyo 的 `APPROVED` / `NEEDS_CHANGES` / `BLOCKED` 結論（詞彙對照見 [`output-format.md` 的「Verdict 判定與詞彙對照」](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/output-format.md)）。
-使用者沉默 / 全採納（外部 PR 為全「放進 review」，仍照常起草） / Soyo 無任何 finding（must-fix、should-fix 與 nit 皆空，即 APPROVED 且無 suggest）→ 無聲略過整個裁決 gate（不問使用者選項），
+使用者沉默 / 全採納（外部 PR 為全「放進 review」，仍照常起草；例外：有 finding 且 `CONFLICTING` 的外部 PR，沉默時照「只請作者 rebase」記 `comment`，`draft.md` 寫該請求而非下面的最小 draft） / Soyo 無任何 finding（must-fix、should-fix 與 nit 皆空，即 APPROVED 且無 suggest）→ 無聲略過整個裁決 gate（不問使用者選項），
 但仍照上面同一支 `artifact_path.py review-draft` 呼叫寫一份**最小 draft**（沒有 nit 的純 APPROVE，內文留空，不寫摘要也不寫 footer，與 `review-templates.md` Draft hygiene 第 4 點一致；檔案本身仍要存在）——
 `board_state.py` 的 `待送出` 發送草稿動作指向這個路徑，這步驟讓它永遠存在，不因為零 finding 而跳過；APPROVED 但有 should-fix 或 nit 仍觸發完整 gate（非空）。
 無聲略過時也要呼叫上面的 `set-send-form`，形式照規則表（零 finding → `approve`），否則 board 只能給「尚未決定」的預設指令。
