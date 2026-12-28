@@ -176,6 +176,12 @@ went red, and prove the fix when it is mechanical). Guards:
   re-derived.
 - **Any new finding needs a Taki run.** Anything only read from CI logs goes under
   unverified, not into a finding.
+- **Re-check an inherited read-only finding before offering it to send.** When a prior
+  finding rests on reading rather than a run, and this round plans to put it in the review,
+  check its premise again against the code and docs at the new head before it becomes an
+  option in the decision gate (2026-12-28, apache/airflow #79269: an inherited question
+  said a clear keeps task state by default; the PR's own docs said the opposite, and only
+  the draft check caught it, after the user had already chosen to send it).
 - **A non-offset patch difference, or a new commit that touches code or tests, means the
   full pipeline.** Do not compress when in doubt.
 - **Label every carried-over run result with its head and dependency versions.** The
