@@ -200,13 +200,14 @@ single test covered only that form.
    accepts; a stricter rule than the program's is a regression for valid configs.
 5. Never mutate the user's dict in place.
 
-## Provider public-surface compatibility: eight checks for trigger / hook / operator changes
+## Provider public-surface compatibility: nine checks for trigger / hook / operator changes
 
 Scope: a diff that changes a provider's public trigger, hook or operator surface — signatures,
 capability detection, new parameters, serialized payloads, or adds a field to a public type third parties construct. Once a provider is at 1.0 its public
 signatures are frozen, and already-serialized state (triggers queued on a triggerer, Dag hashes,
 serde payloads written by the previous version) must keep working across a rolling upgrade. Check
-each of the following; every rule has at least one reviewer-flagged instance in apache/airflow.
+each of the following; every rule has at least one reviewer-flagged or run-reproduced instance in
+apache/airflow.
 
 1. **A new parameter on a public trigger / hook signature has a default, preferably keyword-only,
    and an unused new feature leaves the call shape unchanged.** A required new parameter breaks
@@ -271,6 +272,18 @@ each of the following; every rule has at least one reviewer-flagged instance in 
    one in the same PR. Verify that the old method's return value is identical at the merge-base and
    at the head, and that the warning points at the caller (#73466, `DataFusionEngine.get_schema()`
    kept returning a string and `get_table_schema()` was added).
+9. **A new constructor parameter or attribute on a shared base class (for example a `common-sql`
+   operator) is checked in both version-skew directions.** Providers are released separately, so a
+   user can run either combination, and each side's own tests stay green. List the subclasses that
+   set an attribute of the same name before `super().__init__()`, then run "new base with the
+   released subclass" and "new subclass with the old base": in a throwaway worktree, swap in the
+   other provider's `main` or released file, construct the operator and print the attribute. Both
+   directions are fixed when the base does not overwrite a value already set **and** the
+   subclass keeps setting it itself instead of passing it up; raising the dependency floor in
+   `pyproject.toml` fixes just the second direction. Case (the proposed change in #65618 as
+   reviewed, run): upgrading only `common-sql` turned `SnowflakeSqlApiOperator(deferrable=True)`
+   into `False` with no error; upgrading only Snowflake made every `SnowflakeSqlApiOperator`
+   construction raise `TypeError`.
 
 ---
 

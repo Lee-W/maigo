@@ -260,6 +260,14 @@ a pytest plugin (kept in the scratchpad) that removes the 2.0-only API, e.g.
 `PYTHONPATH=<plugin dir> pytest -p <plugin module> <test file>`. State in the delivery note that
 this is not the same as a real 1.4 run.
 
+**On 2.0, having `get_multi_table_comment` does not mean one query.** A dialect that does not
+implement it gets SQLAlchemy's default, which calls `get_table_comment` once per table. A feature
+that reads comments for many tables needs a limit or a way for the user to swap the backend. On
+SQLite both methods raise `NotImplementedError`. Evidence: Postgres 16 returned a whole schema in
+one call (run); MySQL 8 returned the comments (run), but whether it is a single query is not
+confirmed; for Snowflake and BigQuery only the dialect source was read (neither implements it),
+nothing was run.
+
 ## CI's SQLite is older than the one a local `uv run` uses
 
 A test that asserts how SQLite behaves can be green locally and red in CI, because the two
