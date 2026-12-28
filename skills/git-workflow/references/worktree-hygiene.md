@@ -94,7 +94,9 @@ Two counter-cases:
 
 - **Directly blocking**: if the pre-existing issue blocks the current branch
   (broken test infra, broken build, makes review impossible), discuss before
-  splitting rather than mechanically opening a worktree.
+  splitting rather than mechanically opening a worktree. Exception: when a commit is blocked by a
+  hook that is also red on the base, don't discuss first; see
+  ["A red CI check or hook"](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/references/hook-runner-verification.md#a-red-ci-check-or-hook-check-the-base-branch-before-fixing).
 - **Proportionality**: for a genuinely trivial pre-existing change (e.g. a
   few-line test parametrize fix), a whole worktree + branch + separate PR is
   disproportionate ceremony. Surface the actual diff size and let the user
@@ -464,6 +466,20 @@ How to apply: `git reset --soft $(git merge-base main HEAD)`, stage the
 relevant files, and land one commit with a message that follows the repo's
 own convention (see [`commit-message`](https://github.com/Lee-W/maigo/blob/main/skills/commit-message/SKILL.md)).
 
+## Backup branches around a rebase: only for unpushed commits, deleted once verified
+
+Before a rebase or any other history rewrite, compare the remote head (`gh pr view <n> --json headRefOid`
+or `git ls-remote --heads <remote> <branch>`) with local `HEAD`. This applies to the recipes below too.
+
+- **They match (`HEAD` is already pushed):** don't create a backup branch. The remote and the reflog
+  already hold the old head; report its SHA. When delegating the rebase, write "don't create a backup
+  branch" into the brief.
+- **There are unpushed commits:** a backup branch is fine. Delete it as soon as the result is verified
+  (`git range-diff`, tests); don't leave it for a closing list the user has to decide on.
+- **A `backup/*` branch you didn't create:** leave it alone and list it to the user.
+
+Why: leftover `backup/*` branches pile up, and the user has to clean them by hand.
+
 ## Follow-up of an already-merged PR stays in the original worktree
 
 When a squash-merged PR needs a follow-up (e.g. local commits were never pushed before the merge),
@@ -473,10 +489,11 @@ thing for them to clean up.
 
 1. `git status` clean, then `git log origin/main..HEAD` to see which commits the squash already
    absorbed.
-2. Create a backup branch at the current HEAD, then
+2. If `HEAD` has commits the remote doesn't (see the backup rule above), create a backup branch at
+   the current HEAD; otherwise note the old SHA. Then
    `git rebase --onto origin/main <last-merged-commit>` to drop the merged ones.
-3. Compare `git show HEAD:<file> | shasum` against the pre-rebase version for each touched file;
-   delete the backup branch only when the hashes match.
+3. Compare `git show HEAD:<file> | shasum` against the pre-rebase version (backup branch or old SHA)
+   for each touched file; delete the backup branch, if any, only when the hashes match.
 4. Don't push or open a PR; hand it back to the user.
 
 ## A branch stacked on a feature that later merged: don't rebase the whole stack
@@ -487,8 +504,9 @@ copy of what `main` has.
 
 1. Judge first whether `main` is newer: `git diff <branch-tip> origin/main -- <the feature's files>`.
    If the branch holds content `main` lacks, decide it item by item; don't drop it wholesale.
-2. Before moving anything, create a backup ref at the old tip; if a rebase is already in progress
-   and has no resolved conflicts yet, `git rebase --abort`.
+2. Before moving anything, note the old tip's SHA; create a backup ref only if it has unpushed
+   commits (see the backup rule above). If a rebase is already in progress and has no resolved
+   conflicts yet, `git rebase --abort`.
 3. Move only your own commits with `git rebase --onto origin/main <last commit to drop> <branch>`
    (check that `<your first commit>^` is exactly that commit).
 4. For a conflicted `uv.lock`, take `main`'s version and re-lock with the repo-pinned uv; read the

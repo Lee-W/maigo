@@ -42,6 +42,7 @@ scope and severity. Resolve uncertain matches by reading the relevant section.
 | New constructor parameter on an existing operator, or a new subclass-set attribute on a mixin or base class | 10.44 |
 | Writes to a task state store or durable journal, or a batch helper or its docs example | 10.45 |
 | Claim that a symbol is released, a change is breaking, or docs promise support on Airflow X and later | Before calling a symbol “already released” or a change “breaking”, check the release tags |
+| Example Dag or parsing rule that reads external data (financial filings, API responses) | Parsing external data: run it on several real sources |
 | Scheduler timer callback, `DELETE` built from a subquery, Postgres error-code handling, unique-constraint get-or-create, new scheduler-loop work that creates or resolves rows, a row lock around a check-then-write, or a shared-lock read followed by a write | DB portability and concurrency |
 
 Stop the initial read here. Locate section boundaries with `rg -n '^## ' <file>`
@@ -1592,6 +1593,21 @@ item 1 here is the same principle applied to validation.
   memory or "results never go to XCom" statement in the same module or page. If so, ask for streaming, or for the
   docs to state the scale it applies to. Case: #77908 (one PR, low confidence).
 
+## Parsing external data: run it on several real sources *(narrow — only when a diff adds or changes an example Dag or parsing rule that reads external data, such as financial filings or API responses)*
+
+Green tests on hand-made fixtures, or one or two well-behaved samples, don't show that a rule holds on
+real data: it can drop a whole record or pick a wrong value.
+
+- List what the rule assumes about the source: which field carries the value, that the first match is
+  the answer, that the listing covers all history.
+- Ask the verifier to run it on three to five real sources, including at least one very large one and
+  one atypical one.
+- When writing such code yourself, put the sources you ran and their results in the PR description.
+
+Cases: the first matching tag was not the total (a filer's latest report had `0` under it) and some
+filers used only a different revenue tag (apache/airflow #79471); a "recent" listing reached back only
+about a year for a high-volume filer (apache/airflow #78892).
+
 ## Before calling a symbol "already released" or a change "breaking", check the release tags *(judgment gate — when a review comment or recommendation rests on a compatibility claim)*
 
 Companion to 10.25 (framing) and 10.37 (reading each path's released behavior). Before saying a
@@ -2141,6 +2157,8 @@ was silently dropping its first partition day — 9 runs instead of 10 — caugh
 because reviewer phanikumv flagged it. When a diff touches partition/backfill
 tz-boundary tests specifically, ask "what does the production path actually feed?"
 and check the test input matches that shape.
+For shipped config and constants (`dag.params`, module lists), see
+[`python-aware`'s "Test the shipped config, not a copy of it"](https://github.com/Lee-W/maigo/blob/main/skills/python-aware/references/test-conventions.md#test-the-shipped-config-not-a-copy-of-it).
 
 ### `skip_locked` short fetch is not "backlog drained" — the edge-flag reset case
 

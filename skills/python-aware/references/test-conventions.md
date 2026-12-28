@@ -975,6 +975,24 @@ pre-existing behavior and the repo's convention is not to backfill tests for
 existing logic, leave it untested; if the change introduced it, add a
 behavior test for it before deleting the literal-equality assertion.
 
+The input side of the same problem is "Test the shipped config, not a copy of it" below.
+
+## Test the shipped config, not a copy of it
+
+When production code ships a configuration object or constant (a default parameter set, a list of
+accepted values, an ordered lookup list), the test reads it from that object. A test that passes its
+own equivalent list, or retypes the constructor literal (`Param(1, ...)`), stays green when the
+shipped one is wrong, because nothing exercises it.
+
+For each input in a test, ask whether it comes from the shipped object or was written by the test. If
+the latter and production has the same config, take it from production (for Airflow, run the task with
+`dag.params`). Confirm with one mutation of the shipped config (remove an entry, or reorder it when
+order matters): a test must turn red. Cases: apache/airflow #79471 (own tag list), #78892 (retyped `Param`).
+
+This is about inputs. The assertion side is "Don't assert a class attribute equals a literal" above;
+input *shape* is
+["Tests must feed production-path inputs"](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/review-checks.md#tests-must-feed-production-path-inputs-not-pre-aligned-ones--the-partition-backfill-tz-case).
+
 ## A hand-written stub shape can't contradict the docstring it copies
 
 When a test stubs a third-party object's serialization method

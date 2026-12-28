@@ -76,8 +76,8 @@ When the two collide, land one fixup targeting the last commit that introduced t
 `SKIP=` through the hook. (A two-fixup plan on an upstream PR was blocked once by the mypy hook
 and once by autosquash.)
 
-Verify the rewrite lost nothing: tag the old tip first (`git tag
-backup/pre-amend-<date>`); then `git diff <pre-rewrite-sha> HEAD --stat` must equal
+Verify the rewrite lost nothing: note the old SHA first (tag it with `git tag
+backup/pre-amend-<date>` only if it has unpushed commits, and delete the tag once verified); then `git diff <pre-rewrite-sha> HEAD --stat` must equal
 exactly the change being folded in, and the subject lists of the old and new
 ranges (`git log --format=%s`) must be identical.
 

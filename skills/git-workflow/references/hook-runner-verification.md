@@ -22,6 +22,26 @@ sub-tree that avoids an unrelated link-checker network failure) — never to
 make the target hook pass. A repo that has a sanctioned exception states it in
 its own repo-aware skill.
 
+## A red CI check or hook: check the base branch before fixing
+
+When CI fails on a PR, compare with the base branch first; if the problem is already there, suggest a
+separate PR instead of mixing the fix into this one. When a commit is blocked by a hook that looks
+unrelated to your change, reproduce it on a clean, up-to-date base branch before asking anything.
+
+- **The hook is red on the base too:** open a worktree for the fix right away; the user pushes and
+  opens the PR. Don't ask whether to skip the hook before checking the base; skipping
+  still needs the user's approval, and the original commit waits until they choose between skipping
+  and waiting for the fix to merge. A blocked commit here needs no extra discussion before splitting
+  the fix out, unlike the general "Directly blocking" case in
+  [`worktree-hygiene.md`](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/references/worktree-hygiene.md#when-to-open-a-new-worktree-for-a-pre-existing-issue).
+- **Green on the base:** treat it as caused by your branch and fix it there, unless it is flaky or the
+  branch is just behind a fix on the base.
+
+A red on both sides can still be a stale environment rather than a pre-existing defect; see
+[`python-aware`'s tooling reference](https://github.com/Lee-W/maigo/blob/main/skills/python-aware/references/tooling.md)
+on version floors and lock files. When several Airflow PRs fail with the same error at once, follow
+["Several PRs red with the same error"](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/verification-tooling.md#several-prs-red-with-the-same-error-check-main-and-the-upstream-fix-before-rebasing).
+
 ## Unstaged changes are stashed away, then restored
 
 `prek run <hook>` stashes any unstaged changes to a patch file in
