@@ -2449,6 +2449,151 @@ def test_top_level_reply_linking_a_thread_answers_it(
     )
 
 
+def _by(login, day, typename=None, **extra):
+    author = {"login": login}
+    if typename:
+        author["__typename"] = typename
+    return {"author": author, "createdAt": f"2026-09-{day}T00:00:00Z", **extra}
+
+
+def _your_pr(**extra):
+    return {
+        "state": "OPEN",
+        "author": {"login": YOU},
+        "createdAt": "2026-09-01T00:00:00Z",
+        **extra,
+    }
+
+
+@pytest.mark.parametrize(
+    "typename,expected",
+    [
+        pytest.param("Bot", bs.BoardStatus.AWAITING_REVIEW, id="bot"),
+        pytest.param("User", bs.BoardStatus.NEW_COMMENT, id="user"),
+        pytest.param(None, bs.BoardStatus.NEW_COMMENT, id="unknown-type"),
+    ],
+)
+@pytest.mark.parametrize("source", ["comment", "review"])
+def test_later_activity_from_a_bot_is_not_a_new_comment(source, typename, expected):
+    event = _by("sonarqubecloud", "02", typename)
+    if source == "comment":
+        meta = _your_pr(comments=[event])
+    else:
+        review = {**event, "state": "COMMENTED", "body": "Report"}
+        meta = _your_pr(reviews=[review])
+    assert (
+        _classify(bs.ItemType.OWN_PR, meta, bs.BoardStatus.AWAITING_REVIEW).status
+        is expected
+    )
+
+
+@pytest.mark.parametrize(
+    "repliers,expected",
+    [
+        pytest.param(
+            [("scanner", "Bot")], bs.BoardStatus.AWAITING_REVIEW, id="bot-only"
+        ),
+        pytest.param(
+            [("other", "User"), ("scanner", "Bot")],
+            bs.BoardStatus.NEW_COMMENT,
+            id="bot-after-human",
+        ),
+        pytest.param(
+            [("other", "User"), (YOU, "User"), ("scanner", "Bot")],
+            bs.BoardStatus.AWAITING_REVIEW,
+            id="bot-after-your-reply",
+        ),
+        pytest.param(
+            [("scanner", None)], bs.BoardStatus.NEW_COMMENT, id="unknown-type"
+        ),
+    ],
+)
+def test_bot_comments_do_not_leave_a_thread_unanswered(repliers, expected):
+    comments = [
+        _by(login, f"0{day}", typename)
+        for day, (login, typename) in enumerate(repliers, start=2)
+    ]
+    # A later comment of yours elsewhere, so only the thread rule can flag the PR.
+    meta = _your_pr(
+        comments=[_by(YOU, "09")],
+        reviewThreads=[{"isResolved": False, "comments": comments}],
+    )
+    assert (
+        _classify(bs.ItemType.OWN_PR, meta, bs.BoardStatus.AWAITING_REVIEW).status
+        is expected
+    )
+
+
+def test_linked_reply_answers_a_thread_that_a_bot_commented_on_afterwards():
+    link = "https://github.com/o/r/pull/1#discussion_r11"
+    meta = _your_pr(
+        comments=[_by(YOU, "03", body=f"Done, see {link}")],
+        reviewThreads=[
+            {
+                "isResolved": False,
+                "comments": [
+                    _by("other", "02", "User", url=link),
+                    _by("scanner", "04", "Bot"),
+                ],
+            }
+        ],
+    )
+    assert (
+        _classify(bs.ItemType.OWN_PR, meta, bs.BoardStatus.AWAITING_REVIEW).status
+        is bs.BoardStatus.AWAITING_REVIEW
+    )
+
+
+@pytest.mark.parametrize(
+    "typename,expected",
+    [
+        pytest.param("Bot", bs.BoardStatus.NEEDS_INFO, id="bot"),
+        pytest.param("User", bs.BoardStatus.NEW_REPLY, id="user"),
+        pytest.param(None, bs.BoardStatus.NEW_REPLY, id="unknown-type"),
+    ],
+)
+def test_bot_comment_on_an_issue_is_not_a_new_reply(typename, expected):
+    meta = {
+        "state": "OPEN",
+        "author": {"login": "reporter"},
+        "createdAt": "2026-09-01T00:00:00Z",
+        "comments": [_by(YOU, "02"), _by("triage", "03", typename)],
+    }
+    assert (
+        _classify(bs.ItemType.ISSUE, meta, bs.BoardStatus.NEEDS_INFO).status is expected
+    )
+
+
+@pytest.mark.parametrize(
+    "typename,checked",
+    [pytest.param("Bot", True, id="bot"), pytest.param(None, False, id="unknown-type")],
+)
+@pytest.mark.parametrize("open_thread", [False, True])
+def test_bot_comment_keeps_your_checkbox(open_thread, typename, checked):
+    meta = _your_pr(comments=[_by("scanner", "05", typename)])
+    if open_thread:
+        # Keeps the status at `有新 comment` for a reason you already checked off.
+        meta["reviewThreads"] = [
+            {"isResolved": False, "comments": [_by("other", "02", "User")]}
+        ]
+    item = {
+        "type": "🔀",
+        "url": "https://github.com/o/r/pull/7",
+        "gh_meta": meta,
+        "checked": True,
+        "prior_checked": True,
+        "prior_others_activity_at": "2026-09-03T00:00:00Z",
+    }
+    result = bs.evaluate_items(
+        [item],
+        you=YOU,
+        repo="o/r",
+        maigo_root="",
+        now=datetime(2026, 9, 10, tzinfo=timezone.utc),
+    )[0]
+    assert result["checked"] is checked
+
+
 @pytest.mark.parametrize("untimed", ["thread-comment", "top-level-reply"])
 def test_linked_reply_without_comparable_time_leaves_thread_unanswered(untimed):
     url = "https://github.com/o/r/pull/1#discussion_r11"

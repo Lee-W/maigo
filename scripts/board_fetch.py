@@ -28,11 +28,13 @@ ISSUE_FIELDS = (
 # GitHub's review-thread resolution lives in GraphQL, outside `gh pr view`.
 _THREAD_QUERY = """query($owner:String!,$repo:String!,$number:Int!,$endCursor:String) {
   repository(owner:$owner,name:$repo) { pullRequest(number:$number) {
+    comments(last:100) { nodes { author { __typename login } } }
+    reviews(last:100) { nodes { author { __typename login } } }
     reviewThreads(first:100,after:$endCursor) {
       pageInfo { hasNextPage endCursor }
       nodes { id isResolved comments(first:100) {
         commentPage: pageInfo { hasNextPage endCursor }
-        nodes { author { login } createdAt url pullRequestReview { id } }
+        nodes { author { __typename login } createdAt url pullRequestReview { id } }
       } }
     }
   } }
@@ -41,14 +43,26 @@ _THREAD_COMMENTS_QUERY = """query($id:ID!,$endCursor:String) {
   node(id:$id) { ... on PullRequestReviewThread {
     comments(first:100,after:$endCursor) {
       pageInfo { hasNextPage endCursor }
-      nodes { author { login } createdAt url pullRequestReview { id } }
+      nodes { author { __typename login } createdAt url pullRequestReview { id } }
     }
+  } }
+}"""
+# `gh issue view` reports only logins; the account type needs GraphQL.
+_ISSUE_AUTHORS_QUERY = """query($owner:String!,$repo:String!,$number:Int!) {
+  repository(owner:$owner,name:$repo) { issue(number:$number) {
+    comments(last:100) { nodes { author { __typename login } } }
   } }
 }"""
 
 
-def fetch_review_threads(owner: str, repo: str, number: str) -> list[dict]:
-    """Fetch every thread and comment; never classify a partial response as resolved."""
+def fetch_review_threads(
+    owner: str, repo: str, number: str, actors: list[dict] | None = None
+) -> list[dict]:
+    """
+    Fetch every thread and comment; never classify a partial response as resolved.
+
+    `actors`, when given, collects the nodes that carry an author type.
+    """
     pages = json.loads(
         sync.run(
             [
@@ -74,7 +88,11 @@ def fetch_review_threads(owner: str, repo: str, number: str) -> list[dict]:
     for page in pages:
         if page.get("errors"):
             raise ValueError(f"review threads: {page['errors']}")
-        connection = page["data"]["repository"]["pullRequest"]["reviewThreads"]
+        pull_request = page["data"]["repository"]["pullRequest"]
+        if actors is not None:
+            for key in ("comments", "reviews"):
+                actors.extend((pull_request.get(key) or {}).get("nodes") or [])
+        connection = pull_request["reviewThreads"]
         for thread in connection["nodes"]:
             if not isinstance(thread["isResolved"], bool):
                 raise ValueError("review threads: missing resolution state")
@@ -105,7 +123,49 @@ def fetch_review_threads(owner: str, repo: str, number: str) -> list[dict]:
                         raise ValueError(f"review comments: {comment_page['errors']}")
                     nodes.extend(comment_page["data"]["node"]["comments"]["nodes"])
             threads.append({**thread, "comments": nodes})
+            if actors is not None:
+                actors.extend(nodes)
     return threads
+
+
+def fetch_issue_authors(owner: str, repo: str, number: str) -> list[dict]:
+    """Comment authors with their account type; empty when GitHub cannot tell."""
+    try:
+        response = json.loads(
+            sync.run(
+                [
+                    "gh",
+                    "api",
+                    "graphql",
+                    "-f",
+                    f"query={_ISSUE_AUTHORS_QUERY}",
+                    "-f",
+                    f"owner={owner}",
+                    "-f",
+                    f"repo={repo}",
+                    "-F",
+                    f"number={number}",
+                ]
+            )
+        )
+        return response["data"]["repository"]["issue"]["comments"]["nodes"]
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError):
+        return []  # unknown type counts as a person
+
+
+def mark_bot_authors(items: list[dict], actors: list[dict]) -> None:
+    """Copy GitHub's `Bot` type onto the authors `gh ... view` returned by login only."""
+    bots: set[str] = set()
+    others: set[str] = set()
+    for actor in actors:
+        author = actor.get("author") or {}
+        if login := author.get("login"):
+            (bots if board_state.is_bot_activity(actor) else others).add(login)
+    for item in items:
+        author = item.get("author") or {}
+        # A login reported both ways is ambiguous: keep treating it as a person.
+        if author.get("login") in bots - others:
+            author["__typename"] = "Bot"
 
 
 def fetch_item(
@@ -145,7 +205,11 @@ def fetch_item(
             meta = json.loads(
                 sync.run(["gh", "pr", "view", canonical, "--json", PR_FIELDS])
             )
-            meta["reviewThreads"] = fetch_review_threads(owner, repo, number)
+            actors: list[dict] = []
+            meta["reviewThreads"] = fetch_review_threads(owner, repo, number, actors)
+            mark_bot_authors(
+                (meta.get("comments") or []) + (meta.get("reviews") or []), actors
+            )
             login = ((meta.get("author") or {}).get("login") or "").lower()
             if keep_type:
                 item_type = type_hint or "👀"
@@ -156,6 +220,8 @@ def fetch_item(
             meta = json.loads(
                 sync.run(["gh", "issue", "view", canonical, "--json", ISSUE_FIELDS])
             )
+            if comments := meta.get("comments"):
+                mark_bot_authors(comments, fetch_issue_authors(owner, repo, number))
             item_type = type_hint if keep_type and type_hint else "🐛"
     except (RuntimeError, OSError) as error:
         return {"error": sanitize_error(str(error))}

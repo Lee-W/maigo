@@ -3558,7 +3558,8 @@ def test_review_thread_fetch_follows_both_connections(monkeypatch):
         calls.append(cmd)
         assert "--paginate" in cmd and "--slurp" in cmd
         # top-level 回覆要靠 comment 的 url 對回 thread
-        assert any("createdAt url pullRequestReview" in part for part in cmd)
+        wanted = "author { __typename login } createdAt url pullRequestReview"
+        assert any(wanted in part for part in cmd)
         if "id=T1" in cmd:
             assert "endCursor=C1" in cmd
             return json.dumps([{"data": {"node": {"comments": {"nodes": [later]}}}}])
@@ -3593,6 +3594,94 @@ def test_review_thread_fetch_follows_both_connections(monkeypatch):
         {"id": "T2", "isResolved": False, "comments": []},
     ]
     assert len(calls) == 2
+
+
+def _actors(*pairs):
+    return {"nodes": [{"author": {"__typename": t, "login": n}} for t, n in pairs]}
+
+
+def _asks_author_type(cmd, connection):
+    """Whether the GraphQL query asks for the author type on the newest `connection`."""
+    wanted = f"{connection}(last:100) {{ nodes {{ author {{ __typename login }} }} }}"
+    return any(wanted in part for part in cmd)
+
+
+def test_fetch_item_marks_bot_authors_on_pr_comments_and_reviews(gh, monkeypatch):
+    def authored(*logins):
+        return [{"author": {"login": login}} for login in logins]
+
+    gh.prs[1] = pr_meta(
+        1,
+        comments=authored("sonarqubecloud", "carol", "twin", "inline-only"),
+        reviews=authored("scanner", "carol"),
+    )
+    thread = {
+        "id": "T1",
+        "isResolved": False,
+        "comments": {
+            **_actors(("Bot", "inline-only")),
+            "commentPage": {"hasNextPage": False},
+        },
+    }
+    page = {
+        "data": {
+            "repository": {
+                "pullRequest": {
+                    "comments": _actors(
+                        ("Bot", "sonarqubecloud"), ("User", "carol"), ("Bot", "twin")
+                    ),
+                    "reviews": _actors(("Bot", "scanner"), ("User", "twin")),
+                    "reviewThreads": {"nodes": [thread]},
+                }
+            }
+        }
+    }
+
+    def run(cmd):
+        if cmd[:3] == ["gh", "api", "graphql"]:
+            assert _asks_author_type(cmd, "comments")
+            assert _asks_author_type(cmd, "reviews")
+            return json.dumps([page])
+        return gh(cmd)
+
+    monkeypatch.setattr(sync, "run", run)
+    meta = refresh.fetch_item(url(1), "👀", you=YOU)["gh_meta"]
+
+    def types(key):
+        return [item["author"].get("__typename") for item in meta[key]]
+
+    # `twin` is reported both as a bot and as a user: keep treating it as a person.
+    assert types("comments") == ["Bot", None, None, "Bot"]
+    assert types("reviews") == ["Bot", None]
+
+
+@pytest.mark.parametrize("failure", [None, "error", "graphql-error"])
+def test_fetch_item_marks_bot_authors_on_issue_comments(gh, monkeypatch, failure):
+    gh.issues[2] = issue_meta(2)
+    gh.issues[2]["comments"] = [{"author": {"login": "github-actions"}}]
+    node = {"comments": _actors(("Bot", "github-actions"))}
+
+    def run(cmd):
+        if cmd[:3] == ["gh", "api", "graphql"]:
+            assert _asks_author_type(cmd, "comments")
+            if failure == "error":
+                raise RuntimeError("boom")
+            if failure == "graphql-error":
+                return json.dumps({"errors": [{"message": "forbidden"}]})
+            return json.dumps({"data": {"repository": {"issue": node}}})
+        return gh(cmd)
+
+    monkeypatch.setattr(sync, "run", run)
+    fetched = refresh.fetch_item(url(2, "issues"), "🐛", you=YOU, keep_type=True)
+
+    author = fetched["gh_meta"]["comments"][0]["author"]
+    assert author.get("__typename") == (None if failure else "Bot")
+
+
+def test_fetch_item_skips_the_author_type_query_for_an_issue_without_comments(gh):
+    gh.issues[2] = issue_meta(2)
+    refresh.fetch_item(url(2, "issues"), "🐛", you=YOU, keep_type=True)
+    assert [cmd[:3] for cmd in gh.calls] == [["gh", "issue", "view"]]
 
 
 @pytest.mark.parametrize(

@@ -49,6 +49,9 @@ echo '[{"type": "🐛", "gh_meta": {"state": "OPEN"}, "prior_status": null}]' \
 | 你最後活動後有別人新 comment | `有新回覆` → `/maigo:triage-issue <n>`（重判） | 🎯 | P2 |
 | prior `NEEDS_INFO` 或你留言後無新活動 | `NEEDS_INFO` | ⏳ | P8 |
 
+機器人帳號的留言不算別人的活動。機器人身分只看 GitHub 回報的作者型別（GraphQL `__typename == "Bot"`），不看 login 名稱；
+型別由 `scripts/board_fetch.py` 抓料時補上，沒有型別資訊（手動流程直接用 `gh ... view`、型別查詢失敗）一律當真人。
+
 **🔀 你的 PR（含接棒）**（每次刷新純由 gh metadata 重算，不看 prior_status）：
 
 | 條件 | 狀態 | section | rank |
@@ -63,6 +66,9 @@ echo '[{"type": "🐛", "gh_meta": {"state": "OPEN"}, "prior_status": null}]' \
 | `statusCheckRollup` 有 PENDING（其餘正常） | `CI 等待` | ⏳ | P8 |
 | 其他（最後活動是你） | `等 review` | ⏳ | P8 |
 | 作者不是你（接棒）且落在上面最後兩列 | `接棒` | 🎯 | P5 |
+
+`有新 comment` 這一列裡，機器人帳號（定義見上方 issue 表下）的 comment 與 review 不算別人的活動；判斷 thread 有沒有回時，
+先忽略機器人的留言再看最後一則是不是你的，只有機器人留言的 thread 不算未回。取消 `[x]` 用同一套「別人的活動」，機器人留言不會清掉勾選。
 
 **已 approve（`👍`）**：另外判定，不改狀態詞與 rank，只改分區與排序（`own_pr_approved()`）。由上往下第一個命中：
 
@@ -85,6 +91,8 @@ echo '[{"type": "🐛", "gh_meta": {"state": "OPEN"}, "prior_status": null}]' \
 | 有本地 report / verdict，尚未確認且沒有這輪送出的 GitHub review | `待送出`；先看 report，再決定送出或 `--reviewed` | 👀 | P1 |
 | GitHub 已送出這輪 review，且無新活動 | 本地 verdict（若有）；否則 `已看完` | ⏳ | P8 |
 | 沒有本地 report 或已送出 review | `待 review` → `/maigo:review <n>` | 👀 | P4 |
+
+👀 只看 PR 作者的活動，其他帳號（含機器人）的留言本來就不觸發；機器人開的 PR 照常收。
 
 `board_state.py --maigo-root <repo-root>` 讀 report 的明確時間與 head；舊報告才退回 mtime。
 `待送出` 的下一步：`.maigo/review/<id>/draft.md` 存在才給 `gh pr review` 指令，旗標依 `review.md` 記錄的送出形式
@@ -121,4 +129,4 @@ per-PR queue 排序 / 前置處理（merged / closed / draft 自動 skip 或問�
 
 ### Review thread 解決狀態
 
-完整刷新（含 `--all`）另外用 GitHub GraphQL 分頁抓完 `reviewThreads` 與 comments，以 `isResolved` 判定是否已解決；不把 outdated 當成 resolved。細節檔事實區顯示「Review 討論：未解決 N ｜ 已解決 M」。未解決 thread 的留言納入球權判定，已解決的留言不再觸發待處理；空白內文的 `COMMENTED` review 若對應的 threads 全部已解決，也不再觸發「有新 comment」。以上只過濾別人的活動；你自己的回覆不論 thread 是否已解決，都算你最後一次活動。自己的 🔀 另有一條不看時間先後的規則：只要有未解決、且你還沒回的 thread，就是「有新 comment」（接棒的 PR 要你有過活動才適用）。已回＝thread 最後一則留言是你的，或之後你在 PR 的 top-level 留言貼了該 thread 任一留言的 `#discussion_r<id>` 連結；沒貼連結的一般留言不算。有內文的 review、正式 `CHANGES_REQUESTED`、一般 PR 留言與新 commit 仍依原規則判定。抓取失敗或不完整不當成零筆，保留舊資料並回報錯誤；刷新不修改本地 review 報告、`pr-comments.md`、`inline-comments.md`、`## 判斷` 或 `## 筆記`。唯一例外是自己的 PR（🔀）的 `pr/<id>/reply-draft.md`：草稿節在回覆區塊以外連到的 inline thread 在 GitHub 上都已 resolved、且每個 thread 的最後一則留言都是你的，該節才會直接移除（在 top-level 留言貼連結不算）；回覆區塊裡連到這顆 PR 未 resolved 或對不上的 thread 時，該節不移除；表格列只動對照表（第一個 `## ` 之前或 `## 對照表` 節）裡指向這些節的列。移除前先備份，並在輸出列出移除了哪幾則；節裡有粗體標籤欄位與回覆區塊以外的內容、對不上或不確定的一律保留。
+完整刷新（含 `--all`）另外用 GitHub GraphQL 分頁抓完 `reviewThreads` 與 comments，以 `isResolved` 判定是否已解決；不把 outdated 當成 resolved。細節檔事實區顯示「Review 討論：未解決 N ｜ 已解決 M」。未解決 thread 的留言納入球權判定，已解決的留言不再觸發待處理；空白內文的 `COMMENTED` review 若對應的 threads 全部已解決，也不再觸發「有新 comment」。以上只過濾別人的活動；你自己的回覆不論 thread 是否已解決，都算你最後一次活動。機器人帳號的留言不算別人的活動，下面「最後一則」也不算機器人的留言（回覆草稿的移除條件例外，仍看實際的最後一則）。自己的 🔀 另有一條不看時間先後的規則：只要有未解決、且你還沒回的 thread，就是「有新 comment」（接棒的 PR 要你有過活動才適用）。已回＝thread 最後一則留言是你的，或之後你在 PR 的 top-level 留言貼了該 thread 任一留言的 `#discussion_r<id>` 連結；沒貼連結的一般留言不算。有內文的 review、正式 `CHANGES_REQUESTED`、一般 PR 留言與新 commit 仍依原規則判定。抓取失敗或不完整不當成零筆，保留舊資料並回報錯誤；刷新不修改本地 review 報告、`pr-comments.md`、`inline-comments.md`、`## 判斷` 或 `## 筆記`。唯一例外是自己的 PR（🔀）的 `pr/<id>/reply-draft.md`：草稿節在回覆區塊以外連到的 inline thread 在 GitHub 上都已 resolved、且每個 thread 的最後一則留言都是你的，該節才會直接移除（在 top-level 留言貼連結不算）；回覆區塊裡連到這顆 PR 未 resolved 或對不上的 thread 時，該節不移除；表格列只動對照表（第一個 `## ` 之前或 `## 對照表` 節）裡指向這些節的列。移除前先備份，並在輸出列出移除了哪幾則；節裡有粗體標籤欄位與回覆區塊以外的內容、對不上或不確定的一律保留。

@@ -538,10 +538,16 @@ def _parse_ts(ts: str) -> datetime:
     return parsed
 
 
+def is_bot_activity(node: dict) -> bool:
+    """GitHub 回報作者是機器人帳號；沒有型別資訊一律當真人。"""
+    return (node.get("author") or {}).get("__typename") == "Bot"
+
+
 def _activity_events(gh_meta: dict, you: str) -> list[tuple[str, str]]:
     """
     收集 (author_login, timestamp) 事件：開 issue/PR ＋ comments ＋ reviews。
 
+    機器人的 comment／review 不是活動，不收。
     已解決 thread 只過濾別人的活動；`you` 的回覆仍要算進你最後一次活動。
     """
     events: list[tuple[str, str]] = []
@@ -552,7 +558,7 @@ def _activity_events(gh_meta: dict, you: str) -> list[tuple[str, str]]:
     for comment in gh_meta.get("comments") or []:
         login = (comment.get("author") or {}).get("login")
         ts = comment.get("createdAt")
-        if login and ts:
+        if login and ts and not is_bot_activity(comment):
             events.append((login, ts))
     threads = gh_meta.get("reviewThreads") or []
     review_threads: dict[str, list[dict]] = {}
@@ -564,7 +570,7 @@ def _activity_events(gh_meta: dict, you: str) -> list[tuple[str, str]]:
             login = (comment.get("author") or {}).get("login")
             if not thread["isResolved"] or login == you:
                 ts = comment.get("createdAt")
-                if login and ts:
+                if login and ts and not is_bot_activity(comment):
                     events.append((login, ts))
     for review in gh_meta.get("reviews") or []:
         linked = review_threads.get(review.get("id"))
@@ -578,7 +584,7 @@ def _activity_events(gh_meta: dict, you: str) -> list[tuple[str, str]]:
         ):
             continue
         ts = review.get("submittedAt") or review.get("createdAt")
-        if login and ts:
+        if login and ts and not is_bot_activity(review):
             events.append((login, ts))
     return events
 
@@ -633,14 +639,16 @@ def _has_others_activity_after(
 _DISCUSSION_ID_RE = re.compile(r"discussion_r(\d+)")
 
 
-def _linked_from_your_comment(gh_meta: dict, you: str, comments: list[dict]) -> bool:
-    """`you` 有沒有在 thread 最後一則之後，用 PR 的 top-level 留言貼它的連結回覆。"""
+def _linked_from_your_comment(
+    gh_meta: dict, you: str, comments: list[dict], last_comment: dict
+) -> bool:
+    """`you` 有沒有在 `last_comment` 之後，用 PR 的 top-level 留言貼該 thread 的連結回覆。"""
     ids = {
         found
         for comment in comments
         for found in _DISCUSSION_ID_RE.findall(comment.get("url") or "")
     }
-    last_ts = comments[-1].get("createdAt")
+    last_ts = last_comment.get("createdAt")
     if not ids or not last_ts:
         return False
     last = _parse_ts(last_ts)
@@ -658,14 +666,16 @@ def _has_unanswered_thread(gh_meta: dict, you: str) -> bool:
     有沒有未解決、`you` 還沒回的 review thread（留言依時間先後排列）。
 
     已回＝最後一則是 `you` 的，或之後有 `you` 貼了該 thread 連結的 top-level 留言。
+    「最後一則」不算機器人的留言；只有機器人留言的 thread 不必回。
     """
     for thread in gh_meta.get("reviewThreads") or []:
         comments = thread.get("comments") or []
-        if thread["isResolved"] or not comments:
+        human = [c for c in comments if not is_bot_activity(c)]
+        if thread["isResolved"] or not human:
             continue
-        if (comments[-1].get("author") or {}).get("login") == you:
+        if (human[-1].get("author") or {}).get("login") == you:
             continue
-        if not _linked_from_your_comment(gh_meta, you, comments):
+        if not _linked_from_your_comment(gh_meta, you, comments, human[-1]):
             return True
     return False
 
