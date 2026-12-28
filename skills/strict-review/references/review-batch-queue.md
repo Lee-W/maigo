@@ -306,6 +306,24 @@ HEAD 是當下的 `<remote>/main`），派一隻立希用**同樣的指令與環
 （實例：2026-11-24，24 份報告裡有多份把本機的型別檢查錯誤與 provider 測試失敗標成未歸因；事後在 main 上
 跑五組對照約四分鐘，全部重現，並因此重發了四份報告。先跑對照就不必重發。）
 
+### 在驗證 worktree 試合併另一顆 PR：關掉 rerere
+
+要驗證「這顆疊上另一顆 PR 之後的行為」而在驗證 worktree 做 trial merge 時，merge 指令加
+`-c rerere.enabled=false`：
+
+```bash
+git -C <驗證 worktree 絕對路徑> -c rerere.enabled=false merge --no-commit --no-ff <另一顆 PR 的 ref>
+```
+
+`rr-cache` 在共用 repo 的 `.git` 底下，所有 worktree 共用。使用者開了 `rerere.enabled` 時，衝突的
+preimage 會被記進去，`git merge --abort` 與移除 worktree 都不會清掉它。
+
+- 交辦立希做 trial merge 時把這個旗標寫進指令；`cherry-pick`、`rebase` 這類會產生衝突的指令同樣要加。
+- 已經留下紀錄（忘了加旗標）：不自行清 `rr-cache`，在最終回覆告訴使用者是哪個檔案的衝突被記錄。
+
+（實例：2026-12-28，一顆 PR 的驗證把另一顆 PR 試合併進來，衝突後 abort；worktree 還原乾淨，但共用
+repo 多了一筆 preimage。在臨時 repo 實測：開著 rerere 時衝突的 merge 留下 1 筆紀錄，加上旗標後 0 筆。）
+
 ## 持久 Work Board（跨 session 追蹤）
 
 上面的 queue 是 **per-run、跑完即棄**。跨 session 追蹤已併入單一
