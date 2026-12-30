@@ -51,8 +51,8 @@ A repo-aware skill that wants to change a default here must say so explicitly
 
 | Reference | Read when |
 |---|---|
-| `references/code-style.md` | Writing or reviewing Python style: import placement and aliasing, naming and constants, raise-vs-document validation, `ContextVar` in async generators, mypy narrowing, docstring conventions, subprocess `returncode` checks |
-| `references/test-conventions.md` | Writing or reviewing tests and one of the named patterns below applies (mock assertions, parametrize (every case must go red without the fix), pass-through timeout/body assertions, bool `call_count`, Protocol `create_autospec`, reject-path shapes, tripwires, class-attribute / stub-shape / codespell traps, shipped config vs a copy, unix-socket path length…) — full rationale and recipes |
+| `references/code-style.md` | Writing or reviewing Python style: import placement and aliasing, naming and constants, raise-vs-document validation, `ContextVar` in async generators, mypy narrowing, docstring conventions, comments that argue against replaced code, subprocess `returncode` checks |
+| `references/test-conventions.md` | Writing or reviewing tests and one of the named patterns below applies (mock assertions, parametrize (every case must go red without the fix), pass-through timeout/body assertions, bool `call_count`, Protocol `create_autospec`, reject-path shapes, tripwires, class-attribute / stub-shape / codespell traps, shipped config vs a copy, patching a stdlib name in the module under test, unix-socket path length…) — full rationale and recipes |
 | `references/runtime-gotchas.md` | Code that passes a type checker and a casual read but misbehaves at runtime: pydantic `Annotated` constraints, nested enums, subscripted generics, `Decimal` → `int`, chained `.append()` on an ORM query result (weak identity map), synchronous I/O inside an `async def` route, a forked child's event loop on the oldest supported Python |
 | `references/tooling.md` | Dependency-floor bumps that make a stale venv go red, several agents sharing one worktree `.venv`, a script a hook runner executes directly, measuring coverage with `--cov`, a `uv lock --upgrade` vulnerability fix that leaves an old-Python fork on the bad version, or a `ruff format` / `ruff check` run whose file list may be empty |
 
@@ -84,7 +84,8 @@ A repo-aware skill that wants to change a default here must say so explicitly
   A repo that standardizes on `assert_called_once_with` can say so as an explicit override.
 - **Parametrize by default** — stacked asserts or near-duplicate test methods are must-fix in review;
   split into `@pytest.mark.parametrize` with `pytest.param(..., id=...)` naming each case, and extract
-  repeated setup/cleanup into a fixture.
+  repeated setup/cleanup into a fixture. One action with the same expected value on several objects is a
+  `for` loop instead (`references/test-conventions.md`).
 - **Full-sequence assertions** — assert the whole iterable/list, not head + tail + length.
 - **Cap-boundary pairs** — a numeric cap needs both an at-cap (allowed) and a one-over-cap (trips) test.
 - **No thin test helpers** — assert only the field the function under test decides; skip one-use wrapper helpers.

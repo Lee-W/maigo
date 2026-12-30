@@ -9,7 +9,7 @@ of the patterns below applies.
 
 ## Default new tests to parametrize, and extract repeated setup/cleanup into a fixture
 
-When delivering new tests, self-check two things before calling it done:
+When delivering new tests, self-check these before calling it done:
 
 - **≥2 tests whose bodies differ only in input/expected value** → merge into
   `@pytest.mark.parametrize`. Write each case's reason for existing (especially a
@@ -23,6 +23,16 @@ When delivering new tests, self-check two things before calling it done:
   Leave a call that takes different arguments, and a test that builds several instances,
   as it is. Before moving a constructor into a fixture, check that it does not depend on
   state the test body sets up itself (cwd, environment variables, patches).
+- **One action, then the same expected value checked on several objects** → 2 or more consecutive
+  asserts that differ only in the object become a `for` loop:
+
+  ```python
+  for model in (AssetEvent, AssetDagRunQueue, AssetPartitionDagRun, PartitionedAssetKeyLog):
+      assert session.scalar(select(func.count()).select_from(model)) == 0
+  ```
+
+  The boundary with parametrize: different inputs that re-run the action are parametrized;
+  different expected values stay separate asserts.
 
 Don't force tests into the same parametrize when any of these three signals is present —
 the judgment call isn't "how many lines would this save" but "does the reader have to
@@ -83,6 +93,24 @@ against needs `spec` / `autospec`. When a fixture already gives the test an inst
 the spec (`MagicMock(spec=session)`); it still rejects attributes the instance lacks, so the
 class need not become a runtime import just for the spec when the test uses it only in
 annotations (apache/airflow #71072).
+
+---
+
+## Patch the module name inside the module under test, not a function on the shared stdlib module
+
+Use `mock.patch("<module under test>.shutil", autospec=True)`, then assert on `mock_shutil.rmtree`.
+Not `mock.patch("<module under test>.shutil.rmtree")`: that resolves to the shared module object and
+replaces the function for the whole process, so unrelated calls are recorded too. This matters most for
+call-count and "not called" assertions.
+
+- Proving the fix: while the mock is active, call the function once from outside the module under test.
+  The old form must go red and the new form green; do not wait for the flake.
+- Limit: every other function of that module the code under test uses becomes a mock too; configure
+  those it needs.
+
+Case: apache/airflow #80106 did not touch the Git provider, but its Compat 3.4.1 job went red because a
+Git bundle test's `assert_not_called()` recorded two `rmtree` calls from another provider's temp-dir
+cleanup (that they came from garbage-collection finalizers is an inference).
 
 ---
 

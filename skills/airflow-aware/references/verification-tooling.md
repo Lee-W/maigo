@@ -814,6 +814,17 @@ hook executed before `repo_detect` had a chance to write it), treat it as a
 part of any maigo task scope. If verification was genuinely needed, run a
 targeted single-file pytest manually instead.
 
+### `fetch.prune = true` turns one Git bundle test red locally
+
+Scope gate: applies only when the diff or test run touches `providers/git`.
+
+With `fetch.prune = true` in the global gitconfig,
+`providers/git/tests/unit/git/bundles/test_git.py::TestGitDagBundle::test_refresh_survives_upstream_tag_deletion`
+always fails locally with `Failed to resolve 'ephemeral' as a valid revision`, on unmodified code too. An
+empty gitconfig passes; CI is unaffected. Prefix the test command with
+`/usr/bin/env GIT_CONFIG_GLOBAL=/dev/null`. If only this test is red without the prefix, it is the local
+setting, not a regression.
+
 ## 4. Attribution — don't accept a red's cause without proving it
 
 ### Airflow `test-command` prefixes — the command runs as argv, not through a shell
@@ -1325,7 +1336,9 @@ Measured 2026-10-29: `providers/common/ai/tests/unit` on Airflow 3.2.2 — 4092 
 
 When several PRs (including docs-only or test-only ones) fail the same job with the same error, and the failing line is outside every PR's diff, suspect `main` first.
 
-- **A green `main` does not mean Compat is fine.** `main`'s push run does not include the `Provider distributions tests / Compat <version>` jobs, so an incompatibility between `devel-common` and an older Airflow shows up only on PRs.
+- **A green `main` push run does not mean `main` is fine.** `main`'s push run does not include the `Provider distributions tests / Compat <version>` jobs, so an incompatibility between `devel-common` and an older Airflow shows up only on PRs.
+  - The push run can also skip most test jobs (seen: `TypeScript SDK tests`, `Go SDK tests`, `Basic tests`) and still report success. Read the job's own conclusion for `skipped`, then check a scheduled run (e.g. Tests (ARM)) or run that test file on the latest `main`. Sample: 3 push runs and 1 scheduled run were checked.
+  - Two PRs green on their own can break each other once both merge, and the first red shows up on an unrelated PR; use `git log` on that directory to find the pair. Case: #75267 changed TypeScript SDK serialization, and a test added by #79759 still expected the old behaviour.
 - **Judge an upstream fix by its own CI.** Open the candidate fix PR and see whether its own run turned the same jobs green; being approved is not evidence.
 - **Before the fix merges, rebasing and re-running failed jobs stay red.** Wait for the merge, then rebase, and check that the new base really contains the merge commit.
 - **A green PR may be a stale run.** A PR untouched for days shows green only because it has not yet run on the broken `main`.

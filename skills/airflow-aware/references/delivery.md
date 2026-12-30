@@ -130,6 +130,17 @@ How to apply:
 - If the old class builds another instance of itself internally (for example a method that returns
   a copy), avoid warning the user twice for one construction.
 
+## Graduating a provider out of `incubation`: the graduation PR changes only `lifecycle`
+
+Scope gate: only when a provider's `lifecycle` in `provider.yaml` changes from `incubation`.
+
+- The graduation PR changes only `lifecycle`. Stability docs and removal of experimental notes in code go
+  in a separate PR first; bugs found on the way each get their own PR.
+- After the stability PR merges, rebase the graduation branch so only the `lifecycle` line is left.
+
+Precedent: Common AI, #74679 (stability docs and experimental notes in docstrings), then #74705 (one line
+in `provider.yaml`).
+
 ## Don't prefix a doc-only commit's subject with `Docs:`
 
 The subject of a doc-only commit must not start with `Docs:`. `docs` is
@@ -235,8 +246,10 @@ shrink the check to stop noticing the gap.
   and pin `--python`; a fresh env otherwise picks a Python without pydantic-core wheels.
 
 **Lighter fix when you reused the checkout instead of a fresh env: repair only the provider that
-errors.** Scope: provider tests in any older-branch checkout (for example a v3-x-test backport) that
-reused the `.venv` built on `main`; this is separate from the `airflow-ctl` list above. After
+errors.** Scope: provider tests in a checkout whose `.venv` was built for a different tree, either an
+older-branch checkout (for example a v3-x-test backport) that reused the `.venv` built on `main`, or a
+rebase onto a newer `main` where a provider moved to another directory (last paragraph of this section);
+this is separate from the `airflow-ctl` list above. After
 switching the same checkout from `main` to an older branch, `.venv` keeps `main`'s editable provider
 metadata, and `uv run --frozen` neither removes extra packages nor refreshes the entry points of an
 existing editable install. Tests then fail at collection or plugin load with
@@ -248,6 +261,8 @@ provider's `pyproject.toml`:
 
 - provider absent on this branch: `uv pip uninstall --python .venv/bin/python apache-airflow-providers-<x>`
   (case: the huggingface provider, `No module named 'airflow.providers.huggingface.get_provider_info'`).
+  First check `uv.lock`: if the package still has a `source = { editable = "..." }` entry, the provider
+  moved rather than disappeared; see the third situation below.
 - provider present but its registered entry point differs from the branch's source: `uv pip install
   --python .venv/bin/python --no-deps --reinstall -e providers/<path>` (case: common.ai registered
   at a newer version than a v3-x-test backport worktree's source,
@@ -259,6 +274,16 @@ run exposed it. Both fixes took the same test file to a full pass on two consecu
 `main`, `uv run` reinstalls the removed providers; whether a provider reinstalled at an old version
 is updated back automatically was not verified. The root fix is still a dedicated worktree and venv
 (the dedicated-environment bullet above).
+
+**Third situation: a rebase onto a newer `main` where a provider moved to another directory.** pytest
+exits 4 at startup with `No module named 'airflow.providers.<x>.get_provider_info'` for a provider
+unrelated to your change. It looks like "provider absent", but uninstalling is the wrong fix. Compare the
+path in `.venv/lib/python*/site-packages/airflow.providers.<x>.pth` with that package's
+`source = { editable = "..." }` in `uv.lock`; different paths mean this case. From the worktree root, with
+the path taken from `uv.lock`, run
+`uv pip install --python .venv/bin/python --no-deps -e <path from uv.lock>`, then run
+`.claude/test-command` unchanged. Case: #79957 moved oracle from `providers/oracle` to
+`deprecated-providers/oracle`.
 
 ## A cherry-picked provider source fix on a release branch does not reach the PROD image
 
@@ -330,6 +355,10 @@ The general rule is
   `tsc`.
 - When the PR adds a required parameter or prop, find every caller on the new base after the rebase.
 - `prek run --from-ref` stashes unstaged changes and checks HEAD, so a fix not yet committed must be listed with `--files`.
+- After the rebase, check each test helper the branch added against `devel-common/src/tests_common/`: search for the
+  underlying function it calls (e.g. `clear_db_apdr`), not your own fixture name, which only finds itself, and switch to
+  the shared helper if one exists. Case: a hand-written cleanup fixture was still there after #77588 added
+  `clear_asset_partition_rows` to `main`.
 
 Cases (apache/airflow #71392 and #71393): after a rebase the patches were identical, yet both PRs' CI would have gone red.
 In one, `main` had gained the `check-no-new-unspecced-mocks` hook and the PR's tests contained mocks without a spec. In the

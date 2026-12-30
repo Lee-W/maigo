@@ -22,6 +22,10 @@ read-only 內部健診——不刪 branch、不關 PR、不改 code。
 
 ## 六個資料源（全 read-only）
 
+使用者要盤點自己的 branch 與 PR（含對應 ticket）時，比對方式與版面見
+[`git-workflow` 的 branch-inventory](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/references/branch-inventory.md)；
+本命令的掃描範圍與輸出結構不因此改變。
+
 ### A. 已合併可清的 worktree（不限佈局）
 
 ```bash

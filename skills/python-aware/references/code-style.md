@@ -414,6 +414,13 @@ enumeration flow in `maigo:change-site-enumeration`. Evidence strength: two PRs
 (#71072, #74451); medium confidence, to be raised if the same shows up on other
 reviewers.
 
+**A comment speaks only about the code as it is now.** Do not write a "not X" that argues against the
+version the diff replaced: a contributor who never saw the old version cannot tell where X comes from.
+The reason for the change goes in the commit message; protection against someone reverting it is a
+regression test. Self-check: reread the comment as someone who has not seen the diff, and delete it if it
+makes no sense. A reason that still holds for the current code stays (next paragraph). Case: a comment
+above an early-return guard starting "Not ``if not <old condition>``: ..." was removed.
+
 **Keep the comments that record a reason through a rewrite or move.** When
 code is rewritten or moved, the comments and docstrings that explain why it is
 written that way stay: why a function-level import is not at the top, why a

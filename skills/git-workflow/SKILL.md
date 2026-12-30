@@ -1,13 +1,13 @@
 ---
 name: git-workflow
-description: This skill should be used when assembling git commits — what to stage, how to scope a command's working directory, whether to amend an unreleased commit or stack a new one, and how to size a diff against the right baseline. Applies to the commit-assembly step of go, quick, team and address-comments.
+description: This skill should be used when assembling git commits — what to stage, how to scope a command's working directory, whether to amend an unreleased commit or stack a new one, and how to size a diff against the right baseline — or when inventorying the user's branches and PRs. Applies to the commit-assembly step of go, quick, team and address-comments.
 ---
 
 <!-- mkdocs-include-start -->
 
 # Git Workflow
 
-**Consumers**: commit-assembly step of `/maigo:go`, `/maigo:quick`, `/maigo:team`, `/maigo:address-comments`; the orchestrator generally whenever it runs git commands or briefs an agent that will.
+**Consumers**: commit-assembly step of `/maigo:go`, `/maigo:quick`, `/maigo:team`, `/maigo:address-comments`; `/maigo:repo-audit` (branch inventory reference); the orchestrator generally whenever it runs git commands or briefs an agent that will.
 
 ## Why this skill exists
 
@@ -117,16 +117,24 @@ See
 ## Pushing and opening a PR
 
 **A widget selection is not authorization to open a PR.** Never run `gh pr create`
-(including `gh pr create --web`, which only opens a pre-filled browser tab) unless
-the user explicitly asks for it in the current turn. Picking a multi-choice option
+(including `gh pr create --web`, which only opens a pre-filled browser tab) until
+the user has asked for a PR and has then confirmed what you showed them (next
+paragraph); that confirmation is what authorizes the run. Picking a multi-choice option
 like "Commit and open PR" from an AskUserQuestion-style widget is ambiguous for the
-PR-creation half specifically — confirm once more (plain text is fine) immediately
-before calling `gh pr create`. After committing and pushing a branch, default to
+PR-creation half specifically, so it does not count as asking. After committing and pushing a branch, default to
 stopping there: report the branch/compare URL and ask if a PR should be opened.
+
+**Confirm before creating, even when asked.** Even when the user says "open a PR", first
+show the title, description, base, and the commit list with authors, then stop until they
+confirm; only then run `gh pr create`. If the commit list contains someone else's commits,
+say so first and ask: wait for that PR to merge, or rework the branch so it does not depend
+on it. See
+[`references/commit-hygiene.md`](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/references/commit-hygiene.md#stacking-on-someone-elses-unmerged-pr-state-commit-ownership-in-the-options-up-front)
+"Stacking on someone else's unmerged PR".
 
 **Outward git/GitHub operations are the user's to run, not just PR creation.**
 - **`git commit` is authorized; pushing is not.** Once verification is green, commit directly on the branch (never `SKIP=`, never `git add -A`) and report the hash and `--stat` — don't stop at "here's the command, paste it yourself".
-- Everything outward stays drafted-and-stopped — never auto-run `git push` / `--force-with-lease` / `gh pr create` / `gh issue create` unless the user explicitly asks this turn.
+- Everything outward stays drafted-and-stopped — never auto-run `git push` / `--force-with-lease` / `gh issue create` unless the user explicitly asks this turn. `gh pr create` follows the confirmation rule above.
 - A "Recommended" pick inside a batch `AskUserQuestion` is not authorization to open an issue — show the draft, wait for "post this".
 - Fixing an already-pushed branch: commit/amend locally and stop; mention `--force-with-lease` but neither run it nor frame it as the recommended next step. Case studies: `references/outward-ops-authority.md`.
 - Commits go on a feature branch, not `main`; if they already landed there, rescue them as in `references/outward-ops-authority.md` "Commit on a feature branch".
@@ -161,6 +169,12 @@ proxy traps in
 The same file covers a mid-rebase Stop-hook red that is only an intermediate
 commit, and where `isolation: "worktree"` places a worktree when the caller is
 already in one.
+
+## Branch and PR inventory (references)
+
+When taking stock of the user's branches and PRs, or reporting ticket status / suggesting next
+work (sources include branches without a PR, how to match a branch to a PR, list layout), read
+[`references/branch-inventory.md`](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/references/branch-inventory.md).
 
 ## Hook runner false greens (references)
 

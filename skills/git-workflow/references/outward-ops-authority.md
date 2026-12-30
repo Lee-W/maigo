@@ -26,8 +26,9 @@ stays on the branch, is trivially amendable, and reaches nobody.
    verified green, run `git commit` on the branch yourself — don't stop at
    "here's the `git add` line and the message, paste it yourself". Draft the
    PR/issue title+body in a copyable fenced block with the commands the user
-   would run themselves, and don't auto-run `git push` / `gh pr create` /
-   `gh issue create` / `--force-with-lease`.
+   would run themselves, and don't auto-run `git push` /
+   `gh issue create` / `--force-with-lease`. `gh pr create` follows the
+   confirmation rule in item 3.
    **After a commit is made, report what changed and its state (committed,
    not pushed) — don't add "push this" as an action item.** He tracks which
    branch/worktree he's on and pushes himself; spelling it out as a pending
@@ -41,8 +42,11 @@ stays on the branch, is trivially amendable, and reaches nobody.
    the state doesn't match expectations, investigate (`git reflog`) before
    acting, and report the discrepancy plainly.
 3. **Creating a PR and editing an existing one's description are not the same
-   authorization.** Once the user has explicitly authorized opening a new PR,
-   running `gh pr create` on their behalf is fine. Editing the description of
+   authorization.** Never run `gh pr create` until the user has asked for a PR
+   and has then confirmed what you showed them; that confirmation is what
+   authorizes the run, as set out in
+   [`git-workflow`](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/SKILL.md#pushing-and-opening-a-pr)
+   "Pushing and opening a PR". Editing the description of
    an **existing** PR is different — never run `gh pr edit` on their behalf,
    no matter what authorization was given for creation. Hand over a complete
    replacement body in a fenced code block (one block per PR, labeled with the
