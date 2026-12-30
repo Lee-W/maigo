@@ -5,6 +5,12 @@ All notable changes to Maigo are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## v0.86.2 (2026-12-30)
+
+### Fix
+
+- **board**: keep approved PRs with pending CI in the waiting section
+
 ## v0.86.1 (2026-12-28)
 
 ### Fix
