@@ -78,7 +78,7 @@ echo '[{"type": "🐛", "gh_meta": {"state": "OPEN"}, "prior_status": null}]' \
    的 `APPROVED`／`CHANGES_REQUESTED`／`DISMISSED`，每人取最新一筆。任一人最新是 `CHANGES_REQUESTED` 則否，
    否則任一人最新是 `APPROVED` 就是；approve 落在舊 head 也算。
 
-是的話，P0–P8 一律進 🎯 並排最前。approve 本身也是「別人的 review」，所以你的 PR 被 approve 之後你沒回過話時，狀態詞會是 `有新 comment`。
+是的話，P0–P8 一律進 🎯 並排最前；唯一例外是 `CI 等待`，它留在 ⏳（帶 `👍`，排在 ⏳ 自己的項目最前面）。approve 本身也是「別人的 review」，所以你的 PR 被 approve 之後你沒回過話時，狀態詞會是 `有新 comment`。
 
 **👀 在審的 PR**：
 

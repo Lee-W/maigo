@@ -7,7 +7,7 @@ the pure `classify()` transition function, `ALLOWED_TRANSITIONS` — the
 declarative transition graph a property test checks `classify()` against —
 以及 `detail_path()`：把 issue/PR URL 算成 `.maigo/i/<slug>.md` 細節檔路徑的正典。
 完整的 `next_action` 與規模 `Δ+A/-D` 不進 board 索引行，是細節檔（`.maigo/i/<slug>.md`）的資料來源；
-自己的 🔀 已被 approve（`own_pr_approved()`）時 `badges` 帶 `👍`，section 一律是 🎯（結案除外）。
+自己的 🔀 已被 approve（`own_pr_approved()`）時 `badges` 帶 `👍`，section 是 🎯（結案與 `CI 等待` 除外）。
 行動區（🎯／👀）的索引行只帶短版——`short_action`（≤6 顯示欄的動作字詞）與 `size`
 （`+A/-D`，滿千縮成 `k`）；👀 區與「🔀 有新 comment」的列改以 `result`（本地 review verdict／
 對方 review 決定，見 `result_label()`）取代 `→動作`。完整版放細節檔是因為索引行有 80 欄預算，一條指令放不下。
@@ -364,12 +364,20 @@ _STATUS_META: dict[BoardStatus, StatusMeta] = {
 assert set(_STATUS_META) == set(BoardStatus), "每個 BoardStatus 都必須有 rank"
 
 
-def section_for(rank: Rank, item_type: ItemType, approved: bool = False) -> Section:
+def section_for(
+    rank: Rank, item_type: ItemType, approved: bool = False, status: str | None = None
+) -> Section:
     """
     (Rank, 型別) → section：P0–P7 中 👀 進 `REVIEW`、🔀／🐛 進 `NEXT`；
-    P8 進 ⏳、P9 進 ✅（不分型別）。例外：`approved` 的 🔀 在 P0–P8 一律進 `NEXT`。
+    P8 進 ⏳、P9 進 ✅（不分型別）。例外：`approved` 的 🔀 在 P0–P8 一律進 `NEXT`，
+    但 `status` 是 `CI 等待` 時照 rank 走（還沒有你要做的事）。
     """
-    if approved and item_type is ItemType.OWN_PR and rank <= Rank.P8:
+    if (
+        approved
+        and item_type is ItemType.OWN_PR
+        and rank <= Rank.P8
+        and status != BoardStatus.CI_PENDING
+    ):
         return Section.NEXT
     if rank <= Rank.P7:
         return Section.REVIEW if item_type is ItemType.REVIEW_PR else Section.NEXT
@@ -903,7 +911,7 @@ def classify(
     meta = _STATUS_META[status]
     return ClassifyResult(
         section=section_for(
-            meta.rank, item_type, own_pr_approved(item_type, status, gh_meta)
+            meta.rank, item_type, own_pr_approved(item_type, status, gh_meta), status
         ),
         rank=meta.rank,
         status=status,

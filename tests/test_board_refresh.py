@@ -1680,12 +1680,31 @@ def apply(root) -> dict[str, list[str]]:
     return section_rows(root)
 
 
-def test_approved_waiting_pr_moves_to_next_with_badge(tmp_path, gh):
+def test_approved_ci_pending_pr_stays_waiting_with_badge(tmp_path, gh):
     setup_own_pr(tmp_path, gh, reviews=[approval()])
     sections = apply(tmp_path)
-    (line,) = sections["🎯"]
+    assert sections["🎯"] == []
+    (line,) = sections["⏳"]
     assert "CI 等待 @me 👍" in line
-    assert sections["⏳"] == []
+
+
+def test_approved_ci_pending_pr_leads_own_waiting_rows(tmp_path, gh):
+    write_board(
+        tmp_path,
+        board_text(wait=[waiting_row(1), waiting_row(2), row(3)]),
+    )
+    for n in (1, 2, 3):
+        put_detail(tmp_path, n)
+    # the approved one is the oldest, so updatedAt alone would put it last
+    gh.prs[1] = pr_meta(
+        1, author="me", updated="2026-09-01T00:00:00Z", **APPROVED_PENDING
+    )
+    gh.prs[2] = pr_meta(
+        2, author="me", updated="2026-09-09T00:00:00Z", statusCheckRollup=PENDING_CI
+    )
+    gh.prs[3] = pr_meta(3, updated="2026-09-09T00:00:00Z", isDraft=True)
+    waiting = apply(tmp_path)["⏳"]
+    assert [line.split(" i/")[1].split(".md")[0] for line in waiting] == ["1", "2", "3"]
 
 
 def test_unanswered_approval_keeps_new_comment_status_and_gets_badge(tmp_path, gh):
@@ -1736,10 +1755,10 @@ def test_approved_rows_are_stable_across_two_refreshes(tmp_path, gh):
 
 
 def test_excluded_approved_row_is_pinned_in_next(tmp_path, gh):
-    kept = waiting_row(1, " 👍").replace("- [ ]", "1. [ ]")
+    kept = row(1, icon="🔀", status="等 review", author="me 👍")
     blocker = row(2, icon="🔀", status="有衝突", author="me")
     write_board(tmp_path, board_text(focus=[blocker, kept]))
-    put_detail(tmp_path, 1, status="CI 等待")
+    put_detail(tmp_path, 1, status="等 review")
     put_detail(tmp_path, 2, status="有衝突")
     gh.prs[2] = pr_meta(2, author="me", mergeable="CONFLICTING")
     event = {"url": url(1), "event": "drop", "reason": "drop", "at": RECENT}
@@ -1747,9 +1766,22 @@ def test_excluded_approved_row_is_pinned_in_next(tmp_path, gh):
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(event) + "\n")
     first, second = apply(tmp_path)["🎯"]
-    assert "CI 等待 @me 👍" in first and first.endswith("i/1.md")
+    assert "等 review @me 👍" in first and first.endswith("i/1.md")
     assert second.endswith("i/2.md")
     assert not [c for c in gh.calls if c[:3] == ["gh", "pr", "view"] and url(1) in c]
+
+
+def test_excluded_approved_ci_pending_row_stays_waiting(tmp_path, gh):
+    write_board(tmp_path, board_text(wait=[waiting_row(1, " 👍")]))
+    put_detail(tmp_path, 1, status="CI 等待")
+    event = {"url": url(1), "event": "drop", "reason": "drop", "at": RECENT}
+    path = tmp_path / ".maigo" / "_internal" / "board" / "dropped.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(event) + "\n")
+    sections = apply(tmp_path)
+    assert sections["🎯"] == []
+    (line,) = sections["⏳"]
+    assert "CI 等待 @me 👍" in line
 
 
 def test_dropped_row_loses_approved_badge(tmp_path, gh):
@@ -1785,6 +1817,8 @@ APPROVED_PENDING = {
     "comments": REPLIED,
     "statusCheckRollup": PENDING_CI,
 }
+# approved and CI green, so the status is `等 review` and the row is pinned to 🎯
+APPROVED_AWAITING = {"reviews": [approval()], "comments": REPLIED}
 CONFLICTING = {"mergeable": "CONFLICTING"}
 CI_FAILED = {"statusCheckRollup": [{"conclusion": "FAILURE"}]}
 
@@ -1796,7 +1830,7 @@ def test_approved_pr_outranks_unapproved_blockers(tmp_path, gh):
         {
             1: ("有衝突", CONFLICTING),
             2: ("CI 紅", CI_FAILED),
-            3: ("CI 等待", APPROVED_PENDING),
+            3: ("等 review", APPROVED_AWAITING),
         },
     )
     gh.fail = {2}
@@ -1824,9 +1858,9 @@ def test_two_approved_prs_order_by_rank_then_boost_then_updated(tmp_path, gh):
         tmp_path,
         gh,
         {
-            1: ("CI 等待", APPROVED_PENDING),
-            2: ("CI 等待", APPROVED_PENDING),
-            3: ("CI 等待", APPROVED_PENDING),
+            1: ("等 review", APPROVED_AWAITING),
+            2: ("等 review", APPROVED_AWAITING),
+            3: ("等 review", APPROVED_AWAITING),
             4: ("有衝突", conflict),
         },
     )
@@ -1840,7 +1874,7 @@ def test_unapproved_rows_keep_their_order(tmp_path, gh):
     (tmp_path / ".maigo" / "board-weights.txt").write_text("author:kaxil\n")
     assert run_cli(tmp_path, "--apply", "--no-discovery") == 0
     before = focus_order(tmp_path)
-    gh.prs[9] = pr_meta(9, author="me", **APPROVED_PENDING)
+    gh.prs[9] = pr_meta(9, author="me", **APPROVED_AWAITING)
     assert run_cli(tmp_path, "--apply", "--no-discovery", "--add", "9") == 0
     assert focus_order(tmp_path) == [9, *before]
 

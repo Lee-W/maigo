@@ -74,7 +74,8 @@ def sort_rows(
     section: str, rows: list[dict], rules: list[WeightRule] | None = None
 ) -> list[dict]:
     """🎯/👀: approved own PRs first, then rank asc, boost asc, updated_at asc. ⏳/✅: own
-    rows (🔀/🐛) before 👀 rows, each group updated_at desc (no boost).
+    rows (🔀/🐛) before 👀 rows, approved own PRs leading the own rows, then
+    updated_at desc (no boost).
 
     Missing time = oldest. Boost only reorders within one rank; it never moves a row
     across ranks or sections. Being approved is the only key that goes across ranks.
@@ -99,6 +100,7 @@ def sort_rows(
         rows,
         key=lambda r: (
             r.get("type") == "👀",
+            not _is_approved(r.get("type") or "", r.get("badges") or []),
             -_epoch(r.get("updated_at")),
             tiebreak(r),
         ),
@@ -195,10 +197,12 @@ def _is_approved(item_type: str, badges: list[str]) -> bool:
     return item_type == "🔀" and board_state.APPROVED_BADGE in badges
 
 
-def _section_of(item_type: str, rank: int, approved: bool = False) -> str:
+def _section_of(
+    item_type: str, rank: int, approved: bool = False, status: str | None = None
+) -> str:
     """Section glyph for a (type, rank) pair; same rule as `board_state.section_for`."""
     return board_state.section_for(
-        board_state.Rank(rank), board_state.ItemType(item_type), approved
+        board_state.Rank(rank), board_state.ItemType(item_type), approved, status
     ).value
 
 
@@ -211,6 +215,7 @@ def _row_from_line(entry: Entry, g: Gathered) -> dict:
         line["type"],
         _status_rank(line["status"]),
         _is_approved(line["type"], badges),
+        line["status"],
     )
     if section == "✅":
         badges = [b for b in badges if b != board_state.APPROVED_BADGE]

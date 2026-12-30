@@ -435,8 +435,8 @@ class TestOwnPrApproved:
     @pytest.mark.parametrize(
         ("meta", "status"),
         [
-            ({"statusCheckRollup": [{"status": "IN_PROGRESS"}]}, "CI 等待"),
             ({}, "等 review"),
+            ({"reviewDecision": "APPROVED"}, "可合併"),
             ({"mergeable": "CONFLICTING"}, "有衝突"),
             ({"statusCheckRollup": [{"conclusion": "FAILURE"}]}, "CI 紅"),
             ({"isDraft": True}, "WIP"),
@@ -452,6 +452,23 @@ class TestOwnPrApproved:
             now=datetime(2026, 9, 4, tzinfo=timezone.utc),
         )
         assert (result["status"], result["section"]) == (status, "🎯")
+        assert result["badges"] == ["👍"]
+
+    @pytest.mark.parametrize("decision", ["", "APPROVED"])
+    def test_approved_ci_pending_stays_waiting(self, decision):
+        meta = _own_meta(
+            _review(),
+            reviewDecision=decision,
+            statusCheckRollup=[{"status": "IN_PROGRESS"}],
+        )
+        (result,) = bs.evaluate_items(
+            [{"type": "🔀", "gh_meta": meta}],
+            you="me",
+            repo="o/r",
+            maigo_root="",
+            now=datetime(2026, 9, 4, tzinfo=timezone.utc),
+        )
+        assert (result["status"], result["section"]) == ("CI 等待", "⏳")
         assert result["badges"] == ["👍"]
 
     @pytest.mark.parametrize(
