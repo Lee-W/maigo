@@ -7,7 +7,8 @@ dd 排除紀錄、`[x]` 勾選轉換。stdlib-only CLI，用 `python3` 直接執
 變更清單，由 orchestrator 用 `Edit` 寫回（併發規則見 `skills/work-board/SKILL.md` §3(a)）。
 `refresh --apply`（實作在 `scripts/board_refresh.py`）會整檔寫 `board.md` 與 `i/*.md`，改以
 compare-and-swap 守住同一件事：別人動過檔案就中止、不寫（見 §3(b)）。它還會從自己 PR 的
-`pr/<id>/reply-draft.md` 移除 thread 已 resolved 且最後一則留言是你的那些節（`scripts/reply_draft.py`）。
+`pr/<id>/reply-draft.md` 移除 thread 已 resolved 且最後一則留言是你的那些節（`scripts/reply_draft.py`），
+並刪掉 title／body 已照著改完的 `pr/<id>/pr-update-draft.md`（`scripts/pr_update_draft.py`）。
 它另寫自己擁有的機器狀態檔，都在 `.maigo/_internal/board/`（寫入前自行建立目錄；`plan --dry-run` 與 `refresh` 預覽不寫任何檔、
 不建目錄）：
 
@@ -16,9 +17,9 @@ compare-and-swap 守住同一件事：別人動過檔案就中止、不寫（見
 - `snapshot.json`：`{"version":1,"written_at","items":{<url>:{"checked","detail","reviewed_at","others_activity_at"}}}`，
   上次刷新結束時 board 上的項目、勾選與報告版本；原子寫入。舊版缺 `reviewed_at` 時須重新確認。
   `others_activity_at` 只在自己的 🔀 行有值（別人最新活動時間，可省略）；缺欄位的舊 snapshot 照常讀取。
-- `backup/<UTC ts>/`：`refresh --apply` 寫回前複製的 `board.md`、細節檔與要改寫的回覆草稿，
+- `backup/<UTC ts>/`：`refresh --apply` 寫回前複製的 `board.md`、細節檔與要改寫或刪除的草稿，
   只留最新 10 份。
-- `draft-backup/<UTC ts>/`：移除節之前的整份回覆草稿，不自動清。
+- `draft-backup/<UTC ts>/`：移除節之前的整份回覆草稿、刪除前的 PR 描述更新草稿，不自動清。
 
 另外 `ack` 子命令會透過 `review_report.acknowledge` 寫 review.md 的 ack 標記；`archive` 子命令
 把已結案項目的 `review/<id>/`、`pr/<id>/` 與 `i/<id>.md` 搬進 `.maigo/_archive/` 同名路徑（目的地已存在就跳過，

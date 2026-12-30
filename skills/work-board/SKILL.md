@@ -93,7 +93,7 @@ board 在那之後又被別的 session 加了一項、改了另一項、計數�
 
 ## 2. 型別偵測與球權判定
 
-加 item 時先偵測型別（URL／裸編號／作者比對），`gh` 抓不到就標 `抓不到`（P0）；球權判定由 `scripts/board_state.py` 的 `classify()` 為正典，文件三張表只是鏡像。完整刷新也同步 review thread 的 resolved 狀態，細節檔顯示未解決／已解決數量；自己 PR 的回覆草稿中，thread 已 resolved 且最後一則留言是你的那些節會一併移除。判定與移除規則見 `references/classification.md`。
+加 item 時先偵測型別（URL／裸編號／作者比對），`gh` 抓不到就標 `抓不到`（P0）；球權判定由 `scripts/board_state.py` 的 `classify()` 為正典，文件三張表只是鏡像。完整刷新也同步 review thread 的 resolved 狀態，細節檔顯示未解決／已解決數量；自己 PR 的回覆草稿中，thread 已 resolved 且最後一則留言是你的那些節會一併移除；title／body 已照著改完的 PR 描述更新草稿整份刪除。判定與移除規則見 `references/classification.md`。
 - [`references/classification.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/classification.md)：**判定狀態、解讀 rank／section 落點、或寫入 `gh` 抓料欄位之前讀**。回答「還沒 review 的有哪些」前，先依該檔「回答『還沒 review 的有哪些』之前先對本地審查狀態」一節對帳本地 `review.md`，不可只靠 GitHub 搜尋。被問某個項目的 verdict（還是不是 need changes、能不能改 approved）時，先讀本地 report，與 GitHub 狀態分開回報（該檔同名一節）。
 
 ## 3. 各命令回寫合約
@@ -130,9 +130,9 @@ summary 說明「board 不存在（只有 `.migrated` 殘檔），本次未回�
 有別的刷新持鎖時以 **exit 2** 中止、直接重跑，不覆蓋也不移除對方的鎖。程序遭強制終止留下鎖時，先確認原程序已結束才手動移除。
 鎖內以 compare-and-swap 檢查抓料期間的改動——
 讀 board.md 時記下內容雜湊，寫入前（ack 之前與實際寫檔之前各一次）重讀比對，不一致就以 **exit 2** 中止
-（每個要改／刪的細節檔與要改的 `pr/<id>/reply-draft.md` 同樣比對，要新建的細節檔必須仍不存在）。第一次比對在 ack 之前、什麼都沒寫；
+（每個要改／刪的細節檔、要改的 `pr/<id>/reply-draft.md` 與要刪的 `pr-update-draft.md` 同樣比對，要新建的細節檔必須仍不存在）。第一次比對在 ack 之前、什麼都沒寫；
 第二次比對在 ack 之後，所以 exit 2 時**除了 review.md 的 ack 標記外**不會寫任何檔。通過後先備份到
-`.maigo/_internal/board/backup/<UTC ts>/`（§3a；要移除內容的回覆草稿另存一份到 `draft-backup/`），再用同目錄 tmp＋rename 原子寫入；寫 board／細節檔／草稿失敗
+`.maigo/_internal/board/backup/<UTC ts>/`（§3a；要移除內容的回覆草稿與要刪的描述草稿另存一份到 `draft-backup/`），再用同目錄 tmp＋rename 原子寫入。描述草稿在 board 與細節檔都寫成功後才刪，刪前再比對一次；寫 board／細節檔／草稿失敗
 從備份還原並 exit 3；board 已寫成功後 ledger／snapshot 才失敗也是 exit 3，但此時**不還原**、board 已是
 新版（重跑安全，漏寫的事件會列在輸出裡）。
 

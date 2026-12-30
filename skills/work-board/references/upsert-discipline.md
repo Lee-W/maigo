@@ -103,6 +103,11 @@ case cannot be told apart from a normal reply: the closing fence is missing, the
 after it has none of these, and a stray fence closes it later. That text goes with the
 section without being listed; recover it from `draft-backup/`.
 
+It also deletes your own PRs' `pr/<id>/pr-update-draft.md` once the PR title and body
+show every change the draft lists (`scripts/pr_update_draft.py`). The file is copied to
+`draft-backup/` first, deleted only after the board and detail files were written, and
+kept if its hash changed in between. Anything unapplied or unreadable stays.
+
 If the board (or a detail file or reply draft it is about to change) moved underneath
 it, it stops with **exit 2** and writes no board, detail or draft file (the only thing
 that may already be written is the `review.md` ack mark, because the ack happens
@@ -122,7 +127,8 @@ rows, checkbox state and displayed report generation) are owned by `scripts/boar
 the ledger is **append-only** (one line per event, never rewritten) and the
 snapshot is written **atomically** (tempfile + replace). `backup/` holds the
 copies `refresh --apply` takes before it writes; `draft-backup/` holds the
-reply drafts it removed sections from and is never pruned. Do not `Write` or `Edit`
+reply drafts it removed sections from and the description drafts it deleted, and is
+never pruned. Do not `Write` or `Edit`
 anything under `_internal/`. `plan` / `ack` / `drop` / `revive` / `snapshot`
 never write `board.md` or `i/*.md`; they only report changes for you to apply
 with `Edit`. Only `refresh --apply` writes them, under the compare-and-swap

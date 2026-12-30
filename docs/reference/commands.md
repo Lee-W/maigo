@@ -230,7 +230,7 @@ checkbox 清單。
 
 `--cross-repo` 是 opt-in：本地刷新照舊，額外讀 `~/.config/maigo/repos.txt`（可用 `board_index.py` 的 `--repo-list` 指定；一行一個 repo 的絕對路徑）列出的各 repo，產出 `~/.config/maigo/board-index.md` 跨 repo 總索引；全程只讀，不改任何被掃描 repo 的內容。
 
-刷新會做四件事（`scripts/board_sync.py` 將刷新交給 `scripts/board_refresh.py`，由 `board_fetch.py` 取資料、`board_checkout.py` 查本機 branch 與 worktree、`board_build.py` 分類、`board_render.py` 渲染、`board_write.py` 寫回；`refresh --apply` 會用 CAS 原子寫回 board 與細節檔，衝突時不寫；也可以從 shell 直接跑，零 token，見 `/maigo:board`）：
+刷新會做五件事（`scripts/board_sync.py` 將刷新交給 `scripts/board_refresh.py`，由 `board_fetch.py` 取資料、`board_checkout.py` 查本機 branch 與 worktree、`board_build.py` 分類、`board_render.py` 渲染、`board_write.py` 寫回；`refresh --apply` 會用 CAS 原子寫回 board 與細節檔，衝突時不寫；也可以從 shell 直接跑，零 token，見 `/maigo:board`）：
 
 - **對帳與 discovery**：把 `.maigo/` 裡可靠對應到 PR 的 review 產物，以及該 repo 指名你審／你審過／你自己開（含 draft）的
   open PR 補進 board；單次最多補 50 項，超過的列出、下次接著補；對應不上的產物列為「未歸屬」。
@@ -239,6 +239,8 @@ checkbox 清單。
 - **`dd`**：刪掉的行寫進排除紀錄（`.maigo/_internal/board/`），之後不會再冒回來，除非你被重新指名；你明確用 `/maigo:board <targets>` 重新加入時會先解除排除。
 - **清回覆草稿**：自己 PR 的 `pr/<id>/reply-draft.md` 裡，thread 已在 GitHub resolved、且最後一則留言是你的節會移除，對照表裡
   對應的列一併移除，移除前備份並列出；有手寫內容、對不上或不確定的保留。
+- **清 PR 描述草稿**：自己 PR 的 `pr/<id>/pr-update-draft.md`，GitHub 上的 title／description 已照草稿改完
+  就整份刪除，刪前永久備份並列出；沒改完的不動，讀不懂的保留並列一行理由。
 
 board 只決定「下一步誰該動」；實際 review、triage、take issue、address comments
 仍交給各自命令。行文法、球權判定、回寫合約與舊 `.maigo/review-board.md` 遷移規則見

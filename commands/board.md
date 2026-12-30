@@ -92,15 +92,17 @@ board 上的一般行，結案超過保留期（別人的 PR 3 天、自己的 7
 2. 依 exit code 分流：
    - **exit 0** → 依輸出的 JSON（`pending_reviews`、`top`、`top_review`、`counts`、`warnings`、`errors`、`removed`、
      `overflow`、`unattributed`、`pending_orphans`、`excluded_detail_files`、`capped`、`learn_expiring`、`learn_pending`、
-     `reply_draft_removals`、`reply_draft_skips`、`reply_draft_backup`）做 §4。
-   - **exit 2**（CAS 衝突：board.md、細節檔或回覆草稿在刷新期間被改過；除了 review.md 的 ack 標記外未寫任何檔）→ 直接重跑一次；再撞到就停下，
+     `reply_draft_removals`、`reply_draft_skips`、`reply_draft_backup`、`pr_update_draft_removals`、
+     `pr_update_draft_skips`、`pr_update_draft_backup`）做 §4。
+   - **exit 2**（CAS 衝突：board.md、細節檔、回覆草稿或要刪的 PR 描述草稿在刷新期間被改過；除了 review.md 的 ack 標記外未寫任何檔）→ 直接重跑一次；再撞到就停下，
      告訴使用者 board 正被別的 session 寫。**不要**改用 `Write`。
    - **exit 1**（前置條件拒絕）→ 依訊息分流：舊格式或 `review-board.md` → 走下面的「手動流程 fallback」
      做整檔正規化後重跑；找不到 board 或有多份 → 問使用者；board 有壞行／細節檔缺 `## 判斷`／加權、載入樣板或接棒清單設定檔有壞行（訊息含檔名與行號）→ 回報原文；狀態目錄刷新缺 `--repo` → 問使用者 repo。
    - **exit 3**（寫入階段失敗）→ 回報備份路徑與錯誤，不 fallback。`--json` 的 `exit_reason` 是 `write_failed`
      ＝已從備份還原；是 `post_write_failed` ＝board 已是新版、只有 ledger／snapshot 沒寫成，把輸出列出的
      未寫事件回報給使用者，說明重跑是安全的。回覆草稿這時也已經改寫，重跑不會再列出移除清單：
-     **重跑前**先轉述 `reply_draft_removals` 與 `reply_draft_backup`。
+     **重跑前**先轉述 `reply_draft_removals` 與 `reply_draft_backup`，以及
+     `pr_update_draft_removals` 與 `pr_update_draft_backup`（刪掉的描述草稿同樣不會再列）。
 
 #### 手動流程 fallback（只在 script 無法執行或拒絕時用）
 
@@ -220,8 +222,8 @@ W12 警告）；script 看不到未存檔的 buffer，只能靠這個順序。�
 |-----------|------|
 | 0 | 成功（含沒有變動）；預覽模式永遠 0 |
 | 1 | 前置條件拒絕：舊格式、`review-board.md`、壞行或未知狀態詞、細節檔缺 `## 判斷`、找不到／多份 board |
-| 2 | CAS 衝突：刷新期間 board.md、細節檔或回覆草稿被改過；除了 review.md 的 ack 標記外未寫任何檔，直接重跑 |
-| 3 | 寫入階段失敗（抓料失敗的列恢復時從細節檔 H1 取回舊狀態詞，同輪手改狀態詞不保留）：`write_failed` ＝已從 `.maigo/_internal/board/backup/` 還原（或列出未還原的檔）；`post_write_failed` ＝board 已是新版，只有 ledger／snapshot 沒寫成，重跑安全（先轉述回覆草稿的移除清單與備份路徑） |
+| 2 | CAS 衝突：刷新期間 board.md、細節檔、回覆草稿或要刪的 PR 描述草稿被改過；除了 review.md 的 ack 標記外未寫任何檔，直接重跑 |
+| 3 | 寫入階段失敗（抓料失敗的列恢復時從細節檔 H1 取回舊狀態詞，同輪手改狀態詞不保留）：`write_failed` ＝已從 `.maigo/_internal/board/backup/` 還原（或列出未還原的檔）；`post_write_failed` ＝board 已是新版，只有 ledger／snapshot 沒寫成，重跑安全（先轉述回覆草稿與 PR 描述草稿的移除清單與備份路徑） |
 
 ### 4. 輸出
 
@@ -237,7 +239,9 @@ W12 警告）；script 看不到未存檔的 buffer，只能靠這個順序。�
   （等你確認是否刪除）；
 - `capped`（本輪因 ✅ 區 10 行上限清掉的行數）與 `learn_expiring`（學習盤點 7 天內將到期、之後照一般規則清掉的行與剩餘天數）；
 - `reply_draft_removals`：逐顆 PR 轉述從回覆草稿移除了哪幾則，並附 `reply_draft_backup` 路徑（`reply_draft_skips`
-  的保留與整份未動已列在 `warnings`）。
+  的保留與整份未動已列在 `warnings`）；
+- `pr_update_draft_removals`：列出刪掉了哪些 PR 描述草稿，並附 `pr_update_draft_backup` 路徑。讀不懂而
+  保留的已逐份列在 `warnings`（含理由）；還沒照做完（`pending`）的只在 `pr_update_draft_skips`，不必轉述。
 
 輸出沿用 [`/maigo:doctor`](https://github.com/Lee-W/maigo/blob/main/commands/doctor.md)
 的 emoji 分段慣例。`--all` 印完整 board。
@@ -341,8 +345,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board_index.py [--repo-list ~/.config/maig
   的硬規則保留（唯一的空行整理例外見該 skill 同段）。
 - **`--learn` 必須確認**：候選知識要經 `memory-propose-confirm`，不可靜默寫入 memory。
 - **`refresh --apply` 是唯一會整檔寫 board 的寫入者**，靠 CAS 防覆蓋；`plan` / `ack` / `drop` /
-  `revive` / `snapshot` 不寫 `board.md` / `i/*.md`。它也是 board 唯一會改 `pr/<id>/reply-draft.md` 的路徑
-  （見「Review thread 解決狀態」）。Claude 自己仍只用 `Edit`，`Write` 只用在建立骨架；
+  `revive` / `snapshot` 不寫 `board.md` / `i/*.md`。它也是 board 唯一會改 `pr/<id>/reply-draft.md`、
+  刪 `pr/<id>/pr-update-draft.md` 的路徑（見「Review thread 解決狀態」）。Claude 自己仍只用 `Edit`，`Write` 只用在建立骨架；
   `.maigo/_internal/`（含 `backup/`、`draft-backup/`）只由 script 寫入，不要用 `Write` / `Edit` 碰。
 - **不寫 GitHub**：board 只讀 GitHub metadata，不回覆、不 label、不 close、不 push。
 - **開場**：🌙 Doloris 依本輪任務生成 ≤2 句，只沿用已知事實（見 [`skills/narration`](https://github.com/Lee-W/maigo/blob/main/skills/narration/SKILL.md)）；範例句是語感示例，不照抄。
@@ -351,4 +355,4 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board_index.py [--repo-list ~/.config/maig
 
 ### Review thread 解決狀態
 
-完整刷新（含 `--all`）另外用 GitHub GraphQL 分頁抓完 `reviewThreads` 與 comments，以 `isResolved` 判定是否已解決；不把 outdated 當成 resolved。細節檔事實區顯示「Review 討論：未解決 N ｜ 已解決 M」。未解決 thread 的留言納入球權判定，已解決的留言不再觸發待處理；空白內文的 `COMMENTED` review 若對應的 threads 全部已解決，也不再觸發「有新 comment」。以上只過濾別人的活動；你自己的回覆不論 thread 是否已解決，都算你最後一次活動。機器人帳號的留言不算別人的活動，下面「最後一則」也不算機器人的留言（回覆草稿的移除條件例外，仍看實際的最後一則）。自己的 🔀 另有一條不看時間先後的規則：只要有未解決、且你還沒回的 thread，就是「有新 comment」（接棒的 PR 要你有過活動才適用）。已回＝thread 最後一則留言是你的，或之後你在 PR 的 top-level 留言貼了該 thread 任一留言的 `#discussion_r<id>` 連結；沒貼連結的一般留言不算。有內文的 review、正式 `CHANGES_REQUESTED`、一般 PR 留言與新 commit 仍依原規則判定。抓取失敗或不完整不當成零筆，保留舊資料並回報錯誤；刷新不修改本地 review 報告、`pr-comments.md`、`inline-comments.md`、`## 判斷` 或 `## 筆記`。唯一例外是自己的 PR（🔀）的 `pr/<id>/reply-draft.md`：草稿節在回覆區塊以外連到的 inline thread 在 GitHub 上都已 resolved、且每個 thread 的最後一則留言都是你的，該節才會直接移除（在 top-level 留言貼連結不算）；回覆區塊裡連到這顆 PR 未 resolved 或對不上的 thread 時，該節不移除；表格列只動對照表（第一個 `## ` 之前或 `## 對照表` 節）裡指向這些節的列。移除前先備份，並在輸出列出移除了哪幾則；節裡有粗體標籤欄位與回覆區塊以外的內容、對不上或不確定的一律保留。
+完整刷新（含 `--all`）另外用 GitHub GraphQL 分頁抓完 `reviewThreads` 與 comments，以 `isResolved` 判定是否已解決；不把 outdated 當成 resolved。細節檔事實區顯示「Review 討論：未解決 N ｜ 已解決 M」。未解決 thread 的留言納入球權判定，已解決的留言不再觸發待處理；空白內文的 `COMMENTED` review 若對應的 threads 全部已解決，也不再觸發「有新 comment」。以上只過濾別人的活動；你自己的回覆不論 thread 是否已解決，都算你最後一次活動。機器人帳號的留言不算別人的活動，下面「最後一則」也不算機器人的留言（回覆草稿的移除條件例外，仍看實際的最後一則）。自己的 🔀 另有一條不看時間先後的規則：只要有未解決、且你還沒回的 thread，就是「有新 comment」（接棒的 PR 要你有過活動才適用）。已回＝thread 最後一則留言是你的，或之後你在 PR 的 top-level 留言貼了該 thread 任一留言的 `#discussion_r<id>` 連結；沒貼連結的一般留言不算。有內文的 review、正式 `CHANGES_REQUESTED`、一般 PR 留言與新 commit 仍依原規則判定。抓取失敗或不完整不當成零筆，保留舊資料並回報錯誤；刷新不修改本地 review 報告、`pr-comments.md`、`inline-comments.md`、`## 判斷` 或 `## 筆記`。例外有兩個，都只在自己的 PR（🔀）。第一個是 `pr/<id>/reply-draft.md`：草稿節在回覆區塊以外連到的 inline thread 在 GitHub 上都已 resolved、且每個 thread 的最後一則留言都是你的，該節才會直接移除（在 top-level 留言貼連結不算）；回覆區塊裡連到這顆 PR 未 resolved 或對不上的 thread 時，該節不移除；表格列只動對照表（第一個 `## ` 之前或 `## 對照表` 節）裡指向這些節的列。移除前先備份，並在輸出列出移除了哪幾則；節裡有粗體標籤欄位與回覆區塊以外的內容、對不上或不確定的一律保留。第二個是 `pr/<id>/pr-update-draft.md`：GitHub 上的 title／description 已照草稿列出的每一處改完，整份檔才刪除，刪前永久備份到 `draft-backup/`；沒改完或讀不懂的一律保留（格式與判定見 [`pr-update-draft-format.md`](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/references/pr-update-draft-format.md)，想保留一份可改完的草稿，加一條 `- **待辦**：…`）。

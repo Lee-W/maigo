@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta
-from . import board_state, board_sync as sync, reply_draft
+from . import board_state, board_sync as sync, pr_update_draft, reply_draft
 from .board_types import (
     BranchInfo,
     Built,
@@ -380,6 +380,50 @@ def _plan_reply_drafts(
     return writes, removals, skips
 
 
+def _plan_pr_update_drafts(
+    g: Gathered, rows: list[dict]
+) -> tuple[list[dict], list[dict]]:
+    """Deletes and skips for the `pr/<id>/pr-update-draft.md` of each own PR."""
+    deletes: list[dict] = []
+    skips: list[dict] = []
+    for row in rows:
+        if row["type"] != "🔀" or row["mode"] in ("keep", "new-unreachable"):
+            continue
+        meta = row.get("gh_meta")
+        match = _URL_RE.match(row["url"])
+        ident = board_state.github_ref(row["url"], g.repo)
+        if not meta or not match or not ident:
+            continue
+        rel = f"pr/{ident}/pr-update-draft.md"
+        path = g.root / ".maigo" / rel
+        skipped = {"path": rel, "state": "unreadable"}
+        if not path.exists() and not path.is_symlink():
+            continue
+        # `.maigo` itself may be a symlink to the state dir; nothing below it may be.
+        if path.resolve() != (g.root / ".maigo").resolve() / rel:
+            skips.append({**skipped, "reason": "是 symlink，或在 symlink 目錄裡"})
+            continue
+        try:
+            old = path.read_bytes()
+            text = old.decode("utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            skips.append({**skipped, "reason": f"讀不到：{error}"})
+            continue
+        verdict = pr_update_draft.judge(
+            text,
+            ref=(match["owner"], match["repo"], match["number"]),
+            title=meta.get("title"),
+            body=meta.get("body"),
+        )
+        if verdict.state == "applied":
+            deletes.append({"url": row["url"], "path": rel, "hash": _sha(old)})
+        else:
+            skips.append(
+                {"path": rel, "state": verdict.state, "reason": verdict.reason}
+            )
+    return deletes, skips
+
+
 def build(
     g: Gathered,
     ack_results: list[dict],
@@ -554,6 +598,10 @@ def build(
         learn_pending_count=count_learn_pending(all_rows),
     )
 
+    # Planned before the detail files so they never link to a draft about to go.
+    update_deletes, update_skips = _plan_pr_update_drafts(g, all_rows)
+    going = {d["path"] for d in update_deletes}
+
     load_warnings: list[str] = []
     detail_writes: list[dict] = []
     maigo_dir = g.root / ".maigo"
@@ -564,6 +612,7 @@ def build(
         old = g.details.get(rel)
         ident = board_state.github_ref(row["url"], g.repo)
         related = scan_related_files(maigo_dir, ident) if ident else []
+        related = [rel_file for rel_file in related if rel_file not in going]
         if row["mode"] == "new-unreachable":
             facts = render_detail_facts(
                 type=row["type"], status=UNREACHABLE, title=row["title"],
@@ -727,5 +776,5 @@ def build(
         [{"url": r["url"], "detail": r["detail"]} for r in aged], closed_drops,
         snapshot_overrides,
         [{"url": r["url"], "detail": r["detail"]} for r in capped], learn_expiring,
-        draft_writes, draft_removals, draft_skips,
+        draft_writes, draft_removals, draft_skips, update_deletes, update_skips,
     )  # fmt: skip

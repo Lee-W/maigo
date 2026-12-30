@@ -444,6 +444,7 @@ def test_overflow_never_prints_bare_at():
         "applied": False, "board_path": "b", "pending_reviews": [], "top": [],
         "top_review": [],
         "capped": [], "learn_expiring": [], "reply_draft_removals": [],
+        "pr_update_draft_removals": [],
         "counts": {"🎯": 0, "👀": 0, "⏳": 0, "✅": 0}, "warnings": [], "errors": [],
         "pending_orphans": [], "removed": [], "revived": [], "unattributed": [],
         "excluded_detail_files": [], "detail_writes": [], "detail_deletes": [],
@@ -5020,3 +5021,298 @@ def test_reply_draft_backup_path_is_real_from_the_state_dir(
     assert summary["reply_draft_backup"].startswith(
         str(state_board / "_internal/board/draft-backup")
     )
+
+
+# --- own-PR description draft: removed once the PR says what it says ----------------
+
+UPDATE_REL = "pr/1/pr-update-draft.md"
+
+
+def _update_draft(number: int = 1) -> str:
+    return (
+        f"# PR description update: PR {number} (#{number})\n\n"
+        f"- **PR**: <{url(number)}>\n- **Title**：不變\n\n"
+        "## 把這一句\n\n````text\nIt retries once.\n````\n\n"
+        "## 換成\n\n````text\nIt retries three times.\n````\n"
+    )
+
+
+APPLIED_BODY = "## What\r\n\r\nIt retries three times.\r\n"
+OLD_BODY = "## What\r\n\r\nIt retries once.\r\n"
+
+
+def _seed_update_draft(
+    root: Path, gh, text: str | None = None, body: str = APPLIED_BODY, **meta
+) -> Path:
+    write_board(
+        root,
+        board_text(focus=[row(1, icon="🔀", status="有新 comment", author=YOU)]),
+    )
+    put_detail(root, 1, icon="🔀")
+    gh.prs[1] = pr_meta(1, author=YOU, body=body, **meta)
+    return write_note(root, UPDATE_REL, _update_draft() if text is None else text)
+
+
+def _update_backups(root: Path) -> list[Path]:
+    return sorted(
+        (root / ".maigo/_internal/board/draft-backup").glob(f"*/{UPDATE_REL}")
+    )
+
+
+def _detail_1(root: Path) -> str:
+    return (root / ".maigo/i/1.md").read_text()
+
+
+def test_refresh_removes_applied_update_draft(tmp_path, gh, capsys):
+    draft = _seed_update_draft(tmp_path, gh, body=OLD_BODY)
+    _apply_draft(tmp_path, capsys)
+    assert "pr-update-draft.md" in _detail_1(tmp_path)
+    before = draft.read_bytes()
+    gh.prs[1] = pr_meta(1, author=YOU, body=APPLIED_BODY)
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert not draft.exists()
+    assert summary["pr_update_draft_removals"] == [{"url": url(1), "path": UPDATE_REL}]
+    [backup] = _update_backups(tmp_path)
+    assert backup.read_bytes() == before
+    assert summary["pr_update_draft_backup"] == str(backup.parents[2])
+    assert (Path(summary["backup"]) / UPDATE_REL).read_bytes() == before
+    assert summary["reply_draft_backup"] is None
+    assert "pr-update-draft.md" not in _detail_1(tmp_path)
+
+
+def test_update_draft_removal_is_listed_in_the_text_output(tmp_path, gh, capsys):
+    _seed_update_draft(tmp_path, gh)
+
+    assert run_cli(tmp_path, "--apply", "--no-discovery") == 0
+
+    out = capsys.readouterr().out
+    assert "已移除照做完的 PR 描述草稿" in out and f"- {UPDATE_REL}" in out
+    assert str(tmp_path / ".maigo/_internal/board/draft-backup") in out
+
+
+def test_update_draft_second_refresh_changes_nothing(tmp_path, gh, capsys):
+    _seed_update_draft(tmp_path, gh)
+    _apply_draft(tmp_path, capsys)
+    once = tree_hash(tmp_path)
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert summary["pr_update_draft_removals"] == []
+    assert summary["pr_update_draft_backup"] is None
+    assert summary["detail_writes"] == []
+    assert tree_hash(tmp_path) == once
+
+
+def test_update_draft_preview_lists_and_writes_nothing(tmp_path, gh, capsys):
+    _seed_update_draft(tmp_path, gh)
+    before = tree_hash(tmp_path)
+
+    assert run_cli(tmp_path, "--no-discovery") == 0
+
+    assert tree_hash(tmp_path) == before
+    out = capsys.readouterr().out
+    assert "預定移除照做完的 PR 描述草稿" in out and f"- {UPDATE_REL}" in out
+
+
+@pytest.mark.parametrize(
+    "text, body, state",
+    [
+        pytest.param(None, OLD_BODY, "pending", id="pending"),
+        pytest.param(
+            _update_draft() + "\n多一句\n", APPLIED_BODY, "unreadable", id="unreadable"
+        ),
+    ],
+)
+def test_update_draft_not_applied_is_kept(tmp_path, gh, capsys, text, body, state):
+    draft = _seed_update_draft(tmp_path, gh, text, body=body)
+    before = draft.read_bytes()
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert draft.read_bytes() == before
+    assert summary["pr_update_draft_removals"] == []
+    [skip] = summary["pr_update_draft_skips"]
+    assert (skip["path"], skip["state"]) == (UPDATE_REL, state)
+    warned = [w for w in summary["warnings"] if UPDATE_REL in w]
+    assert bool(warned) == (state == "unreadable")
+
+
+def test_update_draft_changed_before_apply_exits_2(tmp_path, gh, monkeypatch):
+    draft = _seed_update_draft(tmp_path, gh)
+    board = (tmp_path / ".maigo/board.md").read_bytes()
+    edited = _update_draft() + "\n手改\n"
+    _hook_apply(monkeypatch, lambda: draft.write_text(edited))
+
+    assert run_cli(tmp_path, "--apply", "--no-discovery") == 2
+
+    assert draft.read_text() == edited
+    assert (tmp_path / ".maigo/board.md").read_bytes() == board
+    assert _update_backups(tmp_path) == []
+
+
+def test_update_draft_changed_after_board_write_is_kept(
+    tmp_path, gh, monkeypatch, capsys
+):
+    draft = _seed_update_draft(tmp_path, gh)
+    edited = _update_draft() + "\n手改\n"
+    real = report.atomic_write
+
+    def write_then_edit(path, text):
+        real(path, text)
+        if Path(path).name == "board.md":
+            draft.write_text(edited)
+
+    monkeypatch.setattr(report, "atomic_write", write_then_edit)
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert draft.read_text() == edited
+    assert summary["pr_update_draft_removals"] == []
+    assert any(f"保留 {UPDATE_REL}" in w for w in summary["warnings"])
+
+
+def test_update_draft_survives_a_failed_board_write(tmp_path, gh, monkeypatch):
+    draft = _seed_update_draft(tmp_path, gh)
+    real = report.atomic_write
+
+    def flaky(path, text):
+        if Path(path).name == "board.md":
+            raise OSError("disk full")
+        real(path, text)
+
+    monkeypatch.setattr(report, "atomic_write", flaky)
+
+    assert run_cli(tmp_path, "--apply", "--no-discovery") == 3
+
+    assert draft.read_text() == _update_draft()
+
+
+def test_update_draft_delete_failure_is_not_reported_as_removed(
+    tmp_path, gh, monkeypatch, capsys
+):
+    draft = _seed_update_draft(tmp_path, gh)
+    real = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        if self.name == draft.name:
+            raise OSError("read-only")
+        real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert draft.exists()
+    assert summary["pr_update_draft_removals"] == []
+    assert any(f"刪除 {UPDATE_REL} 失敗" in w for w in summary["warnings"])
+
+
+@pytest.mark.parametrize("failing", ["append_event", "write_snapshot"])
+def test_post_write_failure_still_reports_removed_update_draft(
+    tmp_path, gh, monkeypatch, capsys, failing
+):
+    draft = _seed_update_draft(tmp_path, gh)
+    gh.prs[8] = pr_meta(8)
+    state = tmp_path / ".maigo/_internal/board"
+    state.mkdir(parents=True)
+    drop = {"url": url(8), "event": "drop", "reason": "dd"}
+    drop["at"] = "2026-09-01T00:00:00+00:00"
+    (state / "dropped.jsonl").write_text(json.dumps(drop) + "\n")
+
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(sync, failing, broken)
+
+    code = run_cli(tmp_path, "--apply", "--no-discovery", "--json", "--add", "8")
+
+    assert code == 3
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert out["exit_reason"] == "post_write_failed"
+    assert not draft.exists()
+    [backup] = _update_backups(tmp_path)
+    assert out["pr_update_draft_removals"] == [{"url": url(1), "path": UPDATE_REL}]
+    assert out["pr_update_draft_backup"] == str(backup.parents[2])
+    assert out["reply_draft_backup"] is None
+    assert f"PR 描述草稿已移除 {UPDATE_REL}" in captured.err
+    assert str(backup.parents[2]) in captured.err
+
+
+def test_update_drafts_out_of_scope_are_untouched(tmp_path, gh, capsys):
+    _seed_update_draft(tmp_path, gh)
+    write_board(
+        tmp_path,
+        board_text(
+            focus=[
+                row(1, icon="🔀", author=YOU),
+                row(2),
+                row(3, icon="🔀", author=YOU),
+            ]
+        ),
+    )
+    put_detail(tmp_path, 2)
+    put_detail(tmp_path, 3, icon="🔀")
+    gh.prs[2] = pr_meta(2, body=APPLIED_BODY)  # someone else's; #3 cannot be fetched
+    untouched = [
+        write_note(tmp_path, "review/1/pr-update-draft.md", _update_draft()),
+        write_note(tmp_path, "review/2/pr-update-draft.md", _update_draft(2)),
+        write_note(tmp_path, "pr/2/pr-update-draft.md", _update_draft(2)),
+        write_note(tmp_path, "pr/3/pr-update-draft.md", _update_draft(3)),
+        write_note(tmp_path, "pr/1/pr-update-draft-2.md", _update_draft()),
+    ]
+    before = [path.read_bytes() for path in untouched]
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert [path.read_bytes() for path in untouched] == before
+    assert [r["path"] for r in summary["pr_update_draft_removals"]] == [UPDATE_REL]
+    assert summary["pr_update_draft_skips"] == []
+
+
+@pytest.mark.parametrize("kind", ["symlink", "not-utf8"])
+def test_unusable_update_draft_is_left_alone(tmp_path, gh, capsys, kind):
+    draft = _seed_update_draft(tmp_path, gh)
+    if kind == "symlink":
+        target = draft.with_name("elsewhere.md")
+        draft.rename(target)
+        draft.symlink_to(target)
+    else:
+        draft.write_bytes(_update_draft().encode() + b"\xff")
+    before = draft.read_bytes()
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert draft.read_bytes() == before
+    assert draft.is_symlink() == (kind == "symlink")
+    assert any(f"PR 描述草稿 {UPDATE_REL} 保留" in w for w in summary["warnings"])
+
+
+def test_update_draft_of_a_closed_pr_is_removed(tmp_path, gh, capsys):
+    draft = _seed_update_draft(tmp_path, gh, state="MERGED", mergedAt=RECENT)
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert summary["counts"]["✅"] == 1
+    assert not draft.exists()
+
+
+def test_update_and_reply_drafts_are_both_backed_up(tmp_path, gh, capsys):
+    reply = _seed_draft(tmp_path, gh)
+    gh.prs[1] = pr_meta(
+        1, author=YOU, reviewThreads=_draft_threads(), body=APPLIED_BODY
+    )
+    update = write_note(tmp_path, UPDATE_REL, _update_draft())
+
+    summary = _apply_draft(tmp_path, capsys)
+
+    assert reply.read_text() == _draft(OPEN_LABELS)
+    assert not update.exists()
+    [reply_backup] = _draft_backups(tmp_path)
+    [update_backup] = _update_backups(tmp_path)
+    assert reply_backup.parents[2] == update_backup.parents[2]
+    assert reply_backup.read_text() == _draft()
+    assert update_backup.read_text() == _update_draft()
+    assert summary["reply_draft_backup"] == summary["pr_update_draft_backup"]

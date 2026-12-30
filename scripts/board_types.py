@@ -120,3 +120,6 @@ class Built:
     draft_writes: list[dict] = field(default_factory=list)  # own-PR reply drafts
     draft_removals: list[dict] = field(default_factory=list)
     draft_skips: list[dict] = field(default_factory=list)  # label None: whole file
+    # applied PR description drafts: url, path and the content hash planned against
+    update_draft_deletes: list[dict] = field(default_factory=list)
+    update_draft_skips: list[dict] = field(default_factory=list)  # path, state, reason

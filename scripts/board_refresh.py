@@ -7,7 +7,7 @@
   不 append ledger、不寫 snapshot、**不 ack**（ack 只模擬）。輸出 board.md 的 unified diff。
 - `--apply`：取得該 repo 狀態目錄 `_internal/board/` 下的刷新鎖後，依序 CAS 預檢 #1 → ack → 渲染 → CAS 預檢 #2 →
   備份 → 寫細節檔 → 寫自己 PR 的回覆草稿（移除 thread 已 resolved 且最後一則留言是你的那些節）→ 寫 board.md →
-  刪老化細節檔 → append ledger → 寫 snapshot。CAS 不一致（別人動過檔）→ exit 2，除了 ack 已寫的
+  刪老化細節檔 → 刪自己 PR 的描述更新草稿（title／body 已照草稿改完才刪）→ append ledger → 寫 snapshot。CAS 不一致（別人動過檔）→ exit 2，除了 ack 已寫的
   review.md 標記外不寫任何檔；寫細節檔／草稿／board 失敗 → 從備份還原、exit 3（`write_failed`）；
   board 已寫成功後 ledger／snapshot 失敗 → exit 3 但不還原（`post_write_failed`，重跑安全）。步驟與失敗語義見 `skills/work-board/SKILL.md` §3(b)。
 
@@ -149,6 +149,8 @@ def run_refresh(
         outcome = _apply_refresh(g, built)
         summary["backup"] = outcome["backup"]
         summary["reply_draft_backup"] = outcome["draft_backup"]
+        summary["pr_update_draft_removals"] = outcome["pr_update_draft_removals"]
+        summary["pr_update_draft_backup"] = outcome["pr_update_draft_backup"]
         summary["warnings"] += outcome["warnings"]
         return summary
 
@@ -175,10 +177,22 @@ def summarize(g: Gathered, built: Built) -> dict:
         "pending_reviews": built.pending_reviews,
         "top": top["🎯"],
         "top_review": top["👀"],
-        "warnings": built.warnings + [_draft_warning(s) for s in built.draft_skips],
+        "warnings": built.warnings
+        + [_draft_warning(s) for s in built.draft_skips]
+        + [
+            f"PR 描述草稿 {s['path']} 保留：{s['reason']}"
+            for s in built.update_draft_skips
+            if s["state"] == "unreadable"
+        ],
         "reply_draft_removals": built.draft_removals,
         "reply_draft_skips": built.draft_skips,
         "reply_draft_backup": None,
+        # planned here; `--apply` replaces it with what was actually deleted
+        "pr_update_draft_removals": [
+            {"url": d["url"], "path": d["path"]} for d in built.update_draft_deletes
+        ],
+        "pr_update_draft_skips": built.update_draft_skips,
+        "pr_update_draft_backup": None,
         "ack_results": [
             {k: v for k, v in r.items() if k != "simulated_review"}
             for r in built.ack_results
@@ -270,6 +284,13 @@ def format_summary(summary: dict) -> str:
             out.append(f"- {r['path']}：{'、'.join(r['labels'])}{rows}")
         if summary["reply_draft_backup"]:
             out.append(f"草稿備份：{summary['reply_draft_backup']}")
+    updates = summary["pr_update_draft_removals"]
+    if updates:
+        verb = "已移除" if summary["applied"] else "預定移除"
+        out.append(f"\n{verb}照做完的 PR 描述草稿（{len(updates)}）")
+        out.extend(f"- {r['path']}" for r in updates)
+        if summary["pr_update_draft_backup"]:
+            out.append(f"草稿備份：{summary['pr_update_draft_backup']}")
     if not summary["applied"]:
         out.append(f"\n預定 ledger 事件：{len(summary['ledger_events'])} 筆")
         out.append("\n" + (summary.get("diff") or "（board.md 無變動）"))

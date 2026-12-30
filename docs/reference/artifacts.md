@@ -75,7 +75,7 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
 | `pr-comments` | `.maigo/review/<id>/pr-comments.md` | orchestrator（`/maigo:address-comments`） | 同上 | PR 既有 review comment 的抓取與分類結果 |
 | `reply-draft` | `.maigo/review/<id>/reply-draft.md`（自己的 PR 在 `.maigo/pr/<id>/`） | orchestrator（`/maigo:address-comments` §6）；自己 PR 的那份，`/maigo:board` 刷新會移除 thread 已 resolved 且最後一則留言是你的那些節 | 同上 | 每則回覆草稿的正本檔，每則標明在哪裡回（inline thread / PR conversation 底部；只有純稱讚／同意或作者已回覆過的標「不必回覆」，該節只列連結與位置）、連結與前置條件；對話只印路徑與對照表 |
 | `inline-comments` | `.maigo/review/<id>/inline-comments.md`（自己的 PR 在 `.maigo/pr/<id>/`） | orchestrator（`/maigo:review` §4.5） | `scripts/artifact_path.py`（kind `inline-comments`，`_KNOWN_KINDS`）＋ [`commands/review.md`](https://github.com/Lee-W/maigo/blob/main/commands/review.md) 的草稿格式規則 | 待手動貼上 GitHub 的 inline comment 草稿，不送出；重審同一顆 PR 時以既有檔為底稿用 Edit 更新；隨 PR 目錄一起被 `/maigo:tidy` 封存 |
-| `pr-update-draft` | `.maigo/pr/<id>/pr-update-draft.md`（自己的 PR；kind 與其他 PR 類產物一樣依作者分流，但流程不為別人的 PR 寫這份檔） | orchestrator（`pr-sync-check` 核對出 title／description 過時時） | 同上 | 待手動貼上 GitHub 的 PR title／description 更新草稿；隨 PR 目錄一起被 `/maigo:tidy` 封存 |
+| `pr-update-draft` | `.maigo/pr/<id>/pr-update-draft.md`（自己的 PR；kind 與其他 PR 類產物一樣依作者分流，但流程不為別人的 PR 寫這份檔） | orchestrator（`pr-sync-check` 核對出 title／description 過時時） | 同上 | 待手動貼上 GitHub 的 PR title／description 更新草稿（[格式](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/references/pr-update-draft-format.md)）；`/maigo:board` 刷新在 PR 已照草稿改完時刪除，刪前永久備份到 `_internal/board/draft-backup/`；其餘隨 PR 目錄一起被 `/maigo:tidy` 封存 |
 | `triage-rubric` | `.maigo/issue/<id>/rubric.md` | 🩵 Tomori | 同上 | issue triage 的對照基準 |
 
 ### `inline-comments.md` 格式
@@ -160,8 +160,8 @@ PR 目錄（`review/<id>/`、`pr/<id>/`）裡的 `.cached-diff.patch` 是 `pr_co
 | `_internal/log/*` | hook 寫的機器 log（見下節「非 markdown 機器狀態檔」） |
 | `_internal/migrate-legacy-artifacts.manifest.json` | `migrate_legacy_artifacts.py --apply` 中斷時留存的搬移對應表，跑完即刪 |
 | `_internal/tidy/backup/<UTC ts>/` | `/maigo:tidy --apply` 動手前複製的備份，路徑是相對 `.maigo/` 的原路徑；還原＝複製回 `.maigo/`；不自動清，要刪由你自己決定 |
-| `_internal/board/backup/<UTC ts>/` | `refresh --apply` 寫回前複製的 `board.md`、細節檔與要改寫的回覆草稿，只留最新 10 份；寫入失敗時用來還原 |
-| `_internal/board/draft-backup/<UTC ts>/` | `refresh --apply` 從自己 PR 的 `reply-draft.md` 移除已 resolved 的節之前複製的整份草稿；不自動清 |
+| `_internal/board/backup/<UTC ts>/` | `refresh --apply` 寫回前複製的 `board.md`、細節檔與要改寫或刪除的草稿，只留最新 10 份；寫入失敗時用來還原 |
+| `_internal/board/draft-backup/<UTC ts>/` | `refresh --apply` 從自己 PR 的 `reply-draft.md` 移除已 resolved 的節之前複製的整份草稿，以及刪除照做完的 `pr-update-draft.md` 之前複製的那份；不自動清 |
 
 ## 生命週期與 `/maigo:tidy`
 

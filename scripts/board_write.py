@@ -133,12 +133,16 @@ def _apply_refresh(g: Gathered, built: Built) -> dict:
     for delete in built.detail_deletes:
         if _read_hash(maigo_dir / delete["path"]) != delete["hash"]:
             raise RefreshError(2, CAS2_MESSAGE.format(what=delete["path"]))
+    for delete in built.update_draft_deletes:
+        if _read_hash(maigo_dir / delete["path"]) != delete["hash"]:
+            raise RefreshError(2, CAS2_MESSAGE.format(what=delete["path"]))
 
     # 9. backup
     backup_dir: Path | None = None
     draft_backup: Path | None = None
     to_backup = [w["path"] for w in file_writes if not w["create"]]
     to_backup += [d["path"] for d in built.detail_deletes]
+    to_backup += [d["path"] for d in built.update_draft_deletes]
     if board_changed or to_backup:
         try:
             backup_dir = _new_stamp_dir(sync._state_dir(root) / "backup", g.now)
@@ -147,12 +151,13 @@ def _apply_refresh(g: Gathered, built: Built) -> dict:
             for rel in to_backup:
                 _copy_into(backup_dir, maigo_dir, rel)
             # Removed draft text has no other source, so this copy is never pruned.
-            if built.draft_writes:
+            drafts = built.draft_writes + built.update_draft_deletes
+            if drafts:
                 draft_backup = _new_stamp_dir(
                     sync._state_dir(root) / "draft-backup", g.now
                 )
-                for write in built.draft_writes:
-                    _copy_into(draft_backup, maigo_dir, write["path"])
+                for draft in drafts:
+                    _copy_into(draft_backup, maigo_dir, draft["path"])
         except OSError as error:
             raise RefreshError(3, f"備份失敗，尚未動到正式檔：{error}") from error
 
@@ -216,17 +221,38 @@ def _apply_refresh(g: Gathered, built: Built) -> dict:
         except OSError as error:
             warnings.append(f"刪除 {delete['path']} 失敗：{error}")
 
+    # Applied PR description drafts go last, once nothing can be rolled back.
+    update_removals: list[dict] = []
+    for delete in built.update_draft_deletes:
+        path = maigo_dir / delete["path"]
+        try:
+            if _read_hash(path) != delete["hash"]:
+                warnings.append(f"保留 {delete['path']}：刪除前內容變了或檔案已不在")
+                continue
+            path.unlink()
+        except OSError as error:
+            warnings.append(f"刪除 {delete['path']} 失敗：{error}")
+            continue
+        update_removals.append({"url": delete["url"], "path": delete["path"]})
+
+    reply_backup = str(draft_backup) if draft_backup and built.draft_writes else None
+    update_backup = (
+        str(draft_backup) if draft_backup and built.update_draft_deletes else None
+    )
     # Rerunning after a post-write failure finds the drafts already pruned, so the
     # failure itself has to say what was removed.
     removed_extra = {
         "reply_draft_removals": built.draft_removals,
-        "reply_draft_backup": str(draft_backup) if draft_backup else None,
+        "reply_draft_backup": reply_backup,
+        "pr_update_draft_removals": update_removals,
+        "pr_update_draft_backup": update_backup,
     }
     removed_note = "".join(
         f"\n回覆草稿已移除 {r['path']}：{'、'.join(r['labels'])}"
         + (f"（對照表 {r['rows']} 列）" if r["rows"] else "")
         for r in built.draft_removals
     )
+    removed_note += "".join(f"\nPR 描述草稿已移除 {r['path']}" for r in update_removals)
     if draft_backup:
         removed_note += f"\n草稿備份：{draft_backup}"
 
@@ -256,7 +282,8 @@ def _apply_refresh(g: Gathered, built: Built) -> dict:
             3,
             f"board 已是新版，但 ledger 有 {len(left)} 筆事件沒寫進去：{error}\n"
             + json.dumps(left, ensure_ascii=False)
-            + removed_note,
+            + removed_note
+            + "".join(f"\n{w}" for w in warnings),
             reason="post_write_failed",
             backup=str(backup_dir) if backup_dir else None,
             **removed_extra,
@@ -298,14 +325,18 @@ def _apply_refresh(g: Gathered, built: Built) -> dict:
         )  # fmt: skip
     except (OSError, ValueError) as error:
         raise RefreshError(
-            3, f"board 已是新版，但 snapshot 沒寫成：{error}{removed_note}",
+            3, "\n".join(
+                [f"board 已是新版，但 snapshot 沒寫成：{error}{removed_note}", *warnings]
+            ),
             reason="post_write_failed",
             backup=str(backup_dir) if backup_dir else None,
             **removed_extra,
         ) from error  # fmt: skip
     return {
         "backup": str(backup_dir) if backup_dir else None,
-        "draft_backup": str(draft_backup) if draft_backup else None,
+        "draft_backup": reply_backup,
+        "pr_update_draft_removals": update_removals,
+        "pr_update_draft_backup": update_backup,
         "warnings": warnings,
         "ledger_events": ordered_events,
     }
