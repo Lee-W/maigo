@@ -123,6 +123,10 @@ Not from AGENTS.md:
   and give it an explicit default in `DEFAULT_SETTINGS`; do not read it ad hoc with
   `settings.get()` inside a command (maintainer inline review on #2119).
 
+Before reviewing a PR description against its commits, or a change to tag matching, read
+[`references/maintainer-rulings.md`](https://github.com/Lee-W/maigo/blob/main/skills/commitizen-aware/references/maintainer-rulings.md):
+a squash merge takes its body from the commit messages, and a regex in `legacy_tag_formats` is behaviour to keep.
+
 ### 7. When unsure
 
 - Read tests and documentation first to understand expected behavior (AGENTS.md line 82).

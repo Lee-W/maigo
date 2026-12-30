@@ -84,6 +84,25 @@ The same evidence rule governs what the docs may say, and is kept with the docs 
 carries no "never run live" note (run it, then remove the note). See "Example outputs and
 measurements in docs come from a real run" and "Status claims in provider docs" there.
 
+**For a common.ai / agent feature where a reviewer asks for screenshots or gifs**, the primary evidence is the Airflow
+UI of a real agent Dag run: the task log (tool calls, the SQL sent, refusals and retries visible) and the XCom with the
+final answer, as in apache/airflow #78860. A chart rendered from a script's report, or a statistics GIF, was judged not
+enough (apache/airflow #77776); use statistics only as a short supplement. Run the agent Dag in breeze first, then
+capture the UI; the recipe is "Capturing an agent Dag run from the Airflow UI" in
+[`verification-tooling.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/verification-tooling.md).
+
+## A change to a performance-sensitive component: the before/after comparison belongs to verification
+
+The apache/airflow repo's `.agents/skills/airflow-publish-changes/SKILL.md` (step 7) requires, for a diff touching Task
+SDK comms, supervisor and task runner, Execution API, logging and secret masking, serialization, scheduler and triggerer
+loops, or Dag processing, a before/after performance measurement following that skill's
+`references/performance-sensitive-components.md`, with the result reported to the user. Check the diff against that list
+at planning time; on a hit, add the comparison to the verification acceptance criteria (read the reference for the method
+instead of recalling it) and put the result in the PR draft. The same publish skill also asks, before pushing, for a
+rebase onto the latest target branch, the manual-stage prek and `breeze verify`; schedule those at planning time too.
+Case: a branch that added masking to every tool result passed implementation, review and verification unmeasured, and
+the rule was noticed only at push time.
+
 ## A PR that limits what an agent can read from a database: attach a real-database run before it opens
 
 Reviewers of a PR that restricts data reads (a toolset or similar that filters what a query may touch) ask for a run

@@ -24,6 +24,7 @@ commit message 草稿、`gh` 指令草稿、PR title / description。
 
 **不適用**：純對話 / 分析 / 背景說明、review verdict 的 judgement 段落
 （checklist / evidence）、純狀態 / queue 表——除非使用者明確要求弄成可複製。
+使用者會複製或執行的清單（branch 名稱、PR 網址、指令）不算純狀態表：套用下方「不用表格，改成條列」一節，不強制包 fence。
 
 ## The rule
 
@@ -114,11 +115,13 @@ Deliverable 內**不要用 markdown 表格**——欄位式的內容改寫成條
 不一定 render markdown——commit message、終端機、純文字 issue tracker 收到的就是
 一堆 `|`。
 
-**唯一例外**：deliverable 要逐字引用的既有內容本來就是表格（例如貼一段原文的比較
-表），照原樣保留，不要為了本規則改寫別人的文字。
+**例外**有兩個：deliverable 要逐字引用的既有內容本來就是表格（例如貼一段原文的比較
+表），照原樣保留，不要為了本規則改寫別人的文字；使用者明確要求表格時照做。
 
-適用範圍同上面的 When to apply——對話裡的狀態表、review checklist、queue 表不受
-影響，那些本來就不是 deliverable。
+適用範圍是上面 When to apply 的 deliverable，**加上對話裡使用者會拿去複製或執行的清單**：
+branch 名稱、PR 清單與網址、指令。這些同樣不用表格——一項一行，或放進一個可整段複製的
+code block；列 PR 或連結時用條列並附完整網址。表格在終端機裡不好選取，複製不乾淨。
+對話裡的狀態表、review checklist、queue 表這類非複製用途的表格不受影響。
 
 以上兩條（一段一行、不用表格）在 `.maigo/` 的所有人讀產物也適用，理由是 nvim 裡讀改；
 延伸範圍與 nvim 側的理由見

@@ -316,6 +316,15 @@ to allow `breeze` in their permission settings), and do not point a Stop hook's
 test command at a file that skips whole. Whether the other agent frameworks are
 also absent from the lock file was not checked.
 
+### A docs-only provider PR can turn provider tests red, and its own CI skips them
+
+Some provider tests compare the docs' structure, for example common.ai's
+`test_toolset_table_entries_match_supported_services_rst` compares the Toolsets table in `docs/supported_services.rst`
+with `TOOLSET_TABLE_ENTRIES`. A PR that changes only `providers/*/docs` has its provider tests skipped by selective
+checks, so the author sees no red. When reviewing such a PR, add to the verifier's brief the provider's tests that
+reference docs files; a red there is a must-fix. Case (apache/airflow #77828): exit 1 on the head, exit 0 on the
+merge-base.
+
 ## 3. Local-machine false reds
 
 These are environment states that make real, unmodified code look broken.
@@ -733,6 +742,34 @@ module, wrong key set) looks different — see
 [`registry-conventions.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/registry-conventions.md)
 (new hooks module registration).
 
+### After `main` splits or moves a provider, stale installs and the shared CI image raise `ModuleNotFoundError`
+
+Adjacent to the stale-image entry above ("`breeze ci-image build` doesn't produce a real image") but a different cause:
+that one is third-party versions older than `uv.lock`; this one is the provider layout. After `main` merges a commit that
+splits or moves a provider, provider discovery can fail with
+`ModuleNotFoundError: No module named 'airflow.providers.<old name>.get_provider_info'` at collection or tool start,
+whatever the PR changes, in three places:
+
+- **A worktree's or the main checkout's `.venv`** keeps the old editable install (pointing at a directory with no project
+  left). `uv run --frozen --project <project>` syncs only what that project needs and removes nothing extra.
+- **The shared breeze CI image** serves every worktree and matches only one base: a branch based before the split on a
+  new image, or after it on an old image, cannot start a docs build or `breeze run pytest`.
+- **The Stop hook's tests** go red once the main checkout is pulled to the new `main`, looking like this round's work
+  broke something.
+
+How to apply:
+
+- Check `uv pip list --python <venv>/bin/python` for an editable install pointing at the old directory; remove it with
+  `uv pip uninstall --python <venv>/bin/python <old package>`, or run `uv sync` in that checkout.
+- To leave the `.venv` alone, use a temporary environment:
+  `uv run --frozen --isolated --directory <worktree> --project <project> pytest ...`.
+- Before a batch of breeze checks over several branches, see which side of the split each merge-base is on
+  (`git merge-base --is-ancestor <split commit> <branch>`). Rebase them all onto one base first, or split them into two
+  groups and finish one group on its image before rebuilding for the other. Don't rebuild the image mid-batch.
+
+Evidence: seen on three PRs (apache/airflow #79742, #80000, #79997) after the Oracle provider split into
+`oracle.oracledb` (#79957).
+
 ### `uv run --project` vs `--directory` danger zone
 
 In an Airflow worktree, `uv run --directory "$WT" <cmd>` is safe — it uses the
@@ -959,6 +996,19 @@ Case (apache/airflow #78608): two parametrized cases of one test failed on Compa
 after switching to `records` / `messages` they passed on the two versions reproduced locally (2026-12-10). A run on `main`
 sources is green, so only a Compat reproduction shows it. When writing or reviewing a provider test, change any `caplog.entries`
 you see.
+
+### A whole-list `caplog.messages == [...]` assertion can break on older Airflow when a log call has keyword fields
+
+When a provider test asserts `caplog.messages == [...]`, trace the log call behind every message for structured keyword
+fields (for example `log.warning("...", path=str(path))`). Older Airflow's logger merges those fields into the message
+text, so the Compat job fails; a log with only `%s` positional arguments does not have the problem. With such a field,
+suggest asserting only the operator's own messages, or `in caplog.messages`; not `caplog.text`. A Compat job red while
+local is green should raise this suspicion first.
+
+Case (apache/airflow #78308): `test_a_corrupt_journal_before_3_3_embeds_without_failing` failed once each on Compat 2.11.1
+and 3.0.6, with `path='file:///...'` appended to the message (a `log.warning` with `path=` in `storage.py`), while 44 tests
+passed on `main` locally. The evidence is the CI log only: it was **not reproduced** on an older Airflow locally, the same
+test was green on the same two jobs at the previous head, and why was not found.
 
 ### A rebase that bumps `uv.lock` makes an installed-package comparison test red — and that's the PR's responsibility, not a false red
 
@@ -1271,6 +1321,17 @@ delegation prompt, not just in your own head):
   breeze and not the CI environment, so say so in the report; and tests that need Linux skip
   wholesale on macOS, so a macOS green doesn't verify them.
 
+### Delegating breeze or prek in a worktree: write `env -C <worktree>` on every call
+
+The breeze shim runs `dev/breeze` from the git worktree you are currently in, and a subagent's Bash cwd defaults to the
+main checkout. So a brief that runs breeze or prek writes each call as `env -C <worktree> breeze ...` /
+`env -C <worktree> prek ...`; giving only the `git -C` and `uv run --directory` rules is not enough. Put breeze and prek
+next to git and uv in the brief's hard rules, and at the end check the main checkout's `git status --short` and branch.
+
+Case: the implementer's first `breeze release-management prepare-provider-documentation` ran in the main checkout;
+tracked content did not change, but files under `providers/openai/` were rewritten and the main checkout's
+`dev/breeze/.venv` was synced. Whether breeze and prek have a native directory option was not checked.
+
 ### A delegated breeze run leaves a worktree watcher, and the agent's later hand-backs get rejected
 
 Once a subagent has run breeze in a worktree, a long-lived
@@ -1560,6 +1621,36 @@ see `airflow-aware/SKILL.md` §8. This section is the how-to.
    whether anything the base brought in lands inside the captured region. If the captured
    region can't be established, say "probably stale/fresh" rather than "definitely".
 
+### Capturing an agent Dag run from the Airflow UI (common.ai evidence)
+
+For the evidence rule see `delivery.md`. A route that worked, with a local model so no cloud API key is needed (the
+user's choice at the time):
+
+- **Model.** Run `ollama serve` on the host; from the container `http://host.docker.internal:11434/v1` reaches it
+  (Docker Desktop, a 127.0.0.1 bind is enough). Connection: conn_type `pydanticai`, host set to that URL, extra
+  `{"model": "openai:<model>"}` (see the Ollama example in
+  `providers/common/ai/docs/connections/pydantic_ai.rst`). Check the model can do tool calling. A small model's tool
+  retries exceed the default limit, so give the Dag's `SQLToolset` `max_retries=5`; not every run reaches the scenario
+  you want to show, so allow for several runs.
+- **Airflow.** Without a tty, `breeze start-airflow` fails at tmux attach (`open terminal failed: not a terminal`). Wrap it
+  in a pty and run it in the background:
+  `script -q <log> env -C <worktree> breeze start-airflow --backend postgres -t tmux --answer yes < /dev/null` (macOS
+  `script` syntax), then wait in an `until` loop for `http://localhost:28080` (a delegated agent runs the wait loop only
+  when its brief writes the loop out, which overrides the contract's default command shape; otherwise it reports that the
+  server is still starting). Dags go in the worktree's `files/dags/`; the login is the simple auth manager's `admin` /
+  `admin`.
+- **Screenshots.** When the browser extension cannot connect, use the Playwright the UI ships:
+  `airflow-core/src/airflow/ui/node_modules/.pnpm/playwright@<ver>/node_modules/playwright` (not
+  `node_modules/playwright`). If the chromium that version wants is not installed, point `executablePath` at an existing
+  `chromium_headless_shell-*` in the Playwright browser cache. When `recordVideo` lacks the matching ffmpeg, take frame
+  screenshots and build the GIF with `ffmpeg` palettegen / paletteuse. Keep the script in the scratchpad, not the repo.
+- **`SQLToolset`'s `schema`** is used only for listing and name matching; queries go through the connection's
+  `search_path`. For tables outside `public`, set `options: -c search_path=<schema>` in the connection extra, or the
+  model's bare table names are not found.
+- **Clean up** the Ollama server and breeze that you started.
+
+Evidence: one session (apache/airflow #77776).
+
 ### Local docs, chart and prek recipes (companions to steps 1–6 above)
 
 - **Flags — check `--help`, the steps above may name flags your breeze lacks.**
@@ -1605,6 +1696,18 @@ see `airflow-aware/SKILL.md` §8. This section is the how-to.
   compose settings is not investigated. Report "docs rendering not verified; the user runs the docs build in an
   interactive terminal and decides on the volume" instead; prek's RST hooks are not rendering evidence. This was
   seen once, so don't generalise it to "docs builds always stall".
+- **Don't run `breeze build-docs` from two worktrees at once.** All worktrees' docs builds share the Docker compose
+  project `breeze-docs` (its network and volume). With two running, the later one exited 1 with
+  `error while removing network: network breeze-docs_default has active endpoints` and prompted
+  `Volume "breeze-docs_airflow-cache-volume" exists but doesn't match configuration in compose file. Recreate (data will
+  be lost)?`; it passed once the other container finished (whether the first build was affected was not checked). Before
+  building, `docker ps --filter name=breeze-docs -q` must be empty; to wait,
+  `until [ -z "$(docker ps --filter name=breeze-docs -q)" ]; do sleep 20; done` (a delegated agent does not run the wait
+  loop: it runs that `docker ps --filter name=breeze-docs -q` once; if the output is not empty, it stops and reports).
+  Put the check in the brief of any agent that builds docs, and say to stop and report at the "Recreate (data will be
+  lost)?" prompt, never answer yes. A failed build has already cleared its output under `generated/`, so a warning log
+  left there is not this run's result and is not evidence of a pass. When another session on the machine is doing
+  airflow work, expect the collision. Seen on apache/airflow #79742.
 - **Host (no breeze) docs build on macOS can be a false report.**
   `uv run --group docs build-docs` in a provider directory without the enchant C
   library fails to load `sphinxcontrib.spelling`, reports doc-build and spelling

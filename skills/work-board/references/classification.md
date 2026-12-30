@@ -127,6 +127,10 @@ per-PR queue 排序 / 前置處理（merged / closed / draft 自動 skip 或問�
 
 已送出或 `已看完`、且 head 沒變的 PR，不在未審清單內。
 
+### 被問某個項目的 verdict 時，先讀本地 report
+
+被問 board 項目還是不是 need changes、能不能改成 approved 時，先讀細節檔「相關檔案」裡的本地 report（`review/<id>/review.md`，自己的 PR 是 `pr/<id>/review.md`）：回報它的 verdict、它記的 head，以及與現在的 PR head 是否相同；再講 GitHub 上的 review 狀態，兩者分開說。只查 GitHub 就回答，會漏掉使用者指的本地 verdict（曾發生：本地 report 是對舊 head 寫的 `NEEDS_CHANGES`，只查 GitHub 就回了「不算」）。
+
 ### Review thread 解決狀態
 
 完整刷新（含 `--all`）另外用 GitHub GraphQL 分頁抓完 `reviewThreads` 與 comments，以 `isResolved` 判定是否已解決；不把 outdated 當成 resolved。細節檔事實區顯示「Review 討論：未解決 N ｜ 已解決 M」。未解決 thread 的留言納入球權判定，已解決的留言不再觸發待處理；空白內文的 `COMMENTED` review 若對應的 threads 全部已解決，也不再觸發「有新 comment」。以上只過濾別人的活動；你自己的回覆不論 thread 是否已解決，都算你最後一次活動。機器人帳號的留言不算別人的活動，下面「最後一則」也不算機器人的留言（回覆草稿的移除條件例外，仍看實際的最後一則）。自己的 🔀 另有一條不看時間先後的規則：只要有未解決、且你還沒回的 thread，就是「有新 comment」（接棒的 PR 要你有過活動才適用）。已回＝thread 最後一則留言是你的，或之後你在 PR 的 top-level 留言貼了該 thread 任一留言的 `#discussion_r<id>` 連結；沒貼連結的一般留言不算。有內文的 review、正式 `CHANGES_REQUESTED`、一般 PR 留言與新 commit 仍依原規則判定。抓取失敗或不完整不當成零筆，保留舊資料並回報錯誤；刷新不修改本地 review 報告、`pr-comments.md`、`inline-comments.md`、`## 判斷` 或 `## 筆記`。唯一例外是自己的 PR（🔀）的 `pr/<id>/reply-draft.md`：草稿節在回覆區塊以外連到的 inline thread 在 GitHub 上都已 resolved、且每個 thread 的最後一則留言都是你的，該節才會直接移除（在 top-level 留言貼連結不算）；回覆區塊裡連到這顆 PR 未 resolved 或對不上的 thread 時，該節不移除；表格列只動對照表（第一個 `## ` 之前或 `## 對照表` 節）裡指向這些節的列。移除前先備份，並在輸出列出移除了哪幾則；節裡有粗體標籤欄位與回覆區塊以外的內容、對不上或不確定的一律保留。

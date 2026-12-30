@@ -14,7 +14,10 @@ scope and severity. Resolve uncertain matches by reading the relevant section.
 | New top-level Unix-only imports (`fcntl`, `pwd`, `grp`, `resource`) or heavy type-only imports in scheduler, Dag File Processor, triggerer, or worker code | 10.3, 10.4 |
 | Possible security finding relative to Airflow's documented security model | 10.5 |
 | User-visible Core, chart, or `dev/mypy/` changes, newsfragments, or a claim about migration immutability | 10.6; 10.11 for newsfragment content |
-| Provider breaking or notable behavior change, or provider changelog edits | 10.7 |
+| Provider breaking or notable behavior change, or provider changelog edits; a new kwarg in a trigger's `serialize()`; a user-supplied callable moved to another thread | 10.7, including its "What a behaviour note has to get right" subsection |
+| An operator parameter that gains Jinja / XCom support or changes its `__init__` validation; operator parameter or template field that switches a protective behaviour, passthrough kwargs, or declarative spec/schema checks | 10.46 |
+| User-controlled values put into an external store's filter or query, or a feature only some backends support | 10.47 |
+| Edits made to get a check through (bulk comments or markers), or unrelated `uv.lock` / constraint changes | uv.lock drift diagnostic, "Review angle — changes made only to get a check through" |
 | Revert of a recent fix, or a self-discovered bugfix, CI-red fix or newly assigned implementation task | 10.8, 10.9 respectively |
 | Deferred work or forward-looking wording in a comment, PR, commit, log, audit entry, or error message | 10.10 |
 | Direct `BaseOperator` subclass edits or operator template-field value handling | 10.12, 10.29 respectively |
@@ -332,6 +335,46 @@ note`) and `b2d1d8183d` (#69534, `.. Bug fix`) both used the unindented
 pre-release comment form; apache/airflow#72151 was where a contributor
 initially wrote the indented `.. note::` form and was asked to match these
 two precedents instead.
+
+### What a behaviour note has to get right
+
+Same scope as above; these also apply to the Breaking changes of a PR description.
+
+- **Verify every "used to work, now fails" item (and the reverse) against `main`, with its condition.** Confirm the old
+  behaviour on `main` (or the pushed base): run a probe if you can, otherwise read the code and say "code read only".
+  Check each input type named in the sentence one by one (literal, template, native render, XComArg, mapped value are
+  different cases) and don't pull an unchecked one in with "or"; re-verify what a rewrite newly covers. When the
+  implementation changes the condition, list again which previously working inputs now fail. Case (apache/airflow #79749):
+  the note was wider than reality once (upstream output already failed at import on `main`) and narrower once (a
+  single-character string as `table_names` was missing).
+- **State who is affected and who is not.** Every "fails / is refused after upgrading" sentence carries its condition
+  (which capability, which parameter, whether the task can retry) and known exceptions; the reader must be able to tell a
+  triggering example from a non-triggering one. When the escape hatch is documented on a page, link there instead of
+  rewriting it. When asking for a fix, give the verbatim replacement sentence, say not to add unrequested ones, and
+  re-check the whole paragraph afterwards. Case (apache/airflow #79740): across three rounds of review and fact-checking,
+  the changelog and the PR description were each caught once written wider than the code (a condition was missing), and
+  the sentence added to fix it then left out an exception.
+- **Give the reason and link the core doc** *(one reviewer's opinion on one PR — a checkpoint, not a rule)*. In a
+  `.. note::` about a behaviour that comes from a core mechanism, add one sentence of why and a
+  ``:ref:`text <apache-airflow:label>` `` link, as `providers/common/ai/docs/retry_policies.rst` does. Confirm the label
+  exists, also in the docs of the lowest Airflow version the note mentions; if the subsection has no label, link the
+  parent section and say where it lands. Then `breeze build-docs <provider>` (`--answer n` in a non-interactive shell,
+  or it stops at the image rebuild prompt) and check there is no `undefined label` and the HTML href is right. Case:
+  apache/airflow #80113 (`apache-airflow:deferring/writing`).
+- **A user callable moved to another thread is a behaviour change.** When the diff wraps a user's `notify()`, callback or
+  hook method in a thread, an executor or a timeout wrapper, the entry says it runs on another thread and for which
+  Airflow versions. A custom implementation calling `asyncio.get_event_loop().run_until_complete(...)` then raises
+  `RuntimeError: There is no current event loop in thread ...`; if that failure is only logged, the user never learns it
+  from the task state, so the note matters more. Case: apache/airflow #79670 (one PR).
+- **A new kwarg in a trigger's `serialize()` breaks an older triggerer.** With worker and triggerer on different provider
+  versions (rolling upgrade or rollback), the old triggerer gets an unknown kwarg, raises `TypeError` and the deferred
+  task fails. Don't write the kwarg when it equals the default (ask for a test that pins this). A path that always writes
+  a non-default value is the affected scope: the note says which operator or sensor, that it fails while the versions
+  differ, that clearing the task recovers once they match, and any setting such as `soft_fail` that changes the outcome.
+  A code comment claiming compatibility names the paths it does not hold for. Case (apache/airflow #80113,
+  `cancel_on_kill`): the comment was true for the operator's trigger only; the sensor always wrote `False`. See also
+  "Provider public-surface compatibility" in
+  [`design-integrity.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/design-integrity.md).
 
 ## 10.8 Revert of a recent fix: check for a tracking issue first *(judgment gate — avoid a false-positive regression flag)*
 
@@ -1593,6 +1636,64 @@ item 1 here is the same principle applied to validation.
   memory or "results never go to XCom" statement in the same module or page. If so, ask for streaming, or for the
   docs to state the scale it applies to. Case: #77908 (one PR, low confidence).
 
+## 10.46 Input a user can write but that never takes effect fails loudly, at the right time *(narrow — only when a diff gives an operator parameter Jinja / XCom support or changes its `__init__` validation, adds or changes an operator parameter, a template field that switches a protective behaviour, a passthrough kwargs parameter, or a declarative spec/schema and its checks)*
+
+"The right time": a literal fails at Dag parse time; a template string, XComArg or other resolvable fails after
+rendering. Placement basics are in 10.12, 10.29 and 10.38(1); this item adds the silent-no-op cases.
+
+**Literal versus deferred arguments.** When a parameter gains Jinja or XCom support, don't move all validation to
+`execute()`. In `__init__`: validate a non-empty list / tuple / set immediately; raise `ValueError` for an obviously wrong
+literal (a Mapping, a Number, a single config object); defer strings (they may be templates), XComArg and other
+resolvables (10.12's "a non-`str` value is already final" is about Jinja rendering, not XComArg). Validate the deferred
+value again in `execute()`, including a render to an empty string or container (decide between failing and treating it
+as not passed, and put that in the changelog). `.expand()` values go through `__init__` again at unmap time: confirm that
+path and document it. Compare the handling of literal falsy values (`0`, `False`, empty containers) with `main`; changing
+it is a behaviour change to ask the author about. An `__init__` check on a type from an optional dependency must skip the
+import when that provider is not installed. Case (apache/airflow #79749): moving validation after rendering delayed
+parse-time errors to task runtime, and the first fix still let a literal dict, number or single config object through.
+
+**A template field that decides whether a protective behaviour runs.** If a field's presence decides whether the task
+waits for review, validates or cleans up, ask what happens when it renders to `None`
+(`render_template_as_native_obj=True`) or `.expand(x=[None])` passes `None`: with a `None` default and `is not None`, the
+task skips the protection and succeeds. Use a private sentinel with a fixed `__repr__` as the default to tell "omitted"
+from "became `None`", compare with `isinstance` (Dag copying deep-copies attributes), and don't use `NOTSET` while the
+provider supports Airflow 2.11 (2.11.1's `ArgNotSet` has no stable repr and serialization goes through `str()`). The check
+lives in `execute()`: only it sees the rendered value, and `scripts/ci/prek/validate_operators_init.py` does not allow
+value logic on a template field in `__init__`. Tests: a template rendering to `None`, `.expand` with `None`, and still
+"omitted" after Dag copy and serialization. In self-review, list every `if self.x is not None:` that guards a protective
+behaviour. Case: apache/airflow #79742 (`outcome`).
+
+**Passthrough kwargs that bypass the operator's own flow.** For a parameter forwarded verbatim to a third-party API
+(`session_kwargs` and the like), check how the vendor's docs show the same feature and what happens when that snippet is
+pasted in. If the result is "the step is silently skipped and the task succeeds", a docs warning is not enough: raise
+`ValueError` naming the right parameter. Refusing something previously accepted is a behaviour change: edit
+`docs/changelog.rst`, no newsfragment. Case: apache/airflow #79742: the vendor guide shows this `set_outcome` event form;
+pasted into `session_kwargs["events"]`, the task would succeed before the verdict exists.
+
+**Declarative config.** Look for combinations that can be written but are silently ignored or cannot be honoured; refuse
+them at load time. A limit that cannot be enforced yet, or only half enforced, is stated in the docs as not checked. Ask
+it as a question ("Should `_check` refuse it?", "should the docs say it isn't checked yet?"). Case (apache/airflow
+#79468): a missing `section_headings` silently disabled item numbers, `unique_keys` checked names only, and `default`
+never applied under count `"0-1"`; this is another reviewer's review angle.
+
+## 10.47 A user value sent to an external store, or a capability only some backends have: check real backends *(narrow — only when a diff puts user-controlled values (IDs, file names) into an external store's filter or query, or adds a feature only some stores or backends support)*
+
+A fake or in-memory stand-in hides both problems.
+
+- **Values.** List which user-controlled values reach a backend query and ask how the real backend reads each one: type
+  coercion, `text()` bind parameters, quoting. Have the verifier run a number, a colon-plus-name and an apostrophe sample
+  against the real backend (or the SQL it generates); the test looks at the query the real backend builds. A predictable
+  permanent failure that lands after an expensive step (embedding) is paid again on every retry: move the check earlier,
+  or document the rule for the value. See also 10.40. Case (apache/airflow #78764, one PR): `document_id=7` became
+  `(metadata_->>'ref_doc_id')::float = 7.0`, invisible with `MemoryVectorStore` because it ignores the operator; a colon
+  plus name was taken as a bind parameter after embedding; an apostrophe in a file name failed.
+- **Capabilities.** Run at least two real backends and confirm an unsupported one raises, instead of succeeding with a
+  different result. For a `getattr` / `hasattr` capability test, list common backends without the attribute, run each and
+  compare whether the result really differs. Case (apache/airflow #78890, one PR): keyword search was detected by
+  `hybrid_search`; Chroma and Qdrant lack it, ignored `TEXT_SEARCH`, ran a second vector search and succeeded. A comment
+  there also says OpenSearch and MongoDB lack the attribute yet support it (not verified), so requiring the attribute to
+  be `True` is not right either.
+
 ## Parsing external data: run it on several real sources *(narrow — only when a diff adds or changes an example Dag or parsing rule that reads external data, such as financial filings or API responses)*
 
 Green tests on hand-made fixtures, or one or two well-behaved samples, don't show that a rule holds on
@@ -1837,6 +1938,15 @@ a clean result does not carry over), and state the head and merge-base sha with 
 comparison method is in
 [`verification-tooling.md`](https://github.com/Lee-W/maigo/blob/main/skills/airflow-aware/references/verification-tooling.md).
 Case: apache/airflow #74557, where one head held 35 downgrades and 4 upgrades for 3.11–3.14.
+
+### Review angle — changes made only to get a check through
+
+Look twice at edits that exist so a check passes: comments or markers added in bulk, `uv.lock` version moves unrelated to
+the feature, a constraint no longer needed. For each lock or constraint change ask whether this PR's feature needs it.
+When an existing label or setting skips the check, suggest that instead of editing files. Case (apache/airflow #74557,
+another reviewer's angle, raised three times): lock entries moved for other interpreters, an unneeded pydantic
+constraint, and `# use next version` added across 101 providers where the `skip common compat check` label was the
+answer (a single floor comment is normal, see 10.31).
 
 ### A `generate-airflowctl-datamodels` prek failure that never names `uv.lock`
 

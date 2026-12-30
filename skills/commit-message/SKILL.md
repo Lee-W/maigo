@@ -79,6 +79,7 @@ The body is for the **future bisecting engineer**, not the current reviewer:
   2. Breaking-change call-out + forward pointer (newsfragment filename, related PR #, tracking issue URL).
   3. Any irreplaceable invariant — something that would surprise a future reader if not noted (e.g., "depends on alembic head being at <rev>", "callers must set X before calling Y").
 - **Cut**: "the problem existed because…" narrative, motivation paragraphs, "why we picked approach X over Y", review-history context — all of that belongs in the PR description (covered by [`github-title-description`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/SKILL.md)).
+- **No verification status**: don't write "not verified" or the like in the commit message; tell the user in conversation which tests, mutation checks or builds were not run. This covers the commit message only — a PR description keeps its `Not checked` section per [`github-title-description`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/SKILL.md).
 - **Forward pointers belong in the body**: they survive `git log` and need no network round-trip to read, unlike the PR conversation which requires a GitHub fetch.
 - If the subject is already complete and there is genuinely nothing else durable to say, **omit the body**. An empty body is better than a body of restated subject.
 

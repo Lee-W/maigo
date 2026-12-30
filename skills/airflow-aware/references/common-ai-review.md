@@ -55,7 +55,7 @@ Case: #78608 self-review of an example Dag.
 
 - **Mask the whole text, then truncate or serialize.** When a toolset returns text from an external source (an HTTP response, a file, a query result), masking must run first: a cut in the middle of a secret leaves a prefix that no longer equals the registered value, so the masker does not match it. `ObjectStorageToolset` and `toolsets/http.py` show the order. A test uses a secret that the truncation point splits and asserts no prefix of it is in the output. Case: apache/airflow #78344, `toolsets/http.py`.
 - **In a log call on a string, call `redact` (from `airflow.providers.common.compat.sdk`), not `mask_secrets`.** For a `str` the masking is the same (`mask_secrets` returns `redact(value)`), and CodeQL reported `py/clear-text-logging-sensitive-data` with the `mask_secrets(...)` call itself as the source; that the function's name (it contains `secret`) is what makes CodeQL treat the result as sensitive is an inference. The CodeQL check is a code-scanning result, not an Actions job: it has no job log and a rerun does not clear it, so read the alert. Case: #79336 (one PR).
-- **One more capability can move `MaskingCapability` out of the innermost place.** `create_agent` appends it last so that it is innermost, but with a long enough list the order among `position="innermost"` members did not follow the list (observed on pydantic-ai-slim 2.69.0 and 2.78.0; the cause is inferred from reading pydantic-ai, not confirmed upstream). Another capability then sees unmasked tool output. A change to the number, position or `for_run` expansion of capabilities runs the whole `operators/test_agent.py` (`TestAgentOperatorMasksToolOutput` lives there), and a PoC or test uses a long list (11 or more in total) with the observer not at index 0. Check again whether pydantic-ai has fixed it before quoting this. Case: #79481.
+- **One more capability can move `MaskingCapability` out of the innermost place.** `create_agent` appends it last so that it is innermost, but with a long enough list the order among `position="innermost"` members did not follow the list (observed on pydantic-ai-slim 2.69.0 and 2.78.0; the cause is inferred from reading pydantic-ai, not confirmed upstream). Another capability then sees unmasked tool output. A change to the number, position or `for_run` expansion of capabilities runs the whole `operators/test_agent.py` (`TestAgentOperatorMasksToolOutput` lives there), and a PoC or test uses a long list (11 or more in total) with the observer not at index 0. Seen with a default `AgentOperator` too: 6 or more user capabilities (11 in total), one declaring innermost and not at index 0, the tool coming from that capability's `get_toolset`, and it saw the unmasked result, while what went back to the model stayed masked. `cache_prompt=False`, `enable_tool_logging=False` and `durable=True` move the threshold (not measured). When you need to observe something the innermost member cannot see (for example an outer capability's recovery), first look for a way that adds no member; if one is unavoidable, fix the order first. That is how this was first hit: carrying one extra private outer observation point in `AttemptFailureCapability.for_run` took the list from 8 to 9 and turned `TestAgentOperatorMasksToolOutput::test_other_capabilities_only_see_the_masked_result` red (the raw fake secret was seen); a minimal reproduction without Airflow holds on pydantic-ai-slim 2.69.0 and 2.78.0. pydantic/pydantic-ai#19644 (in v2.84.0) fixed the ordering among innermost members — found with `gh` by a reviewer, **not run on 2.84.0** — and the provider's floor is `>=2.69.0` with no upper bound, so versions before 2.84.0 are still affected. Case: #79481.
 - **A PR that changes masking or security behaviour: walk the docs examples as a reader would copy them**, and ask whether an example leads the reader into a form that gets masked, or stops working because of it. Case: #79388 (one PR).
 
 ## 10. SQL checks: tell the model, try each caller's engine, allow-list lateral sources
@@ -73,3 +73,35 @@ Read this section only when the diff touches how a tool's return value is serial
 - The `str()` fallback for an object JSON cannot encode is in `_json_default` (`utils/masking.py`), which `json.dumps` calls through `dumps_masked`. The `except (TypeError, ValueError)` branch in `utils/tool_definition.py` runs only when `json.dumps` itself fails (a tuple as a dict key). A circular reference in a dict or list does not get there: `_mask` in `utils/masking.py` first replaces it with `"<circular reference>"`. When the model sees only an object's repr, cite `_json_default`, not that branch.
 - `_json_default` is also the normal path for `datetime`, `Decimal`, `UUID` and `Path`, and every `dumps_masked` caller shares it, so a warning there is not a good fit.
 - Before you judge a case or ask for detection or a warning, run `serialize_for_llm(<object>)` to see which path it takes.
+
+## 12. The generic `pydanticai` connection: what Host and token mean depends on the provider
+
+The generic `pydanticai` connection renames Host to `base_url`, `api_base` (LiteLLM) or `api_host` (xAI) after the
+provider class's constructor, so the format Host needs depends on which parameter finally receives it.
+
+- **xAI**: `XaiProvider(api_host=...)` hands the value to the xAI SDK as a gRPC target. `api.x.ai`, `api.x.ai:443` and
+  `dns:///api.x.ai:443` work. With `https://api.x.ai` the provider still builds and fails only at request time, in the gRPC
+  layer, with an unhelpful message; the hook now refuses values starting `http://` or `https://` when it builds the
+  provider, and still lets other forms containing `://` through.
+- **Snowflake**: through the generic connection, Password becomes `token` and is sent unchanged for the hook's whole
+  lifetime, with no refresh. A fixed token such as a programmatic access token is fine; an OAuth or key-pair token fails
+  after it expires. Use the Snowflake provider's `pydanticai_snowflake` for that, which regenerates the auth header on
+  every request.
+
+When reviewing or changing the connection field mapping, check provider by provider whether Host is a URL or a host name
+and whether the token expires. The connection docs say only what a user can act on, with no statements about which
+versions were verified. Case: apache/airflow #79482.
+
+## 13. `ObjectStorageWorkspaceBackend` against emulators: behaviour only a run shows
+
+Third-party behaviour observed on 2026-12-23, **only on Azurite 3.38.0 and fake-gcs-server 1.56.1, never verified against
+the real services**. Quote the observed version when you write a claim about any of it.
+
+- gcsfs 2026.10.1 replaces `GCSFileSystem` by default with a subclass that supports hierarchical namespaces, and every
+  operation against fake-gcs-server then waits for a timeout (210 s for one test). Tests switch back to
+  `gcsfs.core.GCSFileSystem` and pin it with `type(...) is`; `isinstance` cannot, since the default class is a subclass.
+- adlfs lists a 0-byte placeholder object with a trailing slash as a file of the same name. In 2026.8.0, `ls` on any
+  directory with a placeholder returns only itself; 2026.5.0 does so only when the placeholder is the only object.
+- adlfs `find` on a path that is itself a file returns a list even with `detail=True`; without `withdirs`, objects with
+  `hdi_isfolder` metadata are left out.
+- adlfs `fs.rm` silently leaves a placeholder object; `rm_file` deletes it only with the trailing slash.

@@ -210,9 +210,9 @@ discipline above; do not block the PR on the author not having attached one.
 
 ## Recurring must-fix patterns / Design integrity / Review judgment
 
-**每次審查都要逐條對照下面三組名單（共 53 項）**——它們補充上面的 9 項 checklist，不是「覺得像才去查」的選讀。名單只列名稱，與 `pattern-index.md` 一一對應；某一條命中、或判斷該不該 flag 時，再讀 [`references/pattern-index.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pattern-index.md)（每條一句判準），需要完整理由與配方才讀 [`recurring-patterns.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/recurring-patterns.md)、[`design-integrity.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/design-integrity.md)、[`review-judgment.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md)。
+**每次審查都要逐條對照下面三組名單（共 55 項）**——它們補充上面的 9 項 checklist，不是「覺得像才去查」的選讀。名單只列名稱，與 `pattern-index.md` 一一對應；某一條命中、或判斷該不該 flag 時，再讀 [`references/pattern-index.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/pattern-index.md)（每條一句判準），需要完整理由與配方才讀 [`recurring-patterns.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/recurring-patterns.md)、[`design-integrity.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/design-integrity.md)、[`review-judgment.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/review-judgment.md)。
 
-**Recurring must-fix patterns**（11 項，每次審查逐條對照）：
+**Recurring must-fix patterns**（12 項，每次審查逐條對照）：
 
 - Commit body is a contract
 - PR title／description is a contract
@@ -225,6 +225,7 @@ discipline above; do not block the PR on the author not having attached one.
 - Naming: guard／hook 成對用兩個動詞，不用底線
 - State the rule, don't enumerate a code-derived set（規則本身而非列舉程式碼導出的集合）
 - 增刪或重排呼叫的 PR 要跑斷言該函式 mock 的既有測試
+- 註解不寫分支名或與舊實作的比較
 
 **Design integrity**（14 項，每次審查逐條對照）：
 
@@ -243,7 +244,7 @@ discipline above; do not block the PR on the author not having attached one.
 - Replacing a library or bypassing a wrapper: compare the old implicit behaviour
 - A hand-written list goes red when its source gains a member
 
-**Review judgment: when NOT to flag**（28 項，每次審查逐條對照）：
+**Review judgment: when NOT to flag**（29 項，每次審查逐條對照）：
 
 - Verify repo config first
 - Don't escalate coverage gap to correctness bug
@@ -273,13 +274,16 @@ discipline above; do not block the PR on the author not having attached one.
 - When a must-fix asks for a test, derive the expected value from the contract
 - Check fallback paths before an absolute claim in a comment
 - No repo-external note names in code comments
+- Read the author's measurements and motivation before judging a design trade-off
 
 ## Claims and evidence checks (references)
 
 Does the evidence support the claim? Concurrency "drained" signals, error-message advice,
 deprecation-warning migrated values, log/audit wording, docs sample output, and docs
 re-sync after behaviour changes, doc scope across execution modes and entry points, the
-end-to-end reminder for third-party integrations, lock-file version vs CI evidence, and third-party API claims in comments; details in
+end-to-end reminder for third-party integrations, lock-file version vs CI evidence, third-party API claims in comments,
+"any X works" across every implementation shape, migration rows that expose more than before, and limitation wording that
+reads as permission; details in
 [`references/claims-and-evidence-checks.md`](https://github.com/Lee-W/maigo/blob/main/skills/strict-review/references/claims-and-evidence-checks.md).
 
 ## Frontend device checks (references)

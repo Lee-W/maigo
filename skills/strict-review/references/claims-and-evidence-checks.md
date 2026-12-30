@@ -261,3 +261,28 @@ restated the description without comparing it with the diff.
 **How to check.** On every re-review, and especially an incremental one, list the files, tests and parameters named in the
 description and look each up in the current diff. For author-reported numbers, ask which commit they were taken on and
 where the script is. This is the narrative counterpart of section 7, which checks the numbers in a description.
+
+## 16. Read docs and warnings literally: type-family shapes, migration exposure, wording that reads as permission
+
+Three angles to add when section 10's universal-sentence check runs.
+
+**"Any X works" is checked against every shape of the family.** "Any notifier / hook / callback works here" is not
+verified with the most common subclass. List the implementation shapes the base class allows (sync method only, async
+method only, both, an overridden `__call__`), then find which entry point the new code actually calls; a shape that is
+never called is where the sentence is false. Ask the author to either narrow the doc to the supported shapes or make the
+code cover the rest; phrase it as a question and name the shape that is not called. Case (apache/airflow #77918): two
+guides said any notifier works, but an async-only notifier was not run on that send path, and one overriding `__call__`
+was skipped because the code called `notify()` directly.
+
+**A migration row does not expose more than the old form did.** In an "old API to new API" table, what the replacement
+gives the user (or the model) has the same scope as before. Check each row, especially where a single item is replaced by
+a container (a directory, a group, a wildcard); if it opens more, the example carries the narrowing parameter and says what
+happens without it. Case (apache/airflow #77638): the old class accepted a directory that was itself one skill, the new one
+did not, and the table said "pass its parent directory", which offered every sibling skill to the model, with their scripts
+executable under the default settings. The fixed example passes the parent plus `include` naming the one skill.
+
+**A warning, doc or newsfragment that states a limitation does not read as permission.** State the actual behaviour and the
+reason, and ask: read literally, would a user think this is a supported way to do it? Case (apache/airflow #77759): a
+warning said "Airflow records it as a separate asset", which reads as an official route to a second asset, while two active
+assets cannot share a name or URI and the other one stays inactive. This wording angle rests on one comment on one PR; how
+far it generalizes is not yet confirmed.

@@ -1064,6 +1064,28 @@ more convincing than an inference.
 
 ---
 
+## §36. Before judging a design trade-off, read the author's own measurements and motivation
+
+Applies when evaluating a design proposal: a PR, an enhancement proposal, or a comparison of approaches on a mailing list.
+
+- Read the measurement tables and the motivation in the PR description before judging cost or extrapolating. A number the
+  author measured is more reliable than one inferred from how a query is written.
+- Before proposing an alternative, confirm it solves the same problem. Making one query cheaper does not necessarily
+  reduce the work that follows or shorten latency.
+- Don't judge the benefit only by the number the author emphasizes. Derive the rest from the mechanism: what does the
+  design change about who is processed when, and how does the worst-case wait grow with scale?
+- When your assessment of a proposal has been consistently negative, go back and look for its strongest argument before
+  settling on a position. Before recommending a position, be able to say that argument in one sentence.
+- When delegating the check, make "the measured data and the author's stated motivation in the PR description" required
+  items of the report. Asking only "is the claim right and what are the risks" returns only risks.
+
+Case: while comparing two Airflow scheduler PRs, three negative judgments were made before the evidence was read: a cost
+extrapolation that the description's measurement table contradicted, an "index plus rotation" alternative that did not
+reduce the number of evaluations, and a benefit stated as milliseconds per loop that missed a full-rotation start-up
+delay. The draft reply leaned on them and was nearly sent.
+
+---
+
 ## See also: parallel batch review safety
 
 Read-only discipline for fanning out multiple PRs to parallel reviewers on a

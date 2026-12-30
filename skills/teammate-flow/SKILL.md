@@ -58,6 +58,7 @@ teammate-flow 定義了 MyGO!!!!! 五人協作的共通流程骨架——從探�
 
 驗證時將[顯式驗證契約](https://github.com/Lee-W/maigo/blob/main/docs/reference/hooks.md#explicit-task-verification)交給 🟣 立希，保留同一工作項目的重試 ID，
 合流時核對 review 與驗證對應同一份變更。任何修改都會使原驗證結果失效。
+交付物是 skill 或給 agent 執行的規則文字時，驗證多一項試跑：沒參與產出的 agent 只讀該檔、用真實輸入照做一次，見 [`references/skill-text-trial-run.md`](https://github.com/Lee-W/maigo/blob/main/skills/teammate-flow/references/skill-text-trial-run.md)。
 
 ## 交棒契約
 

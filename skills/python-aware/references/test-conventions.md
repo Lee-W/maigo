@@ -155,6 +155,23 @@ How to apply:
 
 ---
 
+## Don't pin the full arguments of a standard-library `open()` call
+
+Exception to the `.mock_calls` default above. A test that patches `Path.open` / `builtins.open` to prove "the file is read
+once" does not assert `assert_called_once_with(path, mode="rb")` or an equal `mock.call(...)` list: how the standard
+library calls `open` internally is not a public contract. Assert `call_count == 1` plus `call_args.args`, or assert on
+`read_bytes` directly.
+
+Case (apache/airflow #78323): Python 3.14's `Path.read_bytes` also passes `buffering=0`, so one test failed on 3.14
+(1 failed, 140 passed, reproduced locally) while the PR's CI ran only 3.11 and could not show it. The suggested change
+was run on 3.14 and holds.
+
+How to apply: when writing or reviewing such a test, check whether the assertion pins keyword arguments, and run it on a
+newer local Python if you have one. When CI runs fewer Python versions than `pyproject.toml` declares, this kind of
+failure appears only locally.
+
+---
+
 ## Assert on the full sequence, not head + tail
 
 When a test asserts on iterable output (window expansion, generated keys,

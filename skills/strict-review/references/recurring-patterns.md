@@ -744,6 +744,22 @@ How to apply: for each absolute word in the diff, name the fallback you checked;
 to what the traced path guarantees. See also "The replacement for an absolute claim is itself a new
 absolute claim".
 
+## Code comments don't name branches or compare with the old implementation
+
+A comment or docstring describes the constraints and reasons of the code as it is now. It does not say "as on main",
+"same as the previous implementation" or "consistent with branch X": once merged, the comparison describes code that no
+longer exists, and on a backport branch the branch name is wrong. That comparison belongs in the PR description or the
+commit message.
+
+How to apply: scan the diff's added comments for `main`, `previously`, `as before`, `used to`, and ask the author to
+delete the phrase or rewrite it so it does not depend on the comparison. Keep version information only when it states a
+compatibility constraint (how a given released version behaves).
+
+Case (apache/airflow #76463): a reviewer flagged an "as on main" comment; after merge it would describe code that is
+gone, and on `v3-4-test` it pointed at the wrong branch.
+
+---
+
 ## Code comments cite only facts verifiable in the repo
 
 A docstring or comment states what can be verified in the repo and what breaks if the code is

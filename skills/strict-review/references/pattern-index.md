@@ -30,6 +30,7 @@ Full rationale and recipes in `references/recurring-patterns.md` — read it whe
 - **State the rule, don't enumerate a code-derived set** — a comment/docstring listing "all the other X" goes stale as the set grows; require the rule itself. Hitting the same incomplete-enumeration defect a second round is a signal to change approach, not add the N+1th member.
   Details: `references/recurring-patterns.md`.
 - **A PR that adds, removes or reorders calls inside a function: run the existing tests that assert on that function's mocks** — not only the tests the PR touched. Details: `references/recurring-patterns.md`.
+- **註解不寫分支名或與舊實作的比較** — "as on main" / "same as before" describes code that is gone after merge, and the branch name is wrong on a backport branch. Details: `references/recurring-patterns.md`.
 
 ## Design integrity checks（索引）
 
@@ -53,7 +54,7 @@ details and recipes in `references/design-integrity.md`:
 
 ## Review judgment: when NOT to flag（索引）
 
-Twenty-eight principles for calibrating whether a finding is a real must-fix
+Twenty-nine principles for calibrating whether a finding is a real must-fix
 and how much change a comment warrants; details in
 `references/review-judgment.md`:
 
@@ -86,3 +87,4 @@ and how much change a comment warrants; details in
 - **When a must-fix asks for a test, derive the expected value from the contract, not the current output** — read the docstring/docs/changelog for what the behavior *should* be; if the contract and the implementation disagree, flag the disagreement itself as a finding instead of pinning current output as the test's expected value.
 - **Check fallback paths before an absolute claim in a comment** — "never / can ever reach" gets refuted by a `TypeError` or env-var fallback on the call chain; trace it before writing or approving the claim. Details: `references/recurring-patterns.md`.
 - **No repo-external note names in code comments** — a docstring or comment cites only facts verifiable in the repo and what breaks; a reference to an assistant memory entry reads as invented. Details: `references/recurring-patterns.md`.
+- **Read the author's measurements and motivation before judging a design trade-off** — and confirm an alternative solves the same problem before proposing it (§36).

@@ -94,7 +94,7 @@ board 在那之後又被別的 session 加了一項、改了另一項、計數�
 ## 2. 型別偵測與球權判定
 
 加 item 時先偵測型別（URL／裸編號／作者比對），`gh` 抓不到就標 `抓不到`（P0）；球權判定由 `scripts/board_state.py` 的 `classify()` 為正典，文件三張表只是鏡像。完整刷新也同步 review thread 的 resolved 狀態，細節檔顯示未解決／已解決數量；自己 PR 的回覆草稿中，thread 已 resolved 且最後一則留言是你的那些節會一併移除。判定與移除規則見 `references/classification.md`。
-- [`references/classification.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/classification.md)：**判定狀態、解讀 rank／section 落點、或寫入 `gh` 抓料欄位之前讀**。回答「還沒 review 的有哪些」前，先依該檔「回答『還沒 review 的有哪些』之前先對本地審查狀態」一節對帳本地 `review.md`，不可只靠 GitHub 搜尋。
+- [`references/classification.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/classification.md)：**判定狀態、解讀 rank／section 落點、或寫入 `gh` 抓料欄位之前讀**。回答「還沒 review 的有哪些」前，先依該檔「回答『還沒 review 的有哪些』之前先對本地審查狀態」一節對帳本地 `review.md`，不可只靠 GitHub 搜尋。被問某個項目的 verdict（還是不是 need changes、能不能改 approved）時，先讀本地 report，與 GitHub 狀態分開回報（該檔同名一節）。
 
 ## 3. 各命令回寫合約
 

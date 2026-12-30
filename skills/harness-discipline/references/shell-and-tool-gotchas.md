@@ -4,7 +4,8 @@ Loaded on demand by [`skills/harness-discipline/SKILL.md`](https://github.com/Le
 五組「工具的失敗不長得像失敗」的坑：指令根本沒跑卻像「查無結果」、驗到的根本不是實際在跑
 的那一份、heredoc 餵錯指令而掛住、zsh 的 `path` 變數蓋掉 `PATH`、profile alias 讓檔案
 操作與量測靜默失效。Read this file when 你要動態組指令參數、要拿 shell 輸出當「沒有」
-的證據、要驗證一個依賴本地開發中套件的專案，或要在 shell 裡寫迴圈、heredoc、檔案替換。
+的證據、要驗證一個依賴本地開發中套件的專案、要在 shell 裡寫迴圈、heredoc、檔案替換，
+或要平行派多隻會跑指令的 agent（第 10 節）。
 
 ---
 
@@ -230,3 +231,14 @@ word boundary 或 lookaround 的批次替換，用 `perl -pi -e 's/(?<!\w)old_na
 auto mode 下，交辦文要求 subagent 跑 `npx -y <pkg>` 這類下載並執行套件的指令時，整個 Agent 呼叫會在 spawn 前被擋下，且沒有說明原因。驗證 mermaid 之類產物時，交辦只要求讀檔做語法檢查（引號、括號配對、class 指到的節點 id 存在）；真的要 render，請使用者自己跑（`! npx -y @mermaid-js/mermaid-cli -i <file> -o <file>.svg`）或貼到 GitHub 預覽。不繞過。
 
 相關：第 3 節（heredoc 與複合指令）、第 2 節的「harness 呼叫的測試指令是 argv」講的是別的事，與本節不重疊。
+
+## 10. 平行派工時，停自己的指令只用 PID
+
+**規則**：同一台機器上有多隻 agent 平行跑指令時，要停掉自己啟動的指令，只能用啟動時記下的那個行程 PID（或 harness 給的 task id）；不得用 `pkill`／`killall` 這類按名稱比對的方式。交辦文或交辦合約要寫到這一條。
+
+**理由**：按名稱比對會殺到別人的同名行程。案例：兩隻 agent 各在自己的 worktree 跑工作，一隻誤跑了 pytest 後用 `pkill` 停掉，另一隻同一時間在別的 worktree 跑的整包 pytest 被殺（exit 144）。兩件事時間對得上，推定是被波及，沒有直接證據。下手的那隻回報寫「只針對我自己啟動的 pytest」——它無從知道別的 worktree 也有 pytest 在跑。
+
+**怎麼套用**：
+
+- 收到「測試中途被殺／exit 144／原因不明」的回報時，先查同時段其他 agent 的回報有沒有殺過行程，再判斷是不是環境或記憶體問題；確認是波及就只需重跑，不必當成 flaky 登記。
+- 被波及的那次結果不可用，以完整跑完的那次為準。
