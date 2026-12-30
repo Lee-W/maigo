@@ -2,10 +2,10 @@
 
 Loaded on demand by [`skills/harness-discipline/SKILL.md`](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/SKILL.md) —
 `.maigo/` 底下 agent 寫的 markdown 產物（`plan` / `summary` / `review` / `review-rubric` /
-`review-draft` / `triage-rubric` / `pr-comments` / `reply-draft` 這類）曾經被兩個並行
+`review-draft` / `triage-rubric` / `pr-comments` / `reply-draft` / `pr-update-draft` 這類）曾經被兩個並行
 session 靜默覆寫過，因為它們共用同一個固定檔名，語意上卻該有各自一份；後續
 又改成按 PR/issue 分資料夾，PR 類產物再依 PR 作者分流：別人的 PR 在
-`.maigo/review/<id>/{review,rubric,draft,pr-comments,reply-draft}.md`，自己的 PR 在
+`.maigo/review/<id>/{review,rubric,draft,pr-comments,reply-draft,pr-update-draft}.md`，自己的 PR 在
 `.maigo/pr/<id>/` 同名檔，issue 在 `.maigo/issue/<id>/rubric.md`；作者判斷用
 [`scripts/pr_owner.py`](https://github.com/Lee-W/maigo/blob/main/scripts/pr_owner.py)
 取得後以 `--owner mine|others` 傳給 `artifact_path.py`；`plan` 與 `summary`（`/maigo:go`／`/maigo:team` 的收尾報告）不依作者分流，改依 URL 分三組：
@@ -26,7 +26,7 @@ Read this file when 你要在 `.maigo/` 寫入這類 markdown 產物、或需要
 1. **每份這類 markdown 必須以能識別主題的 H1 開頭**（例：`# Plan: <task>`、`# <任務標題>`（summary）、
    `# Review rubric: <PR title>`、`# Review: <PR title / branch / range>`、
    `# Triage rubric: <issue title> (#<N>)`、`# PR comments: <PR title> (#<number>)`、
-   `# Reply drafts: <PR title> (#<number>)`）。
+   `# Reply drafts: <PR title> (#<number>)`、`# PR description update: <PR title> (#<number>)`）。
 
    這些範例**必須與各自模板實際寫出的 H1 逐字相同** —— `--topic` 與 H1 對不上，
    `same_topic` 就不成立，續跑會被誤判成 `conflict`。例外：帶 PR／issue URL 的巢狀
@@ -43,7 +43,8 @@ Read this file when 你要在 `.maigo/` 寫入這類 markdown 產物、或需要
        [--url <issue/PR URL>] [--repo <owner/name>] [--owner mine|others]
    ```
 
-   PR 類 kind（`review` / `review-rubric` / `review-draft` / `pr-comments` / `reply-draft`）
+   PR 類 kind（`review` / `review-rubric` / `review-draft` / `pr-comments` / `reply-draft` /
+   `inline-comments` / `pr-update-draft`）
    帶 `--url` 時 `--owner` 必填，沒給 exit 2；先跑
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr_owner.py" --url <PR url>` 取得。另一組資料夾
    已有同 id 的同名檔案時，stdout 多一行 `other_group_exists: <path>`，同 `flat_exists:`
@@ -73,7 +74,7 @@ Read this file when 你要在 `.maigo/` 寫入這類 markdown 產物、或需要
    同一個 branch/PR 跑過多輪 `/maigo:go`、`/maigo:quick` 留下 `-2`、`-3`……
    不同主題的產物時，候選會自動跳過它們——`plan` 長成
    `topic/<slug>/plan-3.md`（或 `pr/<id>/plan-3.md` / `issue/<id>/plan-3.md`）這類；沒有 URL 的巢狀 kind（`review` / `review-rubric` /
-   `review-draft` / `pr-comments` / `reply-draft` / `triage-rubric`）後綴落在檔名層、不是目錄
+   `review-draft` / `pr-comments` / `reply-draft` / `pr-update-draft` / `triage-rubric`）後綴落在檔名層、不是目錄
    層，長成 `review/<id>/rubric-3.md` 這類，不是另開 `review/<id>-3/` 資料夾。
    候選若剛好是 H1 與本次主題相同的既有檔，代表以前已經用同一個主題續寫過，
    status 仍是 `conflict`，只是在 `suggest:` 提示可以接著用那一份。

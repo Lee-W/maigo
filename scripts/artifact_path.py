@@ -12,7 +12,7 @@ pr-comments 收進同一個目錄，不再散成頂層扁平檔。
 
 1. **命名**：`<kind>` 分兩種形狀——
    - 巢狀（`review` / `review-rubric` / `review-draft` / `pr-comments` /
-     `reply-draft` / `inline-comments` / `triage-rubric`）：`.maigo/<group>/<id>/<stem>[-<attempt>].md`，
+     `reply-draft` / `inline-comments` / `pr-update-draft` / `triage-rubric`）：`.maigo/<group>/<id>/<stem>[-<attempt>].md`，
      `<group>` 是 `review`（別人的 PR）、`pr`（自己的 PR）或 `issue`，同一顆
      PR/issue 的所有產物收進同一個目錄。PR 類 kind 依作者分流：呼叫端傳
      `owner`（`mine` → `pr/`，`others` → `review/`），`triage-rubric` 固定在
@@ -109,6 +109,7 @@ _KNOWN_KINDS = (
     "pr-comments",
     "reply-draft",
     "inline-comments",
+    "pr-update-draft",
 )
 
 # `pr_context_cache.py` 存 PR／branch／range diff 的檔名（與 rubric 同目錄的點開頭機器檔，
@@ -125,6 +126,7 @@ _NESTED_LAYOUT: dict[str, tuple[str, str]] = {
     "pr-comments": ("review", "pr-comments"),
     "reply-draft": ("review", "reply-draft"),
     "inline-comments": ("review", "inline-comments"),
+    "pr-update-draft": ("review", "pr-update-draft"),
     "triage-rubric": ("issue", "rubric"),
 }
 
@@ -149,6 +151,7 @@ _OWNER_SPLIT_KINDS = frozenset(
         "pr-comments",
         "reply-draft",
         "inline-comments",
+        "pr-update-draft",
     }
 )
 # 所有 PR 產物 group 目錄（給 board_sync archive 迭代用）。

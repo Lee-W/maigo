@@ -590,13 +590,14 @@ def test_sort_related_files_orders_groups_then_known_kinds_then_attempts_then_th
         "review/5/sub/a.md", "review/5/review.md", "review/5/draft.md", "pr/5/plan.md",
         "review/5/rubric-10.md", "review/5/rubric.md", "review/5/inline-comments.md",
         "review/5/pr-comments-2.md", "review/5/pr-comments.md", "pr/5/a.txt",
-        "review/5/reply-draft.md", "review/5/aaa.md",
+        "review/5/reply-draft.md", "review/5/aaa.md", "review/5/pr-update-draft.md",
     ]  # fmt: skip
     assert refresh.sort_related_files(shuffled) == [
         "review/5/rubric.md", "review/5/rubric-2.md", "review/5/rubric-10.md",
         "review/5/review.md", "review/5/draft.md", "review/5/pr-comments.md",
         "review/5/pr-comments-2.md", "review/5/reply-draft.md",
-        "review/5/inline-comments.md", "review/5/aaa.md", "review/5/sub/a.md",
+        "review/5/inline-comments.md", "review/5/pr-update-draft.md",
+        "review/5/aaa.md", "review/5/sub/a.md",
         "review/5/zz.md", "pr/5/plan.md", "pr/5/review.md", "pr/5/a.txt",
         "issue/5/notes.txt",
     ]  # fmt: skip

@@ -330,6 +330,18 @@ def test_inline_comments_is_not_listed_as_unregistered(tmp_path):
     ] == []
 
 
+def test_pr_update_draft_is_not_listed_as_unregistered(tmp_path):
+    maigo = make_maigo(tmp_path)
+    write(maigo / "pr" / "11" / "pr-update-draft.md")
+    write(maigo / "review" / "12" / "pr-update-draft.md")
+    actions = build(maigo)
+    assert [
+        a.path
+        for a in actions
+        if a.kind == "unregistered" and a.path.endswith("pr-update-draft.md")
+    ] == []
+
+
 def test_tidy_does_not_offer_cached_diff_as_unregistered(tmp_path):
     maigo = make_maigo(tmp_path)
     write(maigo / "pr" / "11" / ".cached-diff.patch")

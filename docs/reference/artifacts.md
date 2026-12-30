@@ -21,7 +21,7 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
 .maigo/
 ├── board.md                    Work Board 索引（人讀）
 ├── i/<slug>.md                 Work Board 細節檔（人讀）
-├── pr/<id>/                    自己的 PR：plan.md、summary.md、rubric.md、review.md、reply-draft.md …
+├── pr/<id>/                    自己的 PR：plan.md、summary.md、rubric.md、review.md、reply-draft.md、pr-update-draft.md …
 ├── review/<id>/                別人的 PR：review.md、rubric.md、draft.md、pr-comments.md …
 ├── issue/<id>/                 issue：plan.md、summary.md、rubric.md
 ├── topic/<slug>/               沒有 PR / issue 的任務：plan[-n].md、summary[-n].md
@@ -56,8 +56,8 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
 
 ### `review` / `pr` / `issue`（巢狀，`<group>/<id>/<stem>.md`）——按 PR/issue 分資料夾
 
-同一顆 PR 的 `review` / `review-rubric` / `review-draft` / `pr-comments` / `reply-draft`
-收進同一個目錄，並依 PR 作者分流：**別人的 PR** 放 `.maigo/review/<id>/`，**自己的 PR**
+同一顆 PR 的 `review` / `review-rubric` / `review-draft` / `pr-comments` / `reply-draft` /
+`inline-comments` / `pr-update-draft` 收進同一個目錄，並依 PR 作者分流：**別人的 PR** 放 `.maigo/review/<id>/`，**自己的 PR**
 （含本地 branch / commit range）放 `.maigo/pr/<id>/`，下表檔名規則裡的 `review/` 都適用這兩組。
 作者由 [`scripts/pr_owner.py`](https://github.com/Lee-W/maigo/blob/main/scripts/pr_owner.py)
 查，以 `--owner mine|others` 傳給 `scripts/artifact_path.py`；另一組已有同 id 同名檔時，
@@ -75,6 +75,7 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
 | `pr-comments` | `.maigo/review/<id>/pr-comments.md` | orchestrator（`/maigo:address-comments`） | 同上 | PR 既有 review comment 的抓取與分類結果 |
 | `reply-draft` | `.maigo/review/<id>/reply-draft.md`（自己的 PR 在 `.maigo/pr/<id>/`） | orchestrator（`/maigo:address-comments` §6）；自己 PR 的那份，`/maigo:board` 刷新會移除 thread 已 resolved 且最後一則留言是你的那些節 | 同上 | 每則回覆草稿的正本檔，每則標明在哪裡回（inline thread / PR conversation 底部；只有純稱讚／同意或作者已回覆過的標「不必回覆」，該節只列連結與位置）、連結與前置條件；對話只印路徑與對照表 |
 | `inline-comments` | `.maigo/review/<id>/inline-comments.md`（自己的 PR 在 `.maigo/pr/<id>/`） | orchestrator（`/maigo:review` §4.5） | `scripts/artifact_path.py`（kind `inline-comments`，`_KNOWN_KINDS`）＋ [`commands/review.md`](https://github.com/Lee-W/maigo/blob/main/commands/review.md) 的草稿格式規則 | 待手動貼上 GitHub 的 inline comment 草稿，不送出；重審同一顆 PR 時以既有檔為底稿用 Edit 更新；隨 PR 目錄一起被 `/maigo:tidy` 封存 |
+| `pr-update-draft` | `.maigo/pr/<id>/pr-update-draft.md`（自己的 PR；kind 與其他 PR 類產物一樣依作者分流，但流程不為別人的 PR 寫這份檔） | orchestrator（`pr-sync-check` 核對出 title／description 過時時） | 同上 | 待手動貼上 GitHub 的 PR title／description 更新草稿；隨 PR 目錄一起被 `/maigo:tidy` 封存 |
 | `triage-rubric` | `.maigo/issue/<id>/rubric.md` | 🩵 Tomori | 同上 | issue triage 的對照基準 |
 
 ### `inline-comments.md` 格式
@@ -124,7 +125,7 @@ identity 的所有 worktree 共用一份；路徑仍寫成 `.maigo/...`，下面
 `python3 scripts/rewrite_note_paths.py [--repo-list FILE] [--apply] [repo ...]`。預設乾跑，每一處印出檔案、行號、
 改前整行與改後整行，並印「未掃描：N」；加 `--apply` 才寫檔。它只改路徑字串本身（舊寫法換成相對於該檔的路徑，同目錄寫裸檔名 `rubric.md`、
 跨目錄寫 `../review/…`；緊貼的路徑補反引號），細節檔只處理 `## 判斷` 之後、目標檔確實存在的路徑；報告檔整檔掃描但**只改落在 `.maigo` 內的路徑**
-（原始碼路徑不動、不記錄），`draft.md`、`inline-comments.md`、`reply-draft.md`、`follow-up-issue.md` 這類會貼到 GitHub 的草稿不掃。不碰 fenced code block、HTML 註解與 `pr-context-cache` 區段、含空白的反引號片段（shell 指令字串）與 URL；
+（原始碼路徑不動、不記錄），`draft.md`、`inline-comments.md`、`reply-draft.md`、`pr-update-draft.md`、`follow-up-issue.md` 這類會貼到 GitHub 的草稿不掃。不碰 fenced code block、HTML 註解與 `pr-context-cache` 區段、含空白的反引號片段（shell 指令字串）與 URL；
 指不到實際存在的檔的路徑列為「略過」。只改「筆記引用檔案」形狀的路徑（行首、緊貼／接在中文字與全形標點之後、或接在 `Review report:` 這類英文冒號標籤之後）；前一個詞是其他 ASCII 的（指令、旗標、重導向、英文散文，例如 `see .maigo/review/1/review.md`）不改並列為略過——寧可少改；它是啟發式，套用前請先看乾跑清單與略過清單。套用時保留原檔的修改時間；**套用期間不要同時編輯這些檔**——寫入前的比對是盡力而為，最後一次檢查與換檔之間仍有極短的視窗。refresh 與其他命令不會自動改寫既有筆記。
 
 ## Work Board（`board.md` + `i/<slug>.md`）

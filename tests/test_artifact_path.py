@@ -94,6 +94,7 @@ class TestNaming:
             ("pr-comments", ".maigo/review/58543/pr-comments.md"),
             ("reply-draft", ".maigo/review/58543/reply-draft.md"),
             ("inline-comments", ".maigo/review/58543/inline-comments.md"),
+            ("pr-update-draft", ".maigo/review/58543/pr-update-draft.md"),
             ("triage-rubric", ".maigo/issue/58543/rubric.md"),
         ],
     )
@@ -134,6 +135,10 @@ class TestNaming:
         assert ap.nested_locations("reply-draft") == [
             ("pr", "reply-draft"),
             ("review", "reply-draft"),
+        ]
+        assert ap.nested_locations("pr-update-draft") == [
+            ("pr", "pr-update-draft"),
+            ("review", "pr-update-draft"),
         ]
         assert ap.nested_locations("triage-rubric") == [("issue", "rubric")]
         assert ap.nested_locations("plan") == [
@@ -188,6 +193,7 @@ class TestNaming:
             "pr-comments",
             "reply-draft",
             "inline-comments",
+            "pr-update-draft",
         )
 
     def test_plan_nests_under_pr_issue_topic_groups(self):

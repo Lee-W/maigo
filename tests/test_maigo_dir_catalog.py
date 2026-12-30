@@ -126,6 +126,14 @@ class TestCategorize:
         assert catalog.nested == [path]
         assert catalog.unregistered == []
 
+    @pytest.mark.parametrize(
+        "path", ["pr/7/pr-update-draft.md", "review/58543/pr-update-draft-2.md"]
+    )
+    def test_pr_update_draft_is_registered_nested(self, path):
+        catalog = mdc.categorize([path])
+        assert catalog.nested == [path]
+        assert catalog.unregistered == []
+
     def test_pr_and_issue_plan_are_nested(self):
         names = ["pr/7/plan.md", "pr/7/plan-2.md", "issue/5/plan.md"]
         catalog = mdc.categorize(names)

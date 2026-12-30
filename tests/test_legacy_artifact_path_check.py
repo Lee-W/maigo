@@ -258,7 +258,12 @@ class TestLegacyArtifactPathHook:
         )
 
     @pytest.mark.parametrize(
-        "path", [".maigo/pr/42/rubric.md", ".maigo/pr/42/reply-draft.md"]
+        "path",
+        [
+            ".maigo/pr/42/rubric.md",
+            ".maigo/pr/42/reply-draft.md",
+            ".maigo/pr/42/pr-update-draft.md",
+        ],
     )
     def test_pr_group_paths_pass(
         self, path: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
@@ -275,6 +280,17 @@ class TestLegacyArtifactPathHook:
         )
         assert result["decision"] == "block"
         assert ".maigo/pr/<id>/" in result["reason"]
+
+    @pytest.mark.parametrize(
+        "path", [".maigo/pr-update-draft.md", ".maigo/pr-update-draft-42.md"]
+    )
+    def test_flat_pr_update_draft_blocks(
+        self, path: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+    ):
+        result = json.loads(
+            run_silent_hook(_write_payload(path), monkeypatch, capsys).strip()
+        )
+        assert result["decision"] == "block"
 
     def test_flat_pre_nested_review_rubric_blocks(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
