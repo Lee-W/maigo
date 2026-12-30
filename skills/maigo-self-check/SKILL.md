@@ -97,6 +97,7 @@ PR 編號可以留。
 
 - 只限 maigo 這個 repo；要開 PR 的 repo 照舊走 worktree／branch。
 - 「進 main」指本機 main，push 仍由使用者做。
+- 收尾不產 PR 草稿：`/maigo:go`、`/maigo:team` 的 [`teammate-flow`](https://github.com/Lee-W/maigo/blob/main/skills/teammate-flow/SKILL.md)「Commit message draft + 落地」在尚無 PR 時會產 PR title 與 description 草稿，這個 repo 的變更不開 PR，整步略過，並在 run summary 的「沒處理的」寫一行原因。本次 diff 改變使用者看得見的輸出時，「可見變更的截圖」一步的前後對照只寫進 run summary 的驗證段，不另外準備貼進 PR 的版本。
 - 例外（會寫狀態的 script 拆成多顆 commit 時，在 worktree 做完再快轉）見 repo 根目錄 [`AGENTS.md`](https://github.com/Lee-W/maigo/blob/main/AGENTS.md) 的 Verification quirks。
 
 ## 兩條都必須綠才算完成
