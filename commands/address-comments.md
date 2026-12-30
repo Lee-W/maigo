@@ -138,7 +138,7 @@ repo 設了 `fetch.prune=true` 時，帶 `:refs/remotes/<remote>/<branch>` 目�
    `git range-diff <pushed>~N..<pushed> HEAD~N..HEAD`（N ＝ branch 上的 commit 數）對照 pushed head，
    確認只有解衝突的那幾支 commit 不是 `=`，而且差異只落在衝突區段。這是為了證明 rebase 沒有順手帶進
    其他改動，否則 force-push 之後，reviewer 看到的 head 會多出他沒審過的內容。同時，本機若已有這顆 PR
-   的回覆草稿，把它的前置條件改成「先 force-push 再貼」，草稿裡引用的 HEAD 也一併更新。
+   的回覆草稿或 PR 描述更新草稿（`pr-update-draft.md`），把它的前置條件改成「先 force-push 再貼」，草稿裡引用的 HEAD 也一併更新。
    （實例：2026-11-12 apache/airflow #74695，changelog 衝突解完後，range-diff 顯示 32 支 commit 中只有
    1 支在上下文行有差異。）
 4. **不 push**：rebase 後歷史改寫需要 force push，merge 也要 push 才會更新 PR——兩者都由使用者自己執行；
@@ -339,7 +339,7 @@ triage 檔全欄位骨架（selected 意見 + work items）與路由判斷表（
      表後另起一行列出所有 `備註`（未驗證的事等給使用者看的話），沒有就省略；要不要對 reviewer 說由使用者決定。
 
 3. **Commit 落地對照**：步驟 5 的 commit 政策覆寫已替每個 done work item 落地一支新 commit（獨立或 fixup!，依步驟 4 的選擇）。Finale 列出落地 commit 的 SHA + subject + body 對照表（依 [`skills/commit-message`](https://github.com/Lee-W/maigo/blob/main/skills/commit-message/SKILL.md) 的格式），讓使用者一眼看出哪條 comment 對應哪個 commit。需要拆 / 合 / 改 wording → 使用者自行 `git commit --amend` 或 `git reset HEAD~N` + 重 stage；**orchestrator 不 push、不 force-push、不 amend、不 rebase**。
-4. **PR title/description 核對**：這裡已知 PR 存在（步驟 1 pre-flight gate 已核過），依 [`skills/pr-sync-check`](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/SKILL.md) 核對現有 title/description 是否仍符合上面落地的改動，脫鉤就草擬更新交給使用者複製貼上。
+4. **PR title/description 核對**：這裡已知 PR 存在（步驟 1 pre-flight gate 已核過），依 [`skills/pr-sync-check`](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/SKILL.md) 核對現有 title/description 是否仍符合上面落地的改動，脫鉤就照該 skill 寫 `pr-update-draft.md`，交給使用者自己貼。
 
 ### 7. 學習收尾——從處理過的 comment 萃取慣例
 
@@ -410,7 +410,7 @@ checkbox 的重置由 `/maigo:board` 刷新負責，這裡不自行判斷；若�
 
 步驟 7、8 會跟使用者多輪互動並寫檔，步驟 6 的回覆草稿路徑因此被推出視線。全部步驟走完後，**最後一則總結要再印一次
 回覆草稿檔的路徑與步驟 6 的「在哪裡回」對照表，以及所有 `備註`（未驗證的事不可只留在中途訊息）**（不重貼回覆內文——檔案是正本），不要寫「草稿在上一則訊息」。
-回覆草稿是這個命令唯一要使用者拿去貼的交付物，路徑與對照表不能只留在中途的訊息裡。草稿若已隔過 rebase 或新
+這個命令要使用者拿去貼的交付物有兩種：回覆草稿，以及步驟 6 有寫時的 PR 描述更新草稿。回覆草稿的路徑與對照表、描述草稿的路徑與改了哪幾處，都不能只留在中途的訊息裡。草稿若已隔過 rebase 或新
 commit，先重驗檔案裡點名的符號與全稱陳述，過期的句子用 `Edit` 局部改（`same_topic`，不整份重寫）再印。
 
 ## Memory propose confirm flow
@@ -429,8 +429,8 @@ address-comments 步驟 1–4 是 orchestrator 直跑、沒有 Soyo / Anon，不
 - **路由要被確認**——步驟 4 的計畫（分組 + route）必須經 AskUserQuestion 同意才進步驟 5。
 - **不自己實作 / 不自己 review**——步驟 5 一律走 quick / go / team 的 agent 流程。
 - **不碰 GitHub 寫入**——不回覆 comment、不 resolve thread、不 push、不開 / 關 PR；只產草稿。
-- **repo 內寫的 artefact 是本次 pr-comments 檔與 reply-draft 檔**（`.maigo/pr/<id>/` 或 `.maigo/review/<id>/`，
-  依 PR 作者；路徑由 `scripts/artifact_path.py` 算出）——前者 triage / 進度追蹤用、後者是回覆草稿正本；步驟 7 的學習收尾另會（經使用者確認後）寫 `~/.config/maigo/memory/`，reuse [`/maigo:remember`](https://github.com/Lee-W/maigo/blob/main/commands/remember.md) 的寫入。
+- **repo 內寫的 artefact 是本次 pr-comments 檔、reply-draft 檔，以及描述過時時的 pr-update-draft 檔**（`.maigo/pr/<id>/` 或 `.maigo/review/<id>/`，
+  依 PR 作者；路徑由 `scripts/artifact_path.py` 算出；描述草稿只在自己的 PR 寫）——pr-comments 供 triage / 進度追蹤用，另兩份是草稿正本；步驟 7 的學習收尾另會（經使用者確認後）寫 `~/.config/maigo/memory/`，reuse [`/maigo:remember`](https://github.com/Lee-W/maigo/blob/main/commands/remember.md) 的寫入。
 
 ## 與其他命令的差異
 

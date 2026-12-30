@@ -66,10 +66,23 @@ git diff <baseRefName>...HEAD
 
 ### 3. 不符 → 套 `github-title-description` 邏輯草擬新版，交給使用者
 
-依 [`skills/github-title-description`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/SKILL.md) 的 Title 規則與 Description 結構，用步驟 2 抓到的 commits/diff 重新草擬 title + description。呈現方式依
-[`skills/copyable-deliverable`](https://github.com/Lee-W/maigo/blob/main/skills/copyable-deliverable/SKILL.md)：完整的新 title + description 放進**單一** fenced code block（四個 backtick 外層，避免內部三-backtick code block 把它截斷），讓使用者可以直接複製貼到 GitHub 的 PR edit 頁面。重寫時沿用 `github-title-description` 的「沒有對應 issue 或已知限制時」：既有 body 裡的 issue 連結與已知限制依該小節的保留判準處理，對話提示印在 fence 之外。
+依 [`skills/github-title-description`](https://github.com/Lee-W/maigo/blob/main/skills/github-title-description/SKILL.md) 的 Title 規則與 Description 結構，用步驟 2 抓到的 commits/diff 草擬更新。重寫時沿用 `github-title-description` 的「沒有對應 issue 或已知限制時」：既有 body 裡的 issue 連結與已知限制依該小節的保留判準處理，對話提示在對話裡講，不寫進草稿檔。
 
-草稿檔的格式與模板見 [`references/pr-update-draft-format.md`](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/references/pr-update-draft-format.md)。
+**草稿正本是檔案**。先取得路徑（H1 就是 `--topic` 的文字）：
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/artifact_path.py" pr-update-draft \
+    --topic "PR description update: <title> (#<n>)" \
+    --url <PR url> --repo <owner/name> --owner mine
+```
+
+`status` 的處理照 [artifact-ownership](https://github.com/Lee-W/maigo/blob/main/skills/harness-discipline/references/artifact-ownership.md)。寫檔前讀 [`references/pr-update-draft-format.md`](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/references/pr-update-draft-format.md)，格式、模板與「舊文字取自哪裡」都以它為準。改少數句子用成對變更；整份重寫、刪除與縮短用 `## 新描述`。沒有過時就不建檔。
+
+對話裡只印檔案路徑與改了哪幾處，不重貼全文。`/maigo:board` 刷新會在 PR 已照草稿改完時刪掉它。
+
+**既有檔是舊形狀**（例如只有「新的 What 段」、或有自由的節）：先整份讀完，把仍有效的待辦搬到 `- **待辦**：…` 欄並告訴使用者，再改寫成現在的格式。
+
+**PR 是別人的**（`scripts/pr_owner.py --url <PR url>` 查）就不寫此檔，更新建議維持在對話裡提出。
 
 **絕不自動編輯**：不執行 `gh pr edit`，不論之前的動作有沒有被授權過開 PR。「開 PR」跟「編輯既有 PR 的 description」不是同一個授權——依
 `skills/git-workflow/references/outward-ops-authority.md`「Creating a PR and editing an existing one's description are not the same authorization」那條規則，這裡只交出草稿，由使用者自己貼上。
@@ -90,10 +103,10 @@ grep、「沒搜到某個詞」都不構成相符的證據——它只證明已�
 在一個**已經產過回覆草稿**（`.maigo/pr/<n>/reply-draft.md`）的 branch 上又補了 commit 時，收尾不能只回報「commit 好了」就停。主動核對三樣東西有沒有過期，並在回報裡**逐一各說一句狀態**，不等使用者問：
 
 1. **回覆草稿**：有沒有哪一則回覆的說法被新 commit 推翻（例如草稿寫「I couldn't try it」，新 commit 已經實測過）；檔頭的 Local HEAD 也要更新到新的 commit。過期的當場改草稿。
-2. **PR 描述**：有沒有句子過期、有沒有新行為要補，沿用上面步驟 2–4 的做法。只產草稿交給使用者，邊界不變：不執行 `gh pr edit`。
+2. **PR 描述**：有沒有句子過期、有沒有新行為要補，沿用上面步驟 2–4 的做法。已有 `pr-update-draft.md` 就更新同一份檔，舊文字一律取自 GitHub 上目前的 body，不取自上一份草稿。只產草稿交給使用者，邊界不變：不執行 `gh pr edit`。
 3. **Work Board 上那一行**：board 的狀態來自 GitHub，commit 還沒 push、回覆還沒貼出去時不用改，但回報要明說「沒改、為什麼」。
 
-做法：commit 之後、回報之前，先 `/bin/ls .maigo/pr/<n>/` 看有沒有 `reply-draft.md`；有就用這次改動的關鍵詞 grep 它與 `gh pr view <n> --json body`（grep 只用來找候選，結論仍依步驟 4 逐句對照）。worktree 裡的 `.maigo` 可能是本地目錄，而 board 在主 repo 的集中狀態目錄，兩邊都要看。
+做法：commit 之後、回報之前，先 `/bin/ls .maigo/pr/<n>/` 看有沒有 `reply-draft.md` 與 `pr-update-draft.md`；有就用這次改動的關鍵詞 grep 它與 `gh pr view <n> --json body`（grep 只用來找候選，結論仍依步驟 4 逐句對照）。worktree 裡的 `.maigo` 可能是本地目錄，而 board 在主 repo 的集中狀態目錄，兩邊都要看。
 
 不核對的代價：照舊草稿貼出去的回覆會與已 push 的內容矛盾，reviewer 讀到的是過期說法。
 

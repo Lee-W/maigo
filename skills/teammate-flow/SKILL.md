@@ -262,7 +262,7 @@ Design rationale、Known limitations 與 Test Plan，見
 
 已有 PR 時不產草稿，順序改為：commit → `pr-sync-check`。依
 [`skills/pr-sync-check`](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/SKILL.md)
-核對當前 branch 已開 PR 的 title/description 是否仍符合現在的實際改動（有做「可見變更的截圖」時，更新草稿一併標出放截圖的位置）；沒有對應 PR 就走上一段的草稿，不算失敗。
+核對當前 branch 已開 PR 的 title/description 是否仍符合現在的實際改動，過時就照該 skill 寫草稿檔（有做「可見變更的截圖」時，在草稿用 `- **待辦**：…` 寫明截圖放哪裡；寫在 `改哪裡` 或 `備註` 的話，文字一貼完檔案就會被刪，截圖還沒放）；沒有對應 PR 就走上一段的草稿，不算失敗。
 
 ### Run summary（收尾報告）
 

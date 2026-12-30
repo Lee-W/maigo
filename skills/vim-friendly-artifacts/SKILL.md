@@ -34,13 +34,14 @@ description: This skill should be used whenever writing, templating or generatin
 - `review`：`scripts/review_report.py` 的 `render_report` 產生檔頭，正文骨架在 `review-templates.md`
 - `review-draft`：[`commands/review.md`](https://github.com/Lee-W/maigo/blob/main/commands/review.md) §4.5，整份會被 `gh pr review --body-file` 送上 GitHub（例外：送出形式為 `approve` 且內文為空時不帶 `--body-file`）
 - `pr-comments`、`reply-draft`：[`comment-fetch-and-triage.md`](https://github.com/Lee-W/maigo/blob/main/skills/github-reply-draft/references/comment-fetch-and-triage.md) 的兩個模板
+- `pr-update-draft`：[`pr-update-draft-format.md`](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/references/pr-update-draft-format.md) 的兩個模板
 - `board.md`、`i/<slug>.md`：[`skills/work-board/references/format-spec.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/format-spec.md) §1、§1a，nvim 操作見 [`nvim-usage.md`](https://github.com/Lee-W/maigo/blob/main/skills/work-board/references/nvim-usage.md)（§6）
 
 不在範圍：`.maigo/_internal/` 與所有 jsonl／json 機器狀態檔，以及 PR 目錄裡的 `.cached-diff.patch`，它們只給程式讀。
 
 本規範只約束**新寫入**的檔案。`.maigo/` 被 gitignore、多為一次性產物，既有檔案不回溯改寫；review 報告與 rubric 的 cache 區塊、細節檔事實區會在下次發佈或刷新時自然換成新格式。讀回端（`board_sync`、`review_report`、`pr_context_cache`、`migrate_legacy_artifacts`）同時接受裸 URL 與 `<URL>`；筆記裡舊的路徑寫法（相對 `.maigo/` 或 repo-root 相對）不會被 refresh 或其他命令改寫，新舊混用可接受；要整理時用 `scripts/rewrite_note_paths.py`（預設乾跑、印出改前改後整行，確認後才 `--apply`，見路徑規則第 6 條）。
 
-**保證的界線**：下列由 script 寫出、有測試鎖住——`board.md`、`i/<slug>.md` 的事實區與新建骨架（刷新時保留區只被壓掉 code fence 外的連續空行與純空白行（後接縮排 code block 的空行不動），其餘逐字保留；自己的 PR 事實區帶入的 PR body 與本地 summary 已單行化、放在清單項內，仍屬保證範圍）、`review.md` 檔頭、`rubric.md` 的 cache 區塊結構（欄位行、marker 前後的空行）。cache 區塊裡 title、body、CI 狀態與 review thread／review／comment 的內容是 GitHub 原文逐字帶入，版面不保證（多行 body 會讓 formatter 在清單前補空行）。其餘（plan、`summary.md`、rubric 骨架、`review.md` 正文、`draft.md`、`inline-comments.md`、`pr-comments.md`、`reply-draft.md`）只靠範本約束，沒有機器擋，模型落筆時可能漂移；`scripts/review_report.py` 的 `publish` 不對正文做正規化，維持逐字寫入。
+**保證的界線**：下列由 script 寫出、有測試鎖住——`board.md`、`i/<slug>.md` 的事實區與新建骨架（刷新時保留區只被壓掉 code fence 外的連續空行與純空白行（後接縮排 code block 的空行不動），其餘逐字保留；自己的 PR 事實區帶入的 PR body 與本地 summary 已單行化、放在清單項內，仍屬保證範圍）、`review.md` 檔頭、`rubric.md` 的 cache 區塊結構（欄位行、marker 前後的空行）。cache 區塊裡 title、body、CI 狀態與 review thread／review／comment 的內容是 GitHub 原文逐字帶入，版面不保證（多行 body 會讓 formatter 在清單前補空行）。其餘（plan、`summary.md`、rubric 骨架、`review.md` 正文、`draft.md`、`inline-comments.md`、`pr-comments.md`、`reply-draft.md`、`pr-update-draft.md`）只靠範本約束，沒有機器擋，模型落筆時可能漂移；`scripts/review_report.py` 的 `publish` 不對正文做正規化，維持逐字寫入。
 
 ## 「預設可用」的前提
 
@@ -107,7 +108,7 @@ description: This skill should be used whenever writing, templating or generatin
 
 ## 要貼出去的內容：最外層 fenced block
 
-`.maigo/` 產物裡，要貼到別處的內容（`inline-comments.md` 的每則留言、`reply-draft.md` 的每則回覆）一律是**最外層 fenced block**，block 內就是要貼的文字、逐字；標題、連結、備註留在 block 外。理由：編輯器可以用「複製游標所在區塊」這類按鍵一次取走整個 block 的內容，不必手動選取。maigo 自己不提供這樣的按鍵，也不替使用者寫編輯器設定，只保證檔案長這個形狀；fence 長度規則見 [`copyable-deliverable`](https://github.com/Lee-W/maigo/blob/main/skills/copyable-deliverable/SKILL.md)，`inline-comments.md` 的具體形狀見 [`commands/review.md`](https://github.com/Lee-W/maigo/blob/main/commands/review.md)。整份檔案本來就是內文的 `draft.md` 不包 fence。
+`.maigo/` 產物裡，要貼到別處的內容（`inline-comments.md` 的每則留言、`reply-draft.md` 的每則回覆、`pr-update-draft.md` 的每段舊新文字）一律是**最外層 fenced block**，block 內就是要貼的文字、逐字；標題、連結、備註留在 block 外。理由：編輯器可以用「複製游標所在區塊」這類按鍵一次取走整個 block 的內容，不必手動選取。maigo 自己不提供這樣的按鍵，也不替使用者寫編輯器設定，只保證檔案長這個形狀；fence 長度規則見 [`copyable-deliverable`](https://github.com/Lee-W/maigo/blob/main/skills/copyable-deliverable/SKILL.md)，`inline-comments.md` 的具體形狀見 [`commands/review.md`](https://github.com/Lee-W/maigo/blob/main/commands/review.md)。整份檔案本來就是內文的 `draft.md` 不包 fence。
 
 ## 與 work-board §6 的關係
 

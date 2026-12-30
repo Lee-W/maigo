@@ -30,7 +30,7 @@ commit message 草稿、`gh` 指令草稿、PR title / description。
 
 **Deliverable 一律放進單一 fenced code block，內含 raw markdown。**
 （例外：`/maigo:address-comments` 步驟 6 的回覆草稿以 `reply-draft.md` 檔為正本，block 放在檔案裡，
-對話只印路徑與「在哪裡回」對照表，不重貼內文。另外，`/maigo:review` 的 `inline-comments.md` 檔案裡，每則留言內文各是一個最外層 block，標題與連結在 block 外；`draft.md` 整份就是 review 內文，檔案本身是裸檔、不包 fence。這兩句只描述檔案形狀，不規範對話輸出。）
+對話只印路徑與「在哪裡回」對照表，不重貼內文。已開 PR 的 title／description 更新草稿同樣以 `pr-update-draft.md` 檔為正本（見 [`pr-sync-check`](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/SKILL.md)），對話只印路徑與改哪幾處。另外，`/maigo:review` 的 `inline-comments.md` 檔案裡，每則留言內文各是一個最外層 block，標題與連結在 block 外；`draft.md` 整份就是 review 內文，檔案本身是裸檔、不包 fence。這兩句只描述檔案形狀，不規範對話輸出。）
 
 - 外層 fence 用**四個 backtick**（```` ```` ````）——deliverable 內部若有三-backtick
   code block（例：Test Plan 的指令）才不會把外層截斷。
@@ -63,7 +63,7 @@ commit message 草稿、`gh` 指令草稿、PR title / description。
 
 同一份 deliverable 重新產生或修訂過（standup、PR 描述、回覆草稿）時也一樣：貼**完整的新版**單一 code block，
 不要只貼改動的段落再加一句「其餘相同」。使用者要直接複製整份，片段得自己拼。哪裡改了用一兩句話寫在
-block 外面。
+block 外面。例外是上面以檔案為正本的草稿（`reply-draft.md`、`pr-update-draft.md`）：修訂時改檔，對話只說改了哪裡，不重貼全文。
 
 deliverable 數量多時，每筆前面給一行標題與來源連結（哪條 comment / 哪個檔），
 讓使用者能對照著逐筆處理；標題與連結放在 fenced block **外面**，block 內只留純內文。

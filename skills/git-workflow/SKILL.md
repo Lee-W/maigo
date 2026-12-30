@@ -88,7 +88,7 @@ check baked in, not just a hash. See
 - 尚未 release 的 introducing commit：review 帶來的 polish（rename、docstring、perf nit、補測試）預設 `--amend` 進該 commit，不另開 follow-up；只有真正獨立、或 commit 已在 PR 被 review 中才另開。Claude Code auto mode 的權限 classifier 會把 `--amend` 判成 Git Destructive 擋下；被擋（或使用者只說「commit」）時改開新 commit 或先問，不繞過。
 - 多條 review thread 同時重塑同一個函式／迴圈時，amend 進**最新的 tip**，不要手工重建從未存在過的中間態。偏離 split-amend 計畫時要明講。
 - 由 in-flight branch 自己引出的 lint／type／test 失敗，修在**那條 branch**，不是從 main 另切新 branch。CI／hook 紅了而看不出是誰造成的，先[和 base 比對](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/references/hook-runner-verification.md#a-red-ci-check-or-hook-check-the-base-branch-before-fixing)。
-- **rebase 自己的 PR 或解衝突前（任何會產生新 head 的動作），先讀這顆 PR 的待辦**：`.maigo/i/<id>.md` 的 `## 判斷` 區，加上列出 `.maigo/pr/<id>/` 全部檔案、打開相關的（triage 檔、回覆草稿、`pr-update-draft.md`、`plan.md`），把待辦寫進同一則交辦文。只看到檔名不算讀過；沒有新 review 意見、不走 [`address-comments`](https://github.com/Lee-W/maigo/blob/main/commands/address-comments.md) 步驟 2 時尤其容易漏，做完才發現「合併前要處理」就得重做一輪。
+- **rebase 自己的 PR 或解衝突前（任何會產生新 head 的動作），先讀這顆 PR 的待辦**：`.maigo/i/<id>.md` 的 `## 判斷` 區，加上列出 `.maigo/pr/<id>/` 全部檔案、打開相關的（triage 檔、回覆草稿、`pr-update-draft.md`、`plan.md`），把待辦寫進同一則交辦文。`pr-update-draft.md` 的格式見 [`pr-update-draft-format.md`](https://github.com/Lee-W/maigo/blob/main/skills/pr-sync-check/references/pr-update-draft-format.md)；`/maigo:board` 刷新只在 PR 描述已照草稿改完時移除它。只看到檔名不算讀過；沒有新 review 意見、不走 [`address-comments`](https://github.com/Lee-W/maigo/blob/main/commands/address-comments.md) 步驟 2 時尤其容易漏，做完才發現「合併前要處理」就得重做一輪。
 
 [`references/commit-assembly-details.md`](https://github.com/Lee-W/maigo/blob/main/skills/git-workflow/references/commit-assembly-details.md)（理由與 How to apply 全文，決定落點時讀）
 
