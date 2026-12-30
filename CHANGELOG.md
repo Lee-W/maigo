@@ -5,6 +5,14 @@ All notable changes to Maigo are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## v0.87.0 (2026-12-30)
+
+### Feat
+
+- **board**: remove PR description drafts once the PR matches them
+- **board**: define the PR description draft format and judge when it is applied
+- **artifacts**: register pr-update-draft as a PR artifact kind
+
 ## v0.86.2 (2026-12-30)
 
 ### Fix
